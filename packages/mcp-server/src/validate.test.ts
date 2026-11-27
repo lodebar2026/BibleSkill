@@ -43,6 +43,21 @@ test('并列表语的后一项不能当谓语：创 30:33c אֵינֶנּוּ נ
   assert.deepEqual(checkClauseAnalysis([{ id: `${BCV}a`, firstWordId: lead[0].id, lastWordId: lead[1].id, type: 'participle', verbRange: lead[1].id }], new Map([[BCV, lead]]), []).errors, []);
 });
 
+test('לֵאמֹר 单独成句：并进说话动词或引语都被拒，单独一句通过', () => {
+  // וַיַּעַן יוֹסֵף לֵ אמֹר בִּלְעָדָי
+  const words = [token(1, 'Hc', 'H9001'), token(2, 'HVqw3ms', 'H6030B'), token(3, 'HNpm', 'H3130G'), token(4, 'HR', 'H9005'), token(5, 'HVqcc', 'H0559'), token(6, 'HAcbsc', 'H1107')];
+  const verse = new Map([[BCV, words]]);
+  const w = (n: number) => words[n - 1].id;
+  const speech = { id: `${BCV}a`, firstWordId: w(1), type: 'wayyiqtol', verbRange: w(2), subjectRange: w(3) };
+  const rest = { type: 'nominal', verbRange: null, parentId: `${BCV}b`, modifies: w(5) };
+  const errors = (clauses: Array<Record<string, unknown>>) => checkClauseAnalysis(clauses, verse, []).errors.map((error) => error.messages.join()).join();
+  assert.match(errors([{ ...speech, lastWordId: w(5) }, { id: `${BCV}b`, firstWordId: w(6), lastWordId: w(6), ...rest, parentId: `${BCV}a`, modifies: w(2) }]), /לֵאמֹר.*单独成句/);
+  assert.match(errors([{ ...speech, lastWordId: w(3) }, { id: `${BCV}b`, firstWordId: w(4), lastWordId: w(6), ...rest, parentId: `${BCV}a`, modifies: w(2) }]), /לֵאמֹר.*单独成句/);
+  assert.equal(errors([{ ...speech, lastWordId: w(3) },
+    { id: `${BCV}b`, firstWordId: w(4), lastWordId: w(5), type: 'infinitive_construct', verbRange: w(5), parentId: `${BCV}a`, modifies: w(2) },
+    { id: `${BCV}c`, firstWordId: w(6), lastWordId: w(6), ...rest }]), '');
+});
+
 test('漏词、重叠、跳字母都按节报错', () => {
   assert.match(checkClauseAnalysis([clause('a', 1, 3)], verses, []).errors[0].messages.join(), /节末漏了词/);
   assert.match(checkClauseAnalysis([clause('a', 1, 3), clause('b', 3, 4)], verses, []).errors[0].messages.join(), /重叠/);

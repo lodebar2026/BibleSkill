@@ -254,6 +254,8 @@ body .canvas:not(.hide-focus):not(.hide-case) .w.emph .g.o { background: var(--h
 #pop { position: fixed; width: min(380px, calc(100vw - 16px)); overflow: auto; box-sizing: border-box; background: var(--panel); border: 1.5px solid var(--accent); border-radius: 10px; padding: 10px 12px; box-shadow: 0 8px 28px rgba(0,0,0,.18); display: none; font-size: 13px; direction: ltr; }
 #pop.show { display: block; }
 #pop .lemma { font-size: 24px; }
+/* 译注弹框标题里的原文词：与标题的中文同高（原文字体同字号显得小，放大 1.2 倍） */
+#pop .src { font-size: 1.2em; }
 #pop .x { position: absolute; right: 8px; top: 4px; border: none; background: none; color: var(--muted); font-size: 18px; cursor: pointer; }
 #pop dl { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 3px 8px; margin: 6px 0; }
 #pop dt { color: var(--muted); }

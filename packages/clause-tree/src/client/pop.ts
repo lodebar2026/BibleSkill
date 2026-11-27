@@ -52,7 +52,7 @@ function showNote(anchor: HTMLElement): void {
   // 标题写原文词与译法（旧图的数据没有原文，只写译法）
   const source = anchor.dataset.source;
   const what = anchor.classList.contains('nm') ? '译注'
-    : source ? `<span class="lemma o">${esc(source)}</span> 译作“${esc(anchor.textContent)}”` : `“${esc(anchor.textContent)}”的译法`;
+    : source ? `<span class="src o">${esc(source)}</span> 译作“${esc(anchor.textContent)}”` : `“${esc(anchor.textContent)}”的译法`;
   pop.innerHTML = `<button class="x" type="button" aria-label="关闭">×</button><div class="hint">${what}</div><div class="def">${orig(anchor.dataset.note ?? '')}</div>`;
   $('.x', pop).addEventListener('click', hidePop);
   pop.classList.add('show');

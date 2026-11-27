@@ -248,10 +248,10 @@ export type DiagramParagraph = { title: string | null };
 
 /**
  * 带补词标记的中文：added 段是原文没有、译者补出的词，note 是补词说明；aside 是图上的说明（「（合译）」），不是译文，复制时去掉。
- * 页首段落的译文另带译注：wordNote 是这段文字所译实词的译法说明（rendering 的 note）；marker 是子句末尾的注标（text 为空），
+ * 页首段落的译文另带译注：wordNote 是这段文字所译实词的译法说明（rendering 的 note），wordSource 是那个实词的原文；marker 是子句末尾的注标（text 为空），
  * note 是整句的说明与落不到文字上的译法说明（译作 ∅ 的词）。
  */
-export type DiagramText = Array<{ text: string; added?: true; note?: string; aside?: true; wordNote?: string; marker?: true }>;
+export type DiagramText = Array<{ text: string; added?: true; note?: string; aside?: true; wordNote?: string; wordSource?: string; marker?: true }>;
 
 /**
  * 一节的原文与译文。paragraphs：本节里的段首（可在节中）：wordId 为段首子句的首词（原文从这里断段），
@@ -274,10 +274,12 @@ function diagramText(segments: Segment[]): DiagramText {
 }
 
 /**
- * 常规的说明，不算译注：过渡用的 וַיְהִי / וְהָיָה（הָיָה 的 wayyiqtol、weqatal 第三人称阳性单数）译作 ∅。
- * 这类说明几乎每章都有，只列在详情里（「用词（常规）」），框头不计数，词下与页首译文都不标。
+ * 常见的说明不算译注，只列在详情里（「用词（常规）」），框头不计数，词下与页首译文都不标。常见指：
+ * 过渡用的 וַיְהִי / וְהָיָה（הָיָה 的 wayyiqtol、weqatal 第三人称阳性单数）译作 ∅；
+ * 同一个词同样译法反复写说明的——全卷 COMMON_NOTE_BOOK 处以上（年龄的 בֶּן、בֵּין…וּבֵין 只译一处“之间”），
+ * 或本图范围里 COMMON_NOTE_RANGE 处以上（创 37 章十几处“哥哥们”的复数说明）。
  */
-function routineRendering(rendering: { tokens: string; zh: string }, tokenById: Map<string, Pick<Token, 'strong' | 'morph'>>): boolean {
+function transitionalHayah(rendering: { tokens: string; zh: string }, tokenById: Map<string, Pick<Token, 'strong' | 'morph'>>): boolean {
   if (rendering.zh !== '∅') {
     return false;
   }
@@ -285,6 +287,17 @@ function routineRendering(rendering: { tokens: string; zh: string }, tokenById: 
   const token = tokenById.get(first);
   return first === last && token !== undefined && /^H1961/.test(token.strong) && /^HVq[wq]3ms/.test(token.morph);
 }
+
+/** 带说明的译法的归类键：首词的 Strong 号 + 译法。 */
+export function noteKey(rendering: { tokens: string; zh: string }, tokenById: Map<string, Pick<Token, 'strong'>>): string | null {
+  const strong = tokenById.get(parseTokenRange(rendering.tokens)[0])?.strong;
+  return strong ? `${strong}|${rendering.zh}` : null;
+}
+
+export const COMMON_NOTE_BOOK = 5;
+export const COMMON_NOTE_RANGE = 3;
+
+type RenderingLike = { tokens: string; zh: string; note?: string };
 
 /** 说明里的译法：rendering 写 ∅ 表示这个词有意不译，写成「（不译）」，其余加引号。 */
 const renderedAs = (zh: string) => (zh === '∅' ? '（不译）' : `“${zh}”`);
@@ -301,24 +314,30 @@ function readerNote(text: ClauseText, segments: Segment[]): string {
  * 页首段落的译文：在 diagramText 之外把译注标上去。有说明的译法按 at 定位，落在对应文字上（wordNote，跨补词段时分开标）；
  * 整句的说明与定位不到的译法说明（译作 ∅、at 缺失或与 zh 对不上）合成一个注标，放在这个子句译文的末尾。
  */
-function annotatedText(text: ClauseText, tokenById: Map<string, Token>): DiagramText {
+/** 一个 rendering 所译的原文：范围内各词按原文连写（语素、maqqef 相连处不加空格）。 */
+function surfaceOf(range: string, tokens: Token[]): string {
+  const [first, last] = parseTokenRange(range);
+  return tokens.filter((token) => token.id >= first && token.id <= last)
+    .map((token, index, list) => token.surface + (index < list.length - 1 ? token.after : '')).join('').trim();
+}
+
+function annotatedText(text: ClauseText, tokens: Token[], routine: (rendering: RenderingLike) => boolean): DiagramText {
   const segments = parseFormatted(text.formatted);
   const plain = segments.map((segment) => segment.text).join('');
-  const marks: Array<{ start: number; end: number; note: string }> = [];
+  const marks: Array<{ start: number; end: number; note: string; source: string }> = [];
   const loose: string[] = [];
   const reason = readerNote(text, segments);
   if (reason) {
     loose.push(reason);
   }
   for (const rendering of text.renderings) {
-    if (!rendering.note || routineRendering(rendering, tokenById)) {
+    if (!rendering.note || routine(rendering)) {
       continue;
     }
     if (rendering.at !== undefined && plain.slice(rendering.at, rendering.at + rendering.zh.length) === rendering.zh) {
-      marks.push({ start: rendering.at, end: rendering.at + rendering.zh.length, note: rendering.note });
+      marks.push({ start: rendering.at, end: rendering.at + rendering.zh.length, note: rendering.note, source: surfaceOf(rendering.tokens, tokens) });
     } else {
-      const [first] = parseTokenRange(rendering.tokens);
-      loose.push(`${tokenById.get(first)?.surface ?? ''}${renderedAs(rendering.zh)}：${rendering.note}`);
+      loose.push(`${surfaceOf(rendering.tokens, tokens)}${renderedAs(rendering.zh)}：${rendering.note}`);
     }
   }
   const parts: DiagramText = [];
@@ -328,12 +347,14 @@ function annotatedText(text: ClauseText, tokenById: Map<string, Token>): Diagram
     const cuts = [...new Set([offset, end, ...marks.flatMap((mark) => [mark.start, mark.end]).filter((at) => at > offset && at < end)])].sort((a, b) => a - b);
     for (let i = 0; i + 1 < cuts.length; i += 1) {
       const piece = segment.text.slice(cuts[i] - offset, cuts[i + 1] - offset).replace(/\s*\n\s*/g, '');
-      const wordNote = marks.filter((mark) => mark.start <= cuts[i] && mark.end >= cuts[i + 1]).map((mark) => mark.note).join('；');
+      const covering = marks.filter((mark) => mark.start <= cuts[i] && mark.end >= cuts[i + 1]);
+      const wordNote = covering.map((mark) => mark.note).join('；');
+      const wordSource = covering.map((mark) => mark.source).join(' ');
       if (piece) {
         parts.push({
           text: piece,
           ...(segment.styleName === ADDED_STYLE ? { added: true as const, ...(segment.note ? { note: segment.note } : {}) } : {}),
-          ...(wordNote ? { wordNote } : {}),
+          ...(wordNote ? { wordNote, wordSource } : {}),
         });
       }
     }
@@ -395,6 +416,8 @@ export type DiagramInput = {
   /** 新约词在 Macula 短语树上的位置（成分分块、块内折行用）；不给时按旧写法分块。 */
   syntax?: Map<string, TokenSyntax>;
   narrative?: boolean;
+  /** 全卷里常见的说明（noteKey，写了 COMMON_NOTE_BOOK 处以上）；不给时只按本图范围算。 */
+  commonNotes?: Set<string>;
 };
 
 const KIND_ZH: Record<string, string> = { textual: '异文', punctuation: '断句', syntax: '句法', lexical: '词义', other: '其他' };
@@ -851,6 +874,20 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
   const textByKey = new Map(input.texts.map((text) => [`${text.bcv}${text.sub}`, text]));
   const tokenById = new Map(tokens.map((token) => [token.id, token]));
 
+  // 常见的说明（见 transitionalHayah 上的注释）：全卷的由调用方给，本图范围的在这里数
+  const rangeCounts = new Map<string, number>();
+  for (const text of input.texts) {
+    for (const rendering of text.renderings) {
+      const key = rendering.note ? noteKey(rendering, tokenById) : null;
+      if (key) rangeCounts.set(key, (rangeCounts.get(key) ?? 0) + 1);
+    }
+  }
+  const routine = (rendering: RenderingLike) => {
+    const key = noteKey(rendering, tokenById);
+    return transitionalHayah(rendering, tokenById)
+      || (key !== null && (input.commonNotes?.has(key) === true || (rangeCounts.get(key) ?? 0) >= COMMON_NOTE_RANGE));
+  };
+
   const renderings = new Map<string, string>();
   const renderingNotes = new Map<string, string>();
   const append = (map: Map<string, string>, id: string, value: string) => map.set(id, map.has(id) ? `${map.get(id)}；${value}` : value);
@@ -860,7 +897,7 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
       for (const token of tokens) {
         if (token.id >= first && token.id <= last) {
           append(renderings, token.id, rendering.zh);
-          if (rendering.note && !routineRendering(rendering, tokenById)) {
+          if (rendering.note && !routine(rendering)) {
             append(renderingNotes, token.id, rendering.note);
           }
         }
@@ -1160,8 +1197,8 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     for (const rendering of text?.renderings ?? []) {
       if (rendering.note) {
         const [first, last] = parseTokenRange(rendering.tokens);
-        const surface = tokens.filter((token) => token.id >= first && token.id <= last).map((token, index, list) => token.surface + (index < list.length - 1 ? token.after : '')).join('').trim();
-        records.push({ tag: routineRendering(rendering, tokenById) ? '用词（常规）' : '用词', text: `${surface}${renderedAs(rendering.zh)}：${rendering.note}` });
+        const surface = surfaceOf(rendering.tokens, tokens);
+        records.push({ tag: routine(rendering) ? '用词（常规）' : '用词', text: `${surface}${renderedAs(rendering.zh)}：${rendering.note}` });
       }
     }
     for (const alternative of text?.alternatives ?? []) {
@@ -1233,7 +1270,7 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
         if (title !== undefined && clause) {
           verse.paragraphs.push({ title, wordId: clause.firstWordId, at: verse.translation.length });
         }
-        verse.translation.push(...annotatedText(text, tokenById));
+        verse.translation.push(...annotatedText(text, tokens, routine));
       }
       verses.push(verse);
     }
@@ -1303,7 +1340,20 @@ export async function loadDiagram(db: BibleDb, store: WorkFileStore, range: Scri
     texts.push(...(await store.readClauseTexts(range.bookName, chapter)).filter((text) => inRange(text.bcv)));
   }
   const tokens = db.tokensInRange(range.startBcv, range.endBcv);
+  // 全卷常见的说明：读全卷各章的译文，按 noteKey 计数
+  const bookTokens = new Map(db.tokensInRange(toBcv(range.bookId, 1, 0), toBcv(range.bookId, 999, 999)).map((token) => [token.id, token]));
+  const bookCounts = new Map<string, number>();
+  for (const chapter of new Set([...bookTokens.values()].map((token) => chapterFromBcv(token.bcv)))) {
+    for (const text of await store.readClauseTexts(range.bookName, chapter)) {
+      for (const rendering of text.renderings) {
+        const key = rendering.note ? noteKey(rendering, bookTokens) : null;
+        if (key) bookCounts.set(key, (bookCounts.get(key) ?? 0) + 1);
+      }
+    }
+  }
+  const commonNotes = new Set([...bookCounts].filter(([, count]) => count >= COMMON_NOTE_BOOK).map(([key]) => key));
   const data = buildDiagram({
+    commonNotes,
     syntax: db.syntaxForTokens(tokens.map((token) => token.id)),
     narrative: NARRATIVE_BOOKS.has(range.bookId),
     title: `${range.bookName} ${rangeLabel(range)}`,

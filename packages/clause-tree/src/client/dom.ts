@@ -5,7 +5,7 @@ export const $$ = <T extends Element = HTMLElement>(selector: string, root: Pare
 export const esc = (value: unknown) => String(value ?? '').replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]!);
 /** 文字里的希腊文、希伯来文换原文字体。 */
 export const orig = (value: string) => esc(value).replace(/[Ͱ-Ͽἀ-῿֐-׿][Ͱ-Ͽἀ-῿֐-׿̀-ͯʼ’᾽ ]*/g, (run) => `<span class="o">${run}</span>`);
-type ZhPart = { text: string; added?: true; note?: string; aside?: true; wordNote?: string; marker?: true };
+type ZhPart = { text: string; added?: true; note?: string; aside?: true; wordNote?: string; wordSource?: string; marker?: true };
 
 /** 一段译文：补词加点状下划线；页首段落里有说明的译法加下划线（data-note 存说明，悬停、点击弹出），句末注标是上标「注」。 */
 function zhPart(part: ZhPart): string {
@@ -14,7 +14,7 @@ function zhPart(part: ZhPart): string {
   }
   const text = part.added ? `<span class="added" title="${esc(part.note ? `补词：${part.note}` : '补词：原文没有，译者补出')}">${esc(part.text)}</span>`
     : part.aside ? `<span class="aside">${esc(part.text)}</span>` : esc(part.text);
-  return part.wordNote ? `<span class="wn" data-note="${esc(part.wordNote)}">${text}</span>` : text;
+  return part.wordNote ? `<span class="wn" data-note="${esc(part.wordNote)}" data-source="${esc(part.wordSource ?? '')}">${text}</span>` : text;
 }
 
 /** 译文：补词段加点状下划线，悬停看补词说明；旧图的数据里译文还是纯字符串。 */

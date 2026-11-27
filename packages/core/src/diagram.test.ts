@@ -101,8 +101,8 @@ test('页首段落的译注：有说明的译法按 at 标在文字上（跨补�
   ];
   const data = buildDiagram({ title: '使徒行传 7:18', isOT: false, clauses: CLAUSES, texts, tokens: TOKENS, variants: [], morphExpansion: () => null });
   assert.deepEqual(data.verses[0].translation, [
-    { text: '直到' }, { text: '另一个王', wordNote: '照 NA28' }, { text: '兴起治理埃及' }, { text: '', marker: true, note: 'ἄχρι（不译）：并入“直到”' }, { text: '，' },
-    { text: '他', added: true, note: '补出主语', wordNote: '演示跨段' }, { text: '不认识', wordNote: '演示跨段' }, { text: '约瑟。' },
+    { text: '直到' }, { text: '另一个王', wordNote: '照 NA28', wordSource: 'βασιλεὺς ἕτερος' }, { text: '兴起治理埃及' }, { text: '', marker: true, note: 'ἄχρι（不译）：并入“直到”' }, { text: '，' },
+    { text: '他', added: true, note: '补出主语', wordNote: '演示跨段', wordSource: 'Ἰωσήφ' }, { text: '不认识', wordNote: '演示跨段', wordSource: 'Ἰωσήφ' }, { text: '约瑟。' },
   ]);
   // 框头的大意不带译注（框头另有「注 N」）
   assert.deepEqual(data.clauses[0].gist, [{ text: '直到另一个王兴起治理埃及，' }]);
@@ -141,7 +141,24 @@ test('常规说明：过渡用的 וַיְהִי 译作 ∅ 的说明只列在�
   const data = buildDiagram({ title: '', isOT: true, clauses, texts, tokens, variants: [], morphExpansion: () => null });
   assert.equal(data.words[tokens[1].id].renderingNote, undefined);
   assert.deepEqual(data.clauses[0].records.map((record) => record.tag).filter((tag) => tag !== '异文'), ['用词（常规）', '用词']);
-  assert.deepEqual(data.verses[0].translation, [{ text: '在那' }, { text: '时候', wordNote: '指那段时期' }, { text: '，' }]);
+  assert.deepEqual(data.verses[0].translation, [{ text: '在那' }, { text: '时候', wordNote: '指那段时期', wordSource: 'בָּעֵת' }, { text: '，' }]);
+});
+
+test('常见说明：同一个词同样译法，本图里写了 3 处以上说明、或全卷常见（commonNotes）的，只列详情，不标', () => {
+  const texts: ClauseText[] = [
+    { ...TEXTS[0], formatted: JSON.stringify([{ text: '直到另一个王兴起治理埃及，' }]),
+      renderings: [{ tokens: 'n44007018004', zh: '王', note: '一', at: 5 }, { tokens: 'n44007018007', zh: '埃及', note: '地名', at: 11 }] },
+    TEXTS[1],
+  ];
+  const base = { title: '', isOT: false, clauses: CLAUSES, tokens: TOKENS, variants: [], morphExpansion: () => null };
+  const plain = buildDiagram({ ...base, texts });
+  assert.equal(plain.words.n44007018007.renderingNote, '地名');
+  const common = buildDiagram({ ...base, texts, commonNotes: new Set(['G0001|埃及']) });
+  assert.equal(common.words.n44007018007.renderingNote, undefined);
+  assert.ok(common.clauses[0].records.some((record) => record.tag === '用词（常规）' && record.text.endsWith('地名')));
+  // 本图里同一个词同样译法写了三处说明
+  const thrice = [{ ...texts[0], renderings: [0, 1, 2].map(() => ({ tokens: 'n44007018004', zh: '王', note: '同上' })) }, TEXTS[1]];
+  assert.equal(buildDiagram({ ...base, texts: thrice }).words.n44007018004.renderingNote, undefined);
 });
 
 test('挂接：modifies 是一段（并列的先行词）时，全段都是被修饰的词，连线指向首词', () => {

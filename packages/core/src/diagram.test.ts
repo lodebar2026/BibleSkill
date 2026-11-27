@@ -129,6 +129,21 @@ test('合并说明：几句合译时整句的 note 是合并理由，详情里�
   assert.equal(withAlt.clauses[0].records[0].tag, '译注');
 });
 
+test('常规说明：过渡用的 וַיְהִי 译作 ∅ 的说明只列在详情（用词（常规）），不进词的译注、不在页首译文标注', () => {
+  const hebrew = (n: number, surface: string, morph: string, strong: string): Token => ({
+    ...token(n, surface, morph), id: `o0103800${String(n).padStart(4, '0')}1`, bcv: 1038001, strong,
+  });
+  const tokens = [hebrew(1, 'וַ', 'HC', 'H9001'), hebrew(2, 'יְהִי', 'HVqw3ms', 'H1961G'), hebrew(3, 'בָּעֵת', 'HNcfsa', 'H6256')];
+  const clauses = [clause('1038001a', 1, 3, { firstWordId: tokens[0].id, lastWordId: tokens[2].id, verbRange: tokens[1].id })];
+  const texts: ClauseText[] = [{ bcv: 1038001, sub: 'a', translationSpan: 1, formatted: JSON.stringify([{ text: '在那时候，' }]), paraTitle: null,
+    renderings: [{ tokens: tokens[1].id, zh: '∅', note: 'וַיְהִי 作时间标记，不单译' }, { tokens: tokens[2].id, zh: '时候', note: '指那段时期', at: 2 }],
+    alternatives: [], sources: ['ai'], version: 0, literalness: 3 }];
+  const data = buildDiagram({ title: '', isOT: true, clauses, texts, tokens, variants: [], morphExpansion: () => null });
+  assert.equal(data.words[tokens[1].id].renderingNote, undefined);
+  assert.deepEqual(data.clauses[0].records.map((record) => record.tag).filter((tag) => tag !== '异文'), ['用词（常规）', '用词']);
+  assert.deepEqual(data.verses[0].translation, [{ text: '在那' }, { text: '时候', wordNote: '指那段时期' }, { text: '，' }]);
+});
+
 test('挂接：modifies 是一段（并列的先行词）时，全段都是被修饰的词，连线指向首词', () => {
   const data = buildDiagram({
     title: '测试', isOT: false, texts: TEXTS, tokens: TOKENS, variants: [], morphExpansion: () => null,

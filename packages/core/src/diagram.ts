@@ -273,6 +273,19 @@ function diagramText(segments: Segment[]): DiagramText {
   }).filter((part) => part.text);
 }
 
+/**
+ * 常规的说明，不算译注：过渡用的 וַיְהִי / וְהָיָה（הָיָה 的 wayyiqtol、weqatal 第三人称阳性单数）译作 ∅。
+ * 这类说明几乎每章都有，只列在详情里（「用词（常规）」），框头不计数，词下与页首译文都不标。
+ */
+function routineRendering(rendering: { tokens: string; zh: string }, tokenById: Map<string, Pick<Token, 'strong' | 'morph'>>): boolean {
+  if (rendering.zh !== '∅') {
+    return false;
+  }
+  const [first, last] = parseTokenRange(rendering.tokens);
+  const token = tokenById.get(first);
+  return first === last && token !== undefined && /^H1961/.test(token.strong) && /^HVq[wq]3ms/.test(token.morph);
+}
+
 /** 说明里的译法：rendering 写 ∅ 表示这个词有意不译，写成「（不译）」，其余加引号。 */
 const renderedAs = (zh: string) => (zh === '∅' ? '（不译）' : `“${zh}”`);
 
@@ -298,7 +311,7 @@ function annotatedText(text: ClauseText, tokenById: Map<string, Token>): Diagram
     loose.push(reason);
   }
   for (const rendering of text.renderings) {
-    if (!rendering.note) {
+    if (!rendering.note || routineRendering(rendering, tokenById)) {
       continue;
     }
     if (rendering.at !== undefined && plain.slice(rendering.at, rendering.at + rendering.zh.length) === rendering.zh) {
@@ -847,7 +860,7 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
       for (const token of tokens) {
         if (token.id >= first && token.id <= last) {
           append(renderings, token.id, rendering.zh);
-          if (rendering.note) {
+          if (rendering.note && !routineRendering(rendering, tokenById)) {
             append(renderingNotes, token.id, rendering.note);
           }
         }
@@ -1148,7 +1161,7 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
       if (rendering.note) {
         const [first, last] = parseTokenRange(rendering.tokens);
         const surface = tokens.filter((token) => token.id >= first && token.id <= last).map((token, index, list) => token.surface + (index < list.length - 1 ? token.after : '')).join('').trim();
-        records.push({ tag: '用词', text: `${surface}${renderedAs(rendering.zh)}：${rendering.note}` });
+        records.push({ tag: routineRendering(rendering, tokenById) ? '用词（常规）' : '用词', text: `${surface}${renderedAs(rendering.zh)}：${rendering.note}` });
       }
     }
     for (const alternative of text?.alternatives ?? []) {

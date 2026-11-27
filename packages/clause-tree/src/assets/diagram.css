@@ -86,6 +86,11 @@ section.card h2 { font-size: 15px; margin: 0 0 10px; display: flex; justify-cont
 /* 「详情」是标签那一排的最后一项，推到行尾：它的位置只算在标签那一排（框宽按“标签 + 详情”定），大意另起一行用满框宽 */
 .bh .det { margin-inline-start: auto; font: inherit; font-size: 11px; border: 1px solid var(--line); background: var(--soft); color: var(--muted); border-radius: 999px; padding: 0 8px; cursor: pointer; }
 .box.open .bh .det { color: var(--ink); border-color: var(--muted); }
+/* 有译注：框头「注 N」，点开详情；词下的中文译法带「注」角标，悬停或词卡看说明 */
+.bh .nb { margin-inline-start: auto; font: inherit; font-size: 11px; border: 1px solid var(--accent); background: var(--panel); color: var(--accent); border-radius: 999px; padding: 0 8px; cursor: pointer; }
+.bh .nb + .det { margin-inline-start: 0; }
+.w.noted .z { text-decoration: underline dotted var(--accent); text-underline-offset: 3px; cursor: help; }
+.w.noted .z::after { content: '注'; font-size: 9px; vertical-align: super; color: var(--accent); margin-inline-start: 1px; }
 /* 方框边框不表示语法（两约同）：时态、动词形式画在动词本身的外框上，框头标签只写名称，用中性色 */
 .bh .ty { font-size: 12px; font-weight: 700; color: var(--muted); border: 1.5px solid var(--muted); border-radius: 4px; padding: 0 5px; font-family: ui-monospace, Menlo, monospace; }
 .bh .mk { font-size: 11px; border-radius: 4px; padding: 0 5px; color: var(--ink); background: var(--soft); border: 1px dashed var(--muted); }

@@ -71,9 +71,23 @@ test('挂接：连线从首词指到母句里被修饰的词；修饰名词的�
   assert.equal(relative.wireLabel, '定语');
   assert.equal(main.wireLabel, null);
   assert.equal(relative.link, '修饰“王”');
-  assert.deepEqual(relative.records.map((record) => record.tag), ['另一种分析', '其他译法·词义']);
+  assert.deepEqual(relative.records.map((record) => record.tag), ['另一种分析', '补词', '其他译法·词义']);
+  assert.equal(relative.records[1].text, '[他]：补出主语');
   assert.equal(data.literalness, '第 3 档「平衡」');
   assert.deepEqual(data.verses.map((verse) => verse.translation), [[{ text: '直到另一个王兴起治理埃及，' }, { text: '他', added: true, note: '补出主语' }, { text: '不认识约瑟。' }]]);
+});
+
+test('译注：实词译法的 note 进词（词卡）与所在子句的记录（详情），补词的说明也列进记录', () => {
+  const texts: ClauseText[] = [
+    { ...TEXTS[0], renderings: [{ tokens: 'n44007018004-n44007018005', zh: '另一个王', note: '照 NA28' }, { tokens: 'n44007018007', zh: '埃及' }] },
+    TEXTS[1],
+  ];
+  const data = buildDiagram({ title: '使徒行传 7:18', isOT: false, clauses: CLAUSES, texts, tokens: TOKENS, variants: [], morphExpansion: () => null });
+  assert.equal(data.words.n44007018004.renderingNote, '照 NA28');
+  assert.equal(data.words.n44007018005.renderingNote, '照 NA28');
+  assert.equal(data.words.n44007018007.renderingNote, undefined);
+  const [main] = data.clauses;
+  assert.deepEqual(main.records.slice(0, 2), [{ tag: '译注', text: '取状语' }, { tag: '用词', text: 'βασιλεὺς ἕτερος“另一个王”：照 NA28' }]);
 });
 
 test('挂接：modifies 是一段（并列的先行词）时，全段都是被修饰的词，连线指向首词', () => {

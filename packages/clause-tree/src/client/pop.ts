@@ -31,6 +31,7 @@ function card(id: string): string {
       <dl>
         <dt>本处</dt><dd><span class="o">${esc(word.text)}</span></dd>
         ${word.rendering ? `<dt>译作</dt><dd>${esc(word.rendering)}</dd>` : ''}
+        ${word.renderingNote ? `<dt>译注</dt><dd>${orig(word.renderingNote)}</dd>` : ''}
         <dt>词法</dt><dd>${esc(word.morph)} <span class="hint">${esc((word.morphExp ?? '').replace(/\b[A-Za-z]+=/g, ''))}</span></dd>
         ${word.morphOriginal ? `<dt>原标注</dt><dd>${esc(word.morphOriginal)} <span class="hint">已在工作目录覆盖${word.morphNote ? `：${esc(word.morphNote)}` : ''}</span></dd>` : ''}
         <dt>词义</dt><dd>${esc(word.glossZh ?? '—')} · ${esc(word.glossEn)}${word.sense ? ` <span class="hint">义项 ${esc(word.sense)}</span>` : ''}</dd>

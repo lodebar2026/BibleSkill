@@ -18,9 +18,14 @@ function header(clause: Clause, form: string | null): string {
   const typeBadge = !form ? '' : D.isOT ? `<span class="ty" title="${esc(FORM_ZH[form])}">${esc(clause.type)}</span>${marks}`
     : `<span class="ty" title="谓语动词的时态与语气">${esc(ntBadge())}</span>${marks}`;
   const status = clause.status === 'ambiguous' ? '<span class="st ambiguous">有歧义</span>' : clause.status === 'needs-review' ? '<span class="st needs-review">待复核</span>' : '';
+  // 有译注（整句的说明、补词与译法的 note）时框头标「注」，点一下展开详情
+  const notes = clause.records.filter((record) => NOTE_TAGS.has(record.tag)).length;
+  const noteBadge = notes > 0 ? `<button type="button" class="nb" title="${notes} 条译注（整句说明、补词、用词），点开详情查看">注 ${notes}</button>` : '';
   const fold = kids.has(clause.id) ? '<button type="button" class="fold" title="收起/展开这一句下面的所有分支">收起分支</button>' : '';
-  return `<div class="bh">${fold}<span class="cid">${esc(clauseNo(clause.id))}</span>${typeBadge}<span class="lab">${esc(clause.label)}</span>${status}<button type="button" class="det" title="词义、要点与分析记录">详情 ▾</button><span class="gist">${zh(clause.gist)}</span></div>`;
+  return `<div class="bh">${fold}<span class="cid">${esc(clauseNo(clause.id))}</span>${typeBadge}<span class="lab">${esc(clause.label)}</span>${status}${noteBadge}<button type="button" class="det" title="词义、要点与分析记录">详情 ▾</button><span class="gist">${zh(clause.gist)}</span></div>`;
 }
+
+const NOTE_TAGS = new Set(['译注', '补词', '用词']);
 
 // 语态右上角小字（同 BibleCenter）：主动不标，中间「中」，被动「被」，中被同形「中?」；异态动词照形式标
 const VOICE_MARK: Record<string, string> = { mid: '中', pass: '被', midpass: '中?' };
@@ -41,7 +46,7 @@ function wordEl(clause: Clause, chip: Clause['chips'][number], id: string, index
   const bound = word.bound === true && joined;
   const prev = index > 0 ? words[chip.wordIds[index - 1]] : undefined;
   const lead = prev?.bound && (prev.after === '' || prev.after === '־') ? prev.text : '';
-  w.className = `w${targets.has(id) ? ' target' : ''}${joined && !bound ? ' join' : ''}${emph ? ' emph' : ''}${bound ? ' bound' : ''}`;
+  w.className = `w${targets.has(id) ? ' target' : ''}${joined && !bound ? ' join' : ''}${emph ? ' emph' : ''}${bound ? ' bound' : ''}${word.renderingNote ? ' noted' : ''}`;
   w.dataset.id = id;
   for (const key of ['gcase', 'tense', 'mood'] as const) {
     if (word[key]) {
@@ -52,7 +57,7 @@ function wordEl(clause: Clause, chip: Clause['chips'][number], id: string, index
     w.dataset.indent = String(chip.indents[chip.wordIds.indexOf(id)]);
   }
   w.innerHTML = `<span class="g o">${esc(lead + word.text)}${word.voice ? `<sup class="vc ${word.voice}">${VOICE_MARK[word.voice]}</sup>` : ''}${stemMark(word.stem)}${esc(punct(word.after))}${word.variant ? '<span class="vb">异</span>' : ''}</span>`
-    + `<span class="m">${esc(word.morph)}</span><span class="z">${esc(word.rendering ?? word.glossZh ?? '—')}</span><span class="e">${esc(word.glossEn)}</span>`;
+    + `<span class="m">${esc(word.morph)}</span><span class="z"${word.renderingNote ? ` title="${esc(`译注：${word.renderingNote}`)}"` : ''}>${esc(word.rendering ?? word.glossZh ?? '—')}</span><span class="e">${esc(word.glossEn)}</span>`;
   if (chip.pauses) {
     w.dataset.pause = String(chip.pauses[chip.wordIds.indexOf(id)]);
   }
@@ -162,6 +167,7 @@ export function renderBox(clause: Clause, forest: HTMLElement, verseStart: boole
   box.append(chipsEl(clause, box));
   box.insertAdjacentHTML('beforeend', details(clause));
   $('.det', box).addEventListener('click', () => setOpen(box, !box.classList.contains('open')));
+  box.querySelector('.nb')?.addEventListener('click', () => setOpen(box, true));
   box.querySelector('.fold')?.addEventListener('click', (event) => {
     event.stopPropagation();
     toggleKids(clause.id);

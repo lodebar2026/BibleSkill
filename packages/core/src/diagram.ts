@@ -34,6 +34,8 @@ export type DiagramWord = {
   sense: string | null;
   /** 译文里这个词的译法（rendering）。 */
   rendering: string | null;
+  /** 译法的说明（rendering 的 note）；没有时不给。 */
+  renderingNote?: string;
   /** 异文、读型、NA28 双括号等提示。 */
   variant: string | null;
   /** 新约：名词性词的格；动词的时态、语气、语态（着色用；主动语态为 null，不标）。旧约动词的 tense 是动词形式、mood 是语气（见 hebrewVerb）。 */
@@ -750,12 +752,17 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
   const tokenById = new Map(tokens.map((token) => [token.id, token]));
 
   const renderings = new Map<string, string>();
+  const renderingNotes = new Map<string, string>();
+  const append = (map: Map<string, string>, id: string, value: string) => map.set(id, map.has(id) ? `${map.get(id)}；${value}` : value);
   for (const text of input.texts) {
     for (const rendering of text.renderings) {
       const [first, last] = parseTokenRange(rendering.tokens);
       for (const token of tokens) {
         if (token.id >= first && token.id <= last) {
-          renderings.set(token.id, renderings.has(token.id) ? `${renderings.get(token.id)}；${rendering.zh}` : rendering.zh);
+          append(renderings, token.id, rendering.zh);
+          if (rendering.note) {
+            append(renderingNotes, token.id, rendering.note);
+          }
         }
       }
     }
@@ -768,6 +775,7 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
       strong: token.strong, morph: token.morph, morphExp: input.morphExpansion(token.morph), glossEn: token.glossEn,
       ...(token.morphOriginal ? { morphOriginal: token.morphOriginal, morphNote: token.morphNote ?? '' } : {}),
       glossZh: token.glossZh, sense: token.sense, rendering: renderings.get(token.id) ?? null, variant: variantOf(token, isOT),
+      ...(renderingNotes.has(token.id) ? { renderingNote: renderingNotes.get(token.id)! } : {}),
       ...(isOT ? { gcase: null, ...hebrewVerb(token.morph), voice: null } : greekMorph(token.morph)),
       stem: isOT ? hebrewStem(token.morph) : null,
     };
@@ -1039,6 +1047,19 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     const reason = clauseNote(segments);
     if (reason) {
       records.push({ tag: '译注', text: reason });
+    }
+    // 补词与实词译法的说明：图上补词只在悬停时看得到、译法说明原先不进图，这里都列出来
+    for (const segment of segments) {
+      if (segment.styleName === ADDED_STYLE && segment.note) {
+        records.push({ tag: '补词', text: `[${segment.text.replace(/\s*\n\s*/g, '')}]：${segment.note}` });
+      }
+    }
+    for (const rendering of text?.renderings ?? []) {
+      if (rendering.note) {
+        const [first, last] = parseTokenRange(rendering.tokens);
+        const surface = tokens.filter((token) => token.id >= first && token.id <= last).map((token, index, list) => token.surface + (index < list.length - 1 ? token.after : '')).join('').trim();
+        records.push({ tag: '用词', text: `${surface}“${rendering.zh}”：${rendering.note}` });
+      }
     }
     for (const alternative of text?.alternatives ?? []) {
       records.push({ tag: `其他译法·${KIND_ZH[alternative.kind] ?? alternative.kind}`, text: `${alternative.text.replace(/\n/g, '')}（${alternative.basis}）` });

@@ -273,6 +273,9 @@ function diagramText(segments: Segment[]): DiagramText {
   }).filter((part) => part.text);
 }
 
+/** 说明里的译法：rendering 写 ∅ 表示这个词有意不译，写成「（不译）」，其余加引号。 */
+const renderedAs = (zh: string) => (zh === '∅' ? '（不译）' : `“${zh}”`);
+
 /**
  * 给读者看的整句说明。几句合译（translationSpan > 1）时，整句的 note 是提交时要求写的合并理由（嵌入子句译成前置定语、
  * 断开会切在哪两个成分之间），不是译注，返回空；有其他译法时 note 是主译的取舍理由，照常算译注。
@@ -302,7 +305,7 @@ function annotatedText(text: ClauseText, tokenById: Map<string, Token>): Diagram
       marks.push({ start: rendering.at, end: rendering.at + rendering.zh.length, note: rendering.note });
     } else {
       const [first] = parseTokenRange(rendering.tokens);
-      loose.push(`${tokenById.get(first)?.surface ?? ''}“${rendering.zh}”：${rendering.note}`);
+      loose.push(`${tokenById.get(first)?.surface ?? ''}${renderedAs(rendering.zh)}：${rendering.note}`);
     }
   }
   const parts: DiagramText = [];
@@ -1145,7 +1148,7 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
       if (rendering.note) {
         const [first, last] = parseTokenRange(rendering.tokens);
         const surface = tokens.filter((token) => token.id >= first && token.id <= last).map((token, index, list) => token.surface + (index < list.length - 1 ? token.after : '')).join('').trim();
-        records.push({ tag: '用词', text: `${surface}“${rendering.zh}”：${rendering.note}` });
+        records.push({ tag: '用词', text: `${surface}${renderedAs(rendering.zh)}：${rendering.note}` });
       }
     }
     for (const alternative of text?.alternatives ?? []) {

@@ -101,7 +101,7 @@ test('页首段落的译注：有说明的译法按 at 标在文字上（跨补�
   ];
   const data = buildDiagram({ title: '使徒行传 7:18', isOT: false, clauses: CLAUSES, texts, tokens: TOKENS, variants: [], morphExpansion: () => null });
   assert.deepEqual(data.verses[0].translation, [
-    { text: '直到' }, { text: '另一个王', wordNote: '照 NA28' }, { text: '兴起治理埃及' }, { text: '', marker: true, note: 'ἄχρι“∅”：并入“直到”' }, { text: '，' },
+    { text: '直到' }, { text: '另一个王', wordNote: '照 NA28' }, { text: '兴起治理埃及' }, { text: '', marker: true, note: 'ἄχρι（不译）：并入“直到”' }, { text: '，' },
     { text: '他', added: true, note: '补出主语', wordNote: '演示跨段' }, { text: '不认识', wordNote: '演示跨段' }, { text: '约瑟。' },
   ]);
   // 框头的大意不带译注（框头另有「注 N」）

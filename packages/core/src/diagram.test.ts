@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { SyntaxNode, Token, TokenSyntax } from './db.js';
-import { PAUSE_COORD, PAUSE_EMBED, PAUSE_FORCED, PAUSE_JOINED, buildDiagram, chipPauses, cognateInfinitive, greekMorph, hebrewStem, hebrewVerb, rangeLabel } from './diagram.js';
+import { PAUSE_COORD, PAUSE_EMBED, PAUSE_FORCED, PAUSE_JOINED, buildDiagram, chipPauses, cognateInfinitive, greekMorph, hebrewStem, hebrewVerb, rangeLabel, readableIds } from './diagram.js';
 import { parseScriptureRange } from './ref.js';
 import type { ClauseEntity, ClauseText } from './schemas.js';
 
@@ -106,6 +106,13 @@ test('页首段落的译注：有说明的译法按 at 标在文字上（跨补�
   ]);
   // 框头的大意不带译注（框头另有「注 N」）
   assert.deepEqual(data.clauses[0].gist, [{ text: '直到另一个王兴起治理埃及，' }]);
+});
+
+test('备注里的子句 id 写成「章:节+字母」，词 id 写成原文；普通数字、带连字符的范围不动', () => {
+  const tokens = new Map([['o010390060171', { surface: 'וַיְהִי' }], ['n44007018004', { surface: 'βασιλεὺς' }]]);
+  assert.equal(readableIds('嵌入子句 1039003d 译成前置定语', tokens), '嵌入子句 39:3d 译成前置定语');
+  assert.equal(readableIds('39:6f（o010390060171）另起新段；44007018b 修饰 n44007018004', tokens), '39:6f（וַיְהִי）另起新段；7:18b 修饰 βασιλεὺς');
+  assert.equal(readableIds('Macula 0050；1039003 节；H0644|000588001002000', tokens), 'Macula 0050；1039003 节；H0644|000588001002000');
 });
 
 test('挂接：modifies 是一段（并列的先行词）时，全段都是被修饰的词，连线指向首词', () => {

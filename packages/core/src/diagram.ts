@@ -332,6 +332,19 @@ function annotatedText(text: ClauseText, tokenById: Map<string, Token>): Diagram
   return parts;
 }
 
+/**
+ * 备注里的内部编号换成读者看得懂的写法：子句 id（`1039003d`、`44007018b`）写成「章:节+字母」（`39:3d`），
+ * 词 id（`o010390030041`、`n44007018004`）写成那个词的原文。模型写 note 时常照抄 briefing 里的 id。
+ */
+export function readableIds(text: string, tokenById: Map<string, Pick<Token, 'surface'>>): string {
+  return text
+    .replace(/(?<![\w-])([on]\d{11,12})(?![\w])/g, (id) => tokenById.get(id)?.surface ?? id)
+    .replace(/(?<![\w-])(\d{7,8})([a-z]{1,2})(?![\w])/g, (whole, bcv: string, sub: string) => {
+      const value = Number(bcv);
+      return `${Math.floor(value / 1000) % 1000}:${value % 1000}${sub}`;
+    });
+}
+
 export type DiagramLexiconEntry = { source: string; lemma: string; gloss: string; definition: string };
 
 export type DiagramData = {
@@ -1211,6 +1224,21 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     if (isOT && /^(Way|WQtl)/.test(clause.type) && lead && verb && /^[HA][Cc]$/.test(words[lead].morph) && words[lead].after === '') {
       Object.assign(words[lead], { tense: words[verb].tense, mood: words[verb].mood, bound: true });
     }
+  }
+  // 备注里的子句 id、词 id 换成经文编号与原文（records、补词说明、译法说明、逻辑关系的说明）
+  const readable = (value: string) => readableIds(value, tokenById);
+  const readableText = (parts: DiagramText) => parts.forEach((part) => {
+    if (part.note) part.note = readable(part.note);
+    if (part.wordNote) part.wordNote = readable(part.wordNote);
+  });
+  for (const clause of clauses) {
+    clause.records.forEach((record) => { record.text = readable(record.text); });
+    readableText(clause.gist);
+    if (clause.logic?.note) clause.logic.note = readable(clause.logic.note);
+  }
+  verses.forEach((verse) => readableText(verse.translation));
+  for (const word of Object.values(words)) {
+    if (word.renderingNote) word.renderingNote = readable(word.renderingNote);
   }
   return { title: input.title, isOT, narrative: !isOT && input.narrative === true, literalness, verses, words, clauses };
 }

@@ -115,6 +115,20 @@ test('备注里的子句 id 写成「章:节+字母」，词 id 写成原文；�
   assert.equal(readableIds('Macula 0050；1039003 节；H0644|000588001002000', tokens), 'Macula 0050；1039003 节；H0644|000588001002000');
 });
 
+test('合并说明：几句合译时整句的 note 是合并理由，详情里列为「合并说明」，不算译注、页首译文不标注；有其他译法时照常是译注', () => {
+  const merged: ClauseText[] = [
+    { ...TEXTS[0], translationSpan: 2, formatted: JSON.stringify([{ text: '直到另一个王兴起治理埃及，他不认识约瑟。', note: '嵌入子句 44007018b 译作前置定语' }]),
+      renderings: [] },
+    { ...TEXTS[1], translationSpan: 0, formatted: '[]', renderings: [], alternatives: [] },
+  ];
+  const data = buildDiagram({ title: '', isOT: false, clauses: CLAUSES, texts: merged, tokens: TOKENS, variants: [], morphExpansion: () => null });
+  assert.deepEqual(data.clauses[0].records.filter((record) => record.tag !== '异文'), [{ tag: '合并说明', text: '嵌入子句 7:18b 译作前置定语' }]);
+  assert.deepEqual(data.verses[0].translation, [{ text: '直到另一个王兴起治理埃及，他不认识约瑟。' }]);
+  const chosen = [{ ...merged[0], alternatives: [{ text: '他不顾念约瑟。', kind: 'lexical' as const, basis: '顾念义' }] }, merged[1]];
+  const withAlt = buildDiagram({ title: '', isOT: false, clauses: CLAUSES, texts: chosen, tokens: TOKENS, variants: [], morphExpansion: () => null });
+  assert.equal(withAlt.clauses[0].records[0].tag, '译注');
+});
+
 test('挂接：modifies 是一段（并列的先行词）时，全段都是被修饰的词，连线指向首词', () => {
   const data = buildDiagram({
     title: '测试', isOT: false, texts: TEXTS, tokens: TOKENS, variants: [], morphExpansion: () => null,

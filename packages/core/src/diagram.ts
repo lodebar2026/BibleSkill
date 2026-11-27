@@ -274,6 +274,14 @@ function diagramText(segments: Segment[]): DiagramText {
 }
 
 /**
+ * 给读者看的整句说明。几句合译（translationSpan > 1）时，整句的 note 是提交时要求写的合并理由（嵌入子句译成前置定语、
+ * 断开会切在哪两个成分之间），不是译注，返回空；有其他译法时 note 是主译的取舍理由，照常算译注。
+ */
+function readerNote(text: ClauseText, segments: Segment[]): string {
+  return text.translationSpan > 1 && text.alternatives.length === 0 ? '' : clauseNote(segments);
+}
+
+/**
  * 页首段落的译文：在 diagramText 之外把译注标上去。有说明的译法按 at 定位，落在对应文字上（wordNote，跨补词段时分开标）；
  * 整句的说明与定位不到的译法说明（译作 ∅、at 缺失或与 zh 对不上）合成一个注标，放在这个子句译文的末尾。
  */
@@ -282,7 +290,7 @@ function annotatedText(text: ClauseText, tokenById: Map<string, Token>): Diagram
   const plain = segments.map((segment) => segment.text).join('');
   const marks: Array<{ start: number; end: number; note: string }> = [];
   const loose: string[] = [];
-  const reason = clauseNote(segments);
+  const reason = readerNote(text, segments);
   if (reason) {
     loose.push(reason);
   }
@@ -1120,9 +1128,12 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     for (const alternative of clause.alternatives) {
       records.push({ tag: '另一种分析', text: alternative.basis ? `${alternative.summary}（${alternative.basis}）` : alternative.summary });
     }
-    const reason = clauseNote(segments);
+    const reason = text ? readerNote(text, segments) : '';
     if (reason) {
       records.push({ tag: '译注', text: reason });
+    } else if (text && clauseNote(segments)) {
+      // 合并的说明（嵌在哪两个成分之间、为何前置）只给分析看：列在详情里，不算译注，框头不计数、页首译文不标
+      records.push({ tag: '合并说明', text: clauseNote(segments) });
     }
     // 补词与实词译法的说明：图上补词只在悬停时看得到、译法说明原先不进图，这里都列出来
     for (const segment of segments) {

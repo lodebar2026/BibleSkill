@@ -382,7 +382,9 @@ export function checkClauseAnalysis(
       // לֵאמֹר 一律单独成句（创世记 47 处里有 12 处曾并进说话动词或引语，如 41:16a וַיַּעַן יוֹסֵף אֶת־פַּרְעֹה לֵאמֹר）
       const own = tokens.slice(start, end + 1).filter((token) => owns(token.id));
       const lemor = own.findIndex((token, index) => /^H0559/.test(token.strong) && token.morph === 'HVqcc' && own[index - 1]?.strong === 'H9005');
-      if (lemor > 0 && own.length > 2) {
+      // 后面只跟介词带代词后缀（לֵאמֹר לוֹ、לֵאמֹר אֵלָיו“对他说”）的，算在 לֵאמֹר 这一句里
+      const tail = lemor > 0 ? own.slice(lemor + 1) : [];
+      if (lemor > 0 && (lemor > 1 || !(tail.length === 0 || (tail.length === 2 && /^HR/.test(tail[0].morph) && /^HS/.test(tail[1].morph))))) {
         messages.push(`לֵאמֹר（${own[lemor].id}）要单独成句：type 用 infinitive_construct，parentId 指说话动词所在的子句，modifies 指说话动词；`
           + '不并入前面的说话动词，也不并入后面的引语（引语另起子句，挂在 לֵאמֹר 下）');
       }

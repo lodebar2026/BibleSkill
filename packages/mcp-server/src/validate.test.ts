@@ -58,6 +58,15 @@ test('לֵאמֹר 单独成句：并进说话动词或引语都被拒，单独�
     { id: `${BCV}c`, firstWordId: w(6), lastWordId: w(6), ...rest }]), '');
 });
 
+test('לֵאמֹר 后面只跟介词带代词后缀（לֵאמֹר לוֹ）时算同一句', () => {
+  // וַיַּעֲנוּ לֵ אמֹר לְ וֹ
+  const words = [token(1, 'Hc', 'H9001'), token(2, 'HVqw3mp', 'H6030B'), token(3, 'HR', 'H9005'), token(4, 'HVqcc', 'H0559'), token(5, 'HRd', 'H9005'), token(6, 'HSp3ms', 'H9033')];
+  const w = (n: number) => words[n - 1].id;
+  const result = checkClauseAnalysis([{ id: `${BCV}a`, firstWordId: w(1), lastWordId: w(2), type: 'wayyiqtol', verbRange: w(2) },
+    { id: `${BCV}b`, firstWordId: w(3), lastWordId: w(6), type: 'infinitive_construct', verbRange: w(4), parentId: `${BCV}a`, modifies: w(2) }], new Map([[BCV, words]]), []);
+  assert.deepEqual(result.errors, []);
+});
+
 test('漏词、重叠、跳字母都按节报错', () => {
   assert.match(checkClauseAnalysis([clause('a', 1, 3)], verses, []).errors[0].messages.join(), /节末漏了词/);
   assert.match(checkClauseAnalysis([clause('a', 1, 3), clause('b', 3, 4)], verses, []).errors[0].messages.join(), /重叠/);

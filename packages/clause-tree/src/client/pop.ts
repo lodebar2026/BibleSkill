@@ -39,6 +39,24 @@ function card(id: string): string {
       ${lexicon.map((entry) => `<details><summary>${entry.source === 'UBS-zh' ? 'UBS 中文词典' : `STEPBible 简明词典（${esc(entry.source)}）`}</summary><div class="def">${orig(entry.definition)}</div></details>`).join('')}`;
 }
 
+/** 页首译文里的译注：悬停或点击注标、带下划线的译法时弹出说明。 */
+function showNote(anchor: HTMLElement): void {
+  clearTimeout(popTimer);
+  if (popAnchor === anchor) {
+    return;
+  }
+  hidePop();
+  popId = null;
+  anchor.classList.add('sel');
+  const pop = $('#pop');
+  const what = anchor.classList.contains('nm') ? '译注' : `“${esc(anchor.textContent)}”的译法`;
+  pop.innerHTML = `<button class="x" type="button" aria-label="关闭">×</button><div class="hint">${what}</div><div class="def">${orig(anchor.dataset.note ?? '')}</div>`;
+  $('.x', pop).addEventListener('click', hidePop);
+  pop.classList.add('show');
+  popAnchor = anchor;
+  placePop();
+}
+
 function showPop(id: string, anchor: HTMLElement): void {
   clearTimeout(popTimer);
   if (popId === id) {
@@ -91,6 +109,17 @@ export function setupPop(): void {
     el.addEventListener('click', (event) => {
       event.stopPropagation();
       showPop(el.dataset.id!, el);
+    });
+  }
+  for (const el of $$('#trans [data-note]')) {
+    el.addEventListener('mouseenter', () => {
+      clearTimeout(popTimer);
+      popTimer = window.setTimeout(() => showNote(el), 120);
+    });
+    el.addEventListener('mouseleave', hidePopSoon);
+    el.addEventListener('click', (event) => {
+      event.stopPropagation();
+      showNote(el);
     });
   }
   const pop = $('#pop');

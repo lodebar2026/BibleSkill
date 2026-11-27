@@ -74,7 +74,9 @@ test('挂接：连线从首词指到母句里被修饰的词；修饰名词的�
   assert.deepEqual(relative.records.map((record) => record.tag), ['另一种分析', '补词', '其他译法·词义']);
   assert.equal(relative.records[1].text, '[他]：补出主语');
   assert.equal(data.literalness, '第 3 档「平衡」');
-  assert.deepEqual(data.verses.map((verse) => verse.translation), [[{ text: '直到另一个王兴起治理埃及，' }, { text: '他', added: true, note: '补出主语' }, { text: '不认识约瑟。' }]]);
+  // 页首段落：整句的说明在句末标点前放注标
+  assert.deepEqual(data.verses.map((verse) => verse.translation), [[{ text: '直到另一个王兴起治理埃及' }, { text: '', marker: true, note: '取状语' }, { text: '，' },
+    { text: '他', added: true, note: '补出主语' }, { text: '不认识约瑟。' }]]);
 });
 
 test('译注：实词译法的 note 进词（词卡）与所在子句的记录（详情），补词的说明也列进记录', () => {
@@ -88,6 +90,22 @@ test('译注：实词译法的 note 进词（词卡）与所在子句的记录�
   assert.equal(data.words.n44007018007.renderingNote, undefined);
   const [main] = data.clauses;
   assert.deepEqual(main.records.slice(0, 2), [{ tag: '译注', text: '取状语' }, { tag: '用词', text: 'βασιλεὺς ἕτερος“另一个王”：照 NA28' }]);
+});
+
+test('页首段落的译注：有说明的译法按 at 标在文字上（跨补词段分开标），定位不到的（∅）并进句末注标', () => {
+  const texts: ClauseText[] = [
+    { ...TEXTS[0], formatted: JSON.stringify([{ text: '直到另一个王\n兴起治理埃及，' }]),
+      renderings: [{ tokens: 'n44007018004-n44007018005', zh: '另一个王', note: '照 NA28', at: 2 }, { tokens: 'n44007018001', zh: '∅', note: '并入“直到”' }] },
+    { ...TEXTS[1], formatted: JSON.stringify([{ text: '他', styleName: 'added', note: '补出主语' }, { text: '不认识约瑟。' }]),
+      renderings: [{ tokens: 'n44007018012', zh: '他不认识', note: '演示跨段', at: 0 }] },
+  ];
+  const data = buildDiagram({ title: '使徒行传 7:18', isOT: false, clauses: CLAUSES, texts, tokens: TOKENS, variants: [], morphExpansion: () => null });
+  assert.deepEqual(data.verses[0].translation, [
+    { text: '直到' }, { text: '另一个王', wordNote: '照 NA28' }, { text: '兴起治理埃及' }, { text: '', marker: true, note: 'ἄχρι“∅”：并入“直到”' }, { text: '，' },
+    { text: '他', added: true, note: '补出主语', wordNote: '演示跨段' }, { text: '不认识', wordNote: '演示跨段' }, { text: '约瑟。' },
+  ]);
+  // 框头的大意不带译注（框头另有「注 N」）
+  assert.deepEqual(data.clauses[0].gist, [{ text: '直到另一个王兴起治理埃及，' }]);
 });
 
 test('挂接：modifies 是一段（并列的先行词）时，全段都是被修饰的词，连线指向首词', () => {
@@ -709,7 +727,7 @@ test('段落：节中段首（18b 起新段、带标题）——子句带 paragr
   assert.deepEqual(data.clauses.map((item) => item.paragraph), [{ title: null }, { title: '新王' }]);
   assert.deepEqual(data.verses[0].paragraphs, [
     { title: null, wordId: 'n44007018001', at: 0 },
-    { title: '新王', wordId: 'n44007018008', at: 1 },
+    { title: '新王', wordId: 'n44007018008', at: 3 }, // 18a 译文带句末注标，占三段
   ]);
   assert.deepEqual(build().verses[0].paragraphs, []);
   assert.equal(build().clauses[0].paragraph, null);

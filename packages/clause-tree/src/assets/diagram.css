@@ -51,6 +51,10 @@ section.card h2 { font-size: 15px; margin: 0 0 10px; display: flex; justify-cont
 .vn { font-size: 12px; color: var(--accent); vertical-align: super; margin: 0 2px 0 6px; font-family: sans-serif; }
 .trans { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 16px; line-height: 2; }
 .trans .vn { font-size: 11px; }
+/* 页首译文里的译注：有说明的译法加下划线，子句末尾的注标是上标「注」；悬停、点击弹出说明，复制时不带注标 */
+.trans .wn { text-decoration: underline solid var(--accent); text-decoration-thickness: 1px; text-underline-offset: 5px; cursor: help; }
+.trans .nm { font-size: 10px; color: var(--accent); cursor: help; user-select: none; padding: 0 1px; }
+.trans .wn.sel, .trans .nm.sel { background: var(--hl); }
 .trans .para:not(.hint) { text-indent: 2em; }
 /* 段落与段前小标题：页首原文、译文与结构图共用 */
 .para { margin: 0 0 4px; }

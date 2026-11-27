@@ -246,8 +246,12 @@ export type DiagramClause = {
 
 export type DiagramParagraph = { title: string | null };
 
-/** 带补词标记的中文：added 段是原文没有、译者补出的词，note 是补词说明；aside 是图上的说明（「（合译）」），不是译文，复制时去掉。 */
-export type DiagramText = Array<{ text: string; added?: true; note?: string; aside?: true }>;
+/**
+ * 带补词标记的中文：added 段是原文没有、译者补出的词，note 是补词说明；aside 是图上的说明（「（合译）」），不是译文，复制时去掉。
+ * 页首段落的译文另带译注：wordNote 是这段文字所译实词的译法说明（rendering 的 note）；marker 是子句末尾的注标（text 为空），
+ * note 是整句的说明与落不到文字上的译法说明（译作 ∅ 的词）。
+ */
+export type DiagramText = Array<{ text: string; added?: true; note?: string; aside?: true; wordNote?: string; marker?: true }>;
 
 /**
  * 一节的原文与译文。paragraphs：本节里的段首（可在节中）：wordId 为段首子句的首词（原文从这里断段），
@@ -267,6 +271,65 @@ function diagramText(segments: Segment[]): DiagramText {
     const text = segment.text.replace(/\s*\n\s*/g, '');
     return segment.styleName === ADDED_STYLE ? { text, added: true as const, ...(segment.note ? { note: segment.note } : {}) } : { text };
   }).filter((part) => part.text);
+}
+
+/**
+ * 页首段落的译文：在 diagramText 之外把译注标上去。有说明的译法按 at 定位，落在对应文字上（wordNote，跨补词段时分开标）；
+ * 整句的说明与定位不到的译法说明（译作 ∅、at 缺失或与 zh 对不上）合成一个注标，放在这个子句译文的末尾。
+ */
+function annotatedText(text: ClauseText, tokenById: Map<string, Token>): DiagramText {
+  const segments = parseFormatted(text.formatted);
+  const plain = segments.map((segment) => segment.text).join('');
+  const marks: Array<{ start: number; end: number; note: string }> = [];
+  const loose: string[] = [];
+  const reason = clauseNote(segments);
+  if (reason) {
+    loose.push(reason);
+  }
+  for (const rendering of text.renderings) {
+    if (!rendering.note) {
+      continue;
+    }
+    if (rendering.at !== undefined && plain.slice(rendering.at, rendering.at + rendering.zh.length) === rendering.zh) {
+      marks.push({ start: rendering.at, end: rendering.at + rendering.zh.length, note: rendering.note });
+    } else {
+      const [first] = parseTokenRange(rendering.tokens);
+      loose.push(`${tokenById.get(first)?.surface ?? ''}“${rendering.zh}”：${rendering.note}`);
+    }
+  }
+  const parts: DiagramText = [];
+  let offset = 0;
+  for (const segment of segments) {
+    const end = offset + segment.text.length;
+    const cuts = [...new Set([offset, end, ...marks.flatMap((mark) => [mark.start, mark.end]).filter((at) => at > offset && at < end)])].sort((a, b) => a - b);
+    for (let i = 0; i + 1 < cuts.length; i += 1) {
+      const piece = segment.text.slice(cuts[i] - offset, cuts[i + 1] - offset).replace(/\s*\n\s*/g, '');
+      const wordNote = marks.filter((mark) => mark.start <= cuts[i] && mark.end >= cuts[i + 1]).map((mark) => mark.note).join('；');
+      if (piece) {
+        parts.push({
+          text: piece,
+          ...(segment.styleName === ADDED_STYLE ? { added: true as const, ...(segment.note ? { note: segment.note } : {}) } : {}),
+          ...(wordNote ? { wordNote } : {}),
+        });
+      }
+    }
+    offset = end;
+  }
+  if (loose.length > 0) {
+    // 注标放在句末标点前（“……地。”→“……地注。”）
+    const last = parts.at(-1);
+    const tail = last && !last.added && !last.wordNote ? last.text.match(/[，。；：、！？”’」』）]+$/)?.[0] : undefined;
+    if (last && tail) {
+      last.text = last.text.slice(0, -tail.length);
+      parts.push({ text: '', marker: true, note: loose.join('；') }, { text: tail });
+      if (!last.text) {
+        parts.splice(parts.indexOf(last), 1);
+      }
+    } else {
+      parts.push({ text: '', marker: true, note: loose.join('；') });
+    }
+  }
+  return parts;
 }
 
 export type DiagramLexiconEntry = { source: string; lemma: string; gloss: string; definition: string };
@@ -1130,7 +1193,7 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
         if (title !== undefined && clause) {
           verse.paragraphs.push({ title, wordId: clause.firstWordId, at: verse.translation.length });
         }
-        verse.translation.push(...diagramText(parseFormatted(text.formatted)));
+        verse.translation.push(...annotatedText(text, tokenById));
       }
       verses.push(verse);
     }

@@ -2,7 +2,7 @@
 import { $, $$, esc, orig, punct, zh } from './dom.js';
 import { toggleKids } from './folds.js';
 import {
-  type Clause, D, FORM_ZH, MOOD_ZH, ROLE_ZH, STEM_TAG, TENSE_ZH, byId, clauseNo, depthOf, formOf, hasParent, kids, offline, offlineTitle, targets, words,
+  type Clause, D, FORM_ZH, chapterOf, MOOD_ZH, ROLE_ZH, STEM_TAG, TENSE_ZH, byId, clauseNo, depthOf, formOf, hasParent, kids, offline, offlineTitle, targets, words,
 } from './model.js';
 import { setOpen } from './toolbar.js';
 
@@ -17,7 +17,7 @@ function header(clause: Clause, form: string | null): string {
   };
   const typeBadge = !form ? '' : D.isOT ? `<span class="ty" title="${esc(FORM_ZH[form])}">${esc(clause.type)}</span>${marks}`
     : `<span class="ty" title="谓语动词的时态与语气">${esc(ntBadge())}</span>${marks}`;
-  const status = clause.status === 'ambiguous' ? '<span class="st ambiguous">有歧义</span>' : clause.status === 'needs-review' ? '<span class="st needs-review">待复核</span>' : '';
+  const status = clause.status === 'ambiguous' ? '<span class="st ambiguous">有歧义</span>' : clause.status === 'needs-review' ? `<span class="st needs-review" title="${esc(reviewTitle(clause))}">待复核</span>` : '';
   // 有译注（整句的说明、补词与译法的 note）时框头标「注」，点一下展开或收起详情（同「详情」按钮）
   const notes = clause.records.filter((record) => NOTE_TAGS.has(record.tag)).length;
   const noteBadge = notes > 0 ? `<button type="button" class="nb" title="${notes} 条译注（整句说明、补词、用词），点一下展开或收起详情">注 ${notes}</button>` : '';
@@ -26,6 +26,17 @@ function header(clause: Clause, form: string | null): string {
 }
 
 const NOTE_TAGS = new Set(['译注', '补词', '用词']);
+
+/** 「待复核」的悬停说明：模型为什么不照 Macula，推翻了哪些检查，复核通过后怎么标记。旧页面数据没有 review。 */
+function reviewTitle(clause: Clause): string {
+  const review = clause.review;
+  return [
+    '模型不同意 Macula 的句法分析，写了理由放行，需要人工判断理由是否成立。',
+    review?.seedDiff ? `模型的理由：${review.seedDiff}` : '',
+    ...(review?.reasons ?? []).map((reason) => `推翻的检查：${reason}`),
+    `复核通过后：pnpm clause-review ${D.title.split(' ')[0]} ${chapterOf(clause.id)}:${Number(clause.id.match(/^\d+/)![0]) % 1000}${clause.id.replace(/^\d+/, '')}`,
+  ].filter(Boolean).join('\n');
+}
 
 // 语态右上角小字（同 BibleCenter）：主动不标，中间「中」，被动「被」，中被同形「中?」；异态动词照形式标
 const VOICE_MARK: Record<string, string> = { mid: '中', pass: '被', midpass: '中?' };

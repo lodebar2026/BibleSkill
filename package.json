@@ -38,6 +38,7 @@
     "view": "node ./packages/viewer/dist/cli.js",
     "morph": "node ./packages/viewer/dist/morph-cli.js",
     "revisions": "node ./packages/viewer/dist/revisions-cli.js",
+    "clause-review": "node ./packages/viewer/dist/clause-review-cli.js",
     "migrate:segments": "node ./packages/viewer/dist/migrate-cli.js",
     "verify:passage": "node ./scripts/verify-passage.mjs",
     "passage": "node ./scripts/run-passage.mjs"

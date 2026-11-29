@@ -55,6 +55,8 @@ export const ClauseEntitySchema = z.object({
   alternatives: z.array(ClauseAlternativeSchema),
   /** 与 Macula 种子不一致时的说明；一致为 null。 */
   seedDiff: z.string().nullable(),
+  /** needs-review 的来由：seedDiff 推翻了哪些 Macula 检查（校验写入，模型不能提交）。复核后仍保留，供日后查看。 */
+  reviewReasons: z.array(z.string()).optional(),
   /** 判断依据来源：macula / ai / human / ext:<能力>。 */
   sources: z.array(z.string()),
   note: z.string(),

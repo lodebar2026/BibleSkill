@@ -798,3 +798,15 @@ test('占位符：提前成分排在母句前、挂在母句下级子句上时�
   const slots = data.clauses[1].chips.flatMap((chip) => chip.slots ?? []).map((slot) => slot.clauseIds);
   assert.deepEqual(slots[0], ['44007018a']);
 });
+
+test('待复核：review 带模型的理由与推翻的检查（框头悬停显示），详情列出；复核通过后 review 为 null，详情仍留记录', () => {
+  const flagged = { seedDiff: '前置状语分词单列', reviewReasons: ['Macula 以 ἀνέστη 为谓词的主语是 βασιλεὺς ἕτερος，有词落在本句之外'] };
+  const run = (extra: Partial<ClauseEntity>) => buildDiagram({ title: '使徒行传 7:18', isOT: false, clauses: [{ ...CLAUSES[0], ...flagged, ...extra }, CLAUSES[1]],
+    texts: TEXTS, tokens: TOKENS, variants: [], morphExpansion: () => null }).clauses[0];
+  const pending = run({ status: 'needs-review' });
+  assert.deepEqual(pending.review, { seedDiff: '前置状语分词单列', reasons: flagged.reviewReasons });
+  assert.deepEqual(pending.records.slice(0, 2), [{ tag: '不同于 Macula', text: '前置状语分词单列' }, { tag: '推翻的检查', text: flagged.reviewReasons[0] }]);
+  const reviewed = run({ status: 'accepted', sources: ['ai', 'human'] });
+  assert.equal(reviewed.review, null);
+  assert.equal(reviewed.records[0].tag, '不同于 Macula');
+});

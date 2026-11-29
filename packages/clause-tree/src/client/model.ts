@@ -77,7 +77,7 @@ export const offlineTitle = () => D.isOT ? '顶层叙事不用 wayyiqtol：离�
   : '顶层叙事不用不定过去式直说语气：未完成式、过去完成式多为背景，现在式多为历史现在式或评述，完成式表结果状态';
 
 /** 子句编号：bcv+字母，显示为「节+字母」；范围跨章时带章号。 */
-const chapterOf = (id: string) => Math.floor(Number(id.match(/^\d+/)![0]) / 1000) % 1000;
+export const chapterOf = (id: string) => Math.floor(Number(id.match(/^\d+/)![0]) / 1000) % 1000;
 export const clauseNo = (id: string) => {
   const [, bcv, sub] = id.match(/^(\d+)([a-z]+)$/) ?? [, '0', id];
   const verse = Number(bcv) % 1000;

@@ -68,6 +68,7 @@ import {
 
 export { importRevisions, type ImportLine } from './revisions.js';
 export { migrateSegments } from './migrate.js';
+export { listForReview, markReviewed, refreshReviewReasons, type ReviewEntry } from './clause-review.js';
 export type { ReviewIssue } from './review.js';
 
 export type Deps = { db: BibleDb; store: WorkFileStore; memory: RenderingMemoryIndex; criticalText?: CriticalTextTool; models?: TaskModels };

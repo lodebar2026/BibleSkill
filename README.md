@@ -124,6 +124,18 @@ pnpm morph --list --workdir ~/圣经翻译
 
 词写字形（只比辅音 / 字母）或词 id，同形多处用 `--nth`；新词法须是数据库里有的代码。覆盖写进 `morph-overrides.json`，之后读词一律用新词法：briefing 的逐词表照新的给，另列 `morphOverrides`（原标注 → 新标注与理由）；结构图的字色、底色照新的画，词卡列出原标注与理由。文件改了下次读取即生效，MCP server 不必重启；已有的分析与译文不会自动重做，要按新读法改的节重跑分析、翻译。
 
+### 复核待复核的子句
+
+子句分析用 `seedDiff` 推翻 Macula 的检查时，校验放行但把该句标为 `needs-review`，被推翻的检查记在子句的 `reviewReasons`。结构图框头的「待复核」悬停可看模型的理由与推翻的检查，详情里列为「不同于 Macula」「推翻的检查」。人工判断理由成立后标记复核通过：
+
+```bash
+pnpm clause-review 徒 13 --workdir ~/圣经翻译                         # 列出待复核的子句与原因
+pnpm clause-review 徒 13:46a --note "前置分词单列" --workdir ~/圣经翻译  # 复核通过
+pnpm clause-review 徒 13 --refresh --workdir ~/圣经翻译               # 给早于 reviewReasons 的分析补记原因
+```
+
+复核通过的子句改为 `accepted`、`sources` 加 `human`，`seedDiff` 与 `reviewReasons` 保留（详情里仍列出）；`--note` 追加到子句说明。之后重提这一节的分析，带 `human` 的子句不再降级。理由不成立的，按 Macula 用 bible-analyze 重新分析这一节。
+
 ### 原文结构图
 
 `pnpm run view <范围> --workdir <目录> --diagram <文件>.html` 按子句分析画一张可交互的结构图（单文件 HTML，惯例写到工作目录的 `图示/<中文书名>/`，每卷一个文件夹；同一文件夹的图共用旁边的 `diagram.css`、`diagram.js`，每次生成都重写，已有的图刷新即用新版）：
@@ -222,7 +234,7 @@ morph-overrides.json               词法覆盖 [{token, morph, note}]（pnpm mo
 
 `clause_entities.json`（`ClauseEntity`）与 `clauses.json`（`ClauseText`）的字段保持稳定，新功能只追加字段：
 
-- 子句：`status`（accepted / ambiguous / needs-review）、`alternatives`（其他切法与依据）、`seedDiff`、`sources`、`note`
+- 子句：`status`（accepted / ambiguous / needs-review）、`alternatives`（其他切法与依据）、`seedDiff`、`reviewReasons`（needs-review 时被推翻的 Macula 检查，校验写入）、`sources`、`note`
 - 译文：`renderings`（每条可带 `at`：译词在本行译文中的位置，存盘时自动定位）、`alternatives`（其他译法 `{text, kind, basis}`）、`sources`、`literalness`（写入时的档位，旧数据没有，按 2 算）
 - `formatted` 是 `TranslationSegment[]`（`{text, styleName?, note?}`）的 JSON 字符串。补出的词单独成段，`styleName: "added"`，`text` 不带括号，`note` 是补词的说明；主译的取舍理由在最后一个普通段的 note 上。模型提交时仍在 `text` 里写 `[ ]`、用 `supplied: [{text, note}]` 写补词说明，由系统拆成段；briefing、文本视图里再拼回 `[ ]`。`renderings` 的 `zh`、`at` 按不带括号的纯文本计算。HTML 视图和结构图里补词加点状下划线（不带括号），悬停可看补词说明。
 
@@ -285,7 +297,7 @@ morph-overrides.json               词法覆盖 [{token, morph, note}]（pnpm mo
   - 影响翻译的经文异文：STEPBible 用大写标出，如 TAGNT 的 `T=` 异文、TAHOT 中意义不同的 Ketiv/Qere，以及只见于其他版本的整段（如约一 5:7）。处理方式是给出 `kind: textual` 的其他译法，或在 note 里说明为何不影响译文。
   - 子句分析里标为 `ambiguous` 的结构争议：必须给出其他译法，并在 note 里写明主译为什么这样取舍。
 - **其他争议由模型主动标出**，分为断句、句法、词义几类，规则文档里给了常见例子。
-- **主语检查**：以 Macula 句法树的主语标注为证据，漏标主语、把表语当成主语、把主语切到别的子句里，都会被拒绝。模型可以写理由推翻 Macula 的判断，但该子句会被标为 `needs-review`，交人工复核。
+- **主语检查**：以 Macula 句法树的主语标注为证据，漏标主语、把表语当成主语、把主语切到别的子句里，都会被拒绝。模型可以写理由推翻 Macula 的判断，但该子句会被标为 `needs-review`，交人工复核（`pnpm clause-review`，见上文）。
 - **视图**：结构图点开子句，在“分析与翻译记录”里列出其他译法、各自的依据和主译的取舍理由。
 
 ## 扩展 MCP

@@ -134,6 +134,10 @@ test('挂接不交叉：越过不在父句之下的子句被拒；中间的子�
   assert.deepEqual(result.errors, []);
   assert.equal(result.accepted[2].status, 'needs-review');
   assert.match(result.overrides[0].overridden.join(), /越过了 1001001b/);
+  // 被推翻的检查记进 reviewReasons：子句 id 换成「章:节字母」，去掉教模型写 seedDiff 的半句
+  assert.deepEqual(result.accepted[2].reviewReasons, [
+    'parentId 1:1a 越过了 1:1b（它挂在 顶层，不在 1:1a 之下），连线会交叉：句法上通常应挂 1:1b，或与它同挂 顶层（parentId 为 null）',
+  ]);
 });
 
 test('ambiguous 必须带 alternatives；句型错约别被拒', () => {
@@ -248,9 +252,12 @@ test('主语检查：漏标、标错、主语被切走都拒绝，写 seedDiff �
   assert.deepEqual(overridden.errors, []);
   assert.equal(overridden.accepted[0].status, 'needs-review');
   assert.equal(overridden.overrides.length, 1);
+  assert.equal(overridden.accepted[0].reviewReasons?.length, 1);
+  assert.doesNotMatch(overridden.accepted[0].reviewReasons![0], /seedDiff|[no]\d{11}/);
   // 人工改过的子句即是复核结论，不再降为 needs-review
   const human = checkClauseAnalysis([clause('a', 1, 4, { seedDiff: '人工复核：表语', sources: ['ai', 'human'] })], verses, [], [seed]);
   assert.equal(human.accepted[0].status, 'accepted');
+  assert.equal(human.accepted[0].reviewReasons, undefined);
   // 主语包含谓词：写 seedDiff 也不放行
   assert.match(run([clause('a', 1, 4, { subjectRange: `${id(2)}-${id(3)}`, seedDiff: 'x' })]), /包含了谓词/);
 });

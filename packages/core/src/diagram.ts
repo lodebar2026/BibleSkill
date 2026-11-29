@@ -214,6 +214,8 @@ export type DiagramClause = {
   /** 框头的一句：子句的译文（补词段带 added）。 */
   gist: DiagramText;
   status: ClauseEntity['status'];
+  /** 待复核（needs-review）的原因：模型推翻 Macula 的理由（seedDiff）与被推翻的检查；其余状态为 null。框头「待复核」悬停显示。 */
+  review: { seedDiff: string | null; reasons: string[] } | null;
   /** 旧约句型展示码（WayX、XQtl、NmCl…）；新约为空。 */
   type: string;
   /** 新约：谓语动词的时态与语气，如 `aor-ind`；没有动词谓语时为 null。 */
@@ -1184,6 +1186,13 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     const reason = text ? readerNote(text, segments) : '';
     if (reason) {
       records.push({ tag: '译注', text: reason });
+    // 与 Macula 不同的切分理由，及校验因此标待复核时推翻的检查（复核通过后仍列出，留作记录）
+    if (clause.seedDiff) {
+      records.push({ tag: '不同于 Macula', text: clause.seedDiff });
+    }
+    for (const reason of clause.reviewReasons ?? []) {
+      records.push({ tag: '推翻的检查', text: reason });
+    }
     } else if (text && clauseNote(segments)) {
       // 合并的说明（嵌在哪两个成分之间、为何前置）只给分析看：列在详情里，不算译注，框头不计数、页首译文不标
       records.push({ tag: '合并说明', text: clauseNote(segments) });
@@ -1235,6 +1244,7 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
         (id) => modifiesOf.get(id) ?? null),
       fromWordId: clause.firstWordId,
       targetWordId,
+      review: clause.status === 'needs-review' ? { seedDiff: clause.seedDiff, reasons: clause.reviewReasons ?? [] } : null,
       targetWordIds,
       targetSlot: slot ? `${container!.id}@${slot.at}` : null,
       above: above.get(clause.id) ?? null,
@@ -1289,7 +1299,7 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
       Object.assign(words[lead], { tense: words[verb].tense, mood: words[verb].mood, bound: true });
     }
   }
-  // 备注里的子句 id、词 id 换成经文编号与原文（records、补词说明、译法说明、逻辑关系的说明）
+  // 备注里的子句 id、词 id 换成经文编号与原文（records、补词说明、译法说明、逻辑关系的说明、待复核的理由）
   const readable = (value: string) => readableIds(value, tokenById);
   const readableText = (parts: DiagramText) => parts.forEach((part) => {
     if (part.note) part.note = readable(part.note);
@@ -1305,6 +1315,7 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     if (word.renderingNote) word.renderingNote = readable(word.renderingNote);
   }
   return { title: input.title, isOT, narrative: !isOT && input.narrative === true, literalness, verses, words, clauses };
+    if (clause.review?.seedDiff) clause.review.seedDiff = readable(clause.review.seedDiff);
 }
 
 /** 经文范围的简写：`7`、`7:17`、`7:17-18`、`7:17-8:3`。 */

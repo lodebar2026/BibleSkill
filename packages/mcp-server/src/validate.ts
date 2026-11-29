@@ -207,6 +207,30 @@ function checkRangeField(value: string | null, label: string, owns: (id: string)
  * - 挂接不交叉：本句与父句之间夹着的子句都要在父句之下（写了 seedDiff 的放行并标 needs-review）
  * - subjectRange / verbRange / br 落在本句自身的词上；ambiguous 必须给 alternatives
  */
+/** 校验提示里教模型怎么写 seedDiff 的后半句；记进 reviewReasons 给人看时去掉。 */
+const OVERRIDE_HINT = /；(只是逻辑上针对较远的子句时|若确实不同意 Macula).*$/;
+
+/** 被推翻的检查写给人看：去掉教模型写 seedDiff 的半句，词 id 换成原文，子句 id 换成「章:节字母」。 */
+export function reviewReasonText(issue: string): string {
+  return issue.replace(OVERRIDE_HINT, '')
+    .replace(/[no]\d{11,12}(?:-[no]\d{11,12})?（([^）]+)）/g, '$1')
+    .replace(/，其中 [no\d,]+ 落在本句之外/g, '，有词落在本句之外')
+    .replace(/\b(\d{7,8})([a-z]+)\b/g, (_, bcv: string, sub: string) => `${chapterFromBcv(Number(bcv))}:${Number(bcv) % 1000}${sub}`);
+}
+
+/**
+ * seedDiff 推翻了 Macula 检查的子句降为 needs-review，并把被推翻的检查记进 reviewReasons（结构图、pnpm clause-review 显示）。
+ * 人工改过的子句本身就是复核结论，不再降级。
+ */
+export function flagForReview(clause: ClauseEntity, issues: string[]): void {
+  if (clause.status === 'accepted' && !clause.sources.includes('human')) {
+    clause.status = 'needs-review';
+  }
+  if (clause.status === 'needs-review') {
+    clause.reviewReasons = [...new Set([...(clause.reviewReasons ?? []), ...issues.map(reviewReasonText)])];
+  }
+}
+
 /**
  * 主语检查：以 Macula 种子为证据（谓词落在本句内、且标出了主语的种子）。
  * - 主语有词落在本句之外 → 切分可能把主语切走了
@@ -392,10 +416,7 @@ export function checkClauseAnalysis(
         const subjectIssues = checkSubject(clause, seeds, surfaceOf, owns);
         if (subjectIssues.length > 0 && clause.seedDiff) {
           overrides.push({ clauseId: clause.id, seedDiff: clause.seedDiff, overridden: subjectIssues });
-          // 人工改过的子句本身就是复核结论，不再降级
-          if (clause.status === 'accepted' && !clause.sources.includes('human')) {
-            clause.status = 'needs-review';
-          }
+          flagForReview(clause, subjectIssues);
         } else {
           messages.push(...subjectIssues);
         }
@@ -532,9 +553,7 @@ export function checkClauseAnalysis(
             if (!overrides.some((item) => item.clauseId === clause.id && item.overridden.includes(issue))) {
               overrides.push({ clauseId: clause.id, seedDiff: clause.seedDiff, overridden: [issue] });
             }
-            if (clause.status === 'accepted' && !clause.sources.includes('human')) {
-              clause.status = 'needs-review';
-            }
+            flagForReview(clause, [issue]);
             continue;
           }
         }

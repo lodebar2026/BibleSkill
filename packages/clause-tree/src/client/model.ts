@@ -13,6 +13,10 @@ export let targets: Set<string | undefined>;
 export let mainline: boolean;
 /** 画逻辑虚线的方框（起点与关联的子句）。 */
 export let logicBoxes: Set<string>;
+
+/** 画逻辑虚线的子句：关联一大段的（line 为 false）只在框头写关系；旧页面数据没有 line，照画。 */
+export const hasLine = (clause: Clause): clause is Clause & { logic: NonNullable<Clause['logic']> } =>
+  Boolean(clause.logic && clause.logic.targetIds.length > 0 && clause.logic.line !== false);
 let multiChapter = false;
 
 export function initModel(data: DiagramData): void {
@@ -26,7 +30,7 @@ export function initModel(data: DiagramData): void {
   }
   targets = new Set(D.clauses.flatMap((clause) => clause.targetWordIds ?? [clause.targetWordId]).filter(Boolean));
   mainline = D.isOT || D.narrative;
-  logicBoxes = new Set(D.clauses.flatMap((clause) => (clause.logic && clause.logic.targetIds.length > 0 ? [clause.id, clause.logic.targetIds[0]] : [])));
+  logicBoxes = new Set(D.clauses.flatMap((clause) => (hasLine(clause) ? [clause.id, clause.logic.targetIds[0]] : [])));
   multiChapter = new Set(D.clauses.map((clause) => chapterOf(clause.id))).size > 1;
 }
 

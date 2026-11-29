@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { SyntaxNode, Token, TokenSyntax } from './db.js';
-import { PAUSE_COORD, PAUSE_EMBED, PAUSE_FORCED, PAUSE_JOINED, buildDiagram, chipPauses, cognateInfinitive, greekMorph, hebrewStem, hebrewVerb, rangeLabel, readableIds } from './diagram.js';
+import { PAUSE_COORD, PAUSE_EMBED, PAUSE_FORCED, PAUSE_JOINED, buildDiagram, chipPauses, cognateInfinitive, greekMorph, hebrewStem, hebrewVerb, logicOf, rangeLabel, readableIds } from './diagram.js';
 import { parseScriptureRange } from './ref.js';
 import type { ClauseEntity, ClauseText } from './schemas.js';
 
@@ -202,8 +202,19 @@ test('切行停顿：旧约按停顿重音分强弱（远分强于近分），�
 test('逻辑关系：结构图给出关系名与关联子句，一段时列出范围内的子句', () => {
   const logic = { relation: 'cause' as const, target: '44007018a', note: '理由' };
   const data = buildDiagram({ title: '使徒行传 7:18', isOT: false, clauses: [CLAUSES[0], { ...CLAUSES[1], logic }], texts: TEXTS, tokens: TOKENS, variants: [], morphExpansion: () => null });
-  assert.deepEqual(data.clauses[1].logic, { relation: 'cause', label: '原因', targetIds: ['44007018a'], targetText: '18a', note: '理由' });
+  assert.deepEqual(data.clauses[1].logic, { relation: 'cause', label: '原因', targetIds: ['44007018a'], targetText: '18a', note: '理由', line: true });
   assert.equal(data.clauses[0].logic, null);
+});
+
+test('逻辑关系：关联一大段（超过 12 句，如徒 13:38a οὖν 总结 32a–37b）时不画虚线，框头仍写关系', () => {
+  const ids = ['32a', '32b', '33a', '33b', '33c', '34a', '34b', '34c', '34d', '35a', '35b', '36a', '36b', '37a', '37b', '38a'].map((sub) => `440130${sub}`);
+  const all = ids.map((id) => ({ ...CLAUSES[0], id }));
+  const wide = logicOf({ ...all.at(-1)!, logic: { relation: 'result', target: '44013032a-44013037b' } }, all)!;
+  assert.equal(wide.targetIds.length, 15);
+  assert.equal(wide.targetText, '32a–37b');
+  assert.equal(wide.line, false);
+  const near = logicOf({ ...all.at(-1)!, logic: { relation: 'result', target: '44013036a-44013037b' } }, all)!;
+  assert.equal(near.line, true);
 });
 
 test('Robinson 词法：格、时态、语气', () => {
@@ -644,6 +655,22 @@ test('引语：徒 10:19b εἶπεν αὐτῷ τὸ πνεῦμα· 上点在
     clause('44007018a', 1, 4, { verbRange: 'n44007018001', subjectRange: 'n44007018003-n44007018004' }),
     clause('44007018b', 5, 6, { parentId: '44007018a', modifies: 'n44007018001', verbRange: 'n44007018006' }),
     clause('44007018c', 7, 8, { parentId: '44007018a', modifies: 'n44007018001', verbRange: 'n44007018008' }),
+  ] });
+  const wire = (id: string) => data.clauses.find((item) => item.id === id)!.wireLabel;
+  assert.equal(wire('44007018b'), '引语');
+  assert.equal(wire('44007018c'), '引语');
+});
+
+test('引语：徒 13:40b τὸ εἰρημένον ἐν τοῖς προφήταις· 指向 εἰρημένον（ἐρέω）的 41a ἴδετε… 与后续的 41b 都标「引语」', () => {
+  const surfaces: Array<[string, string, string]> = [
+    ['ἐπέλθῃ', 'V-2AAS-3S', 'G1904'], ['τὸ', 'T-NSN', 'G3588'], ['εἰρημένον', 'V-RPP-NSN', 'G2046'], ['ἐν', 'PREP', 'G1722'], ['τοῖς', 'T-DPM', 'G3588'], ['προφήταις·', 'N-DPM', 'G4396'],
+    ['ἴδετε', 'V-2AAM-2P', 'G3708'], ['οἱ', 'T-NPM', 'G3588'], ['καταφρονηταί', 'N-NPM', 'G2707'], ['θαυμάσατε', 'V-AAM-2P', 'G2296'],
+  ];
+  const tokens = surfaces.map(([surface, morph, strong], i) => token(i + 1, surface, morph, { strong }));
+  const data = buildDiagram({ title: '', isOT: false, tokens, variants: [], morphExpansion: () => null, texts: [], clauses: [
+    clause('44007018a', 1, 6, { verbRange: 'n44007018001' }),
+    clause('44007018b', 7, 9, { parentId: '44007018a', modifies: 'n44007018003', verbRange: 'n44007018007' }),
+    clause('44007018c', 10, 10, { parentId: '44007018a', modifies: 'n44007018003', verbRange: 'n44007018010' }),
   ] });
   const wire = (id: string) => data.clauses.find((item) => item.id === id)!.wireLabel;
   assert.equal(wire('44007018b'), '引语');

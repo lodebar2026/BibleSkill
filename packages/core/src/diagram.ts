@@ -235,7 +235,8 @@ export type DiagramClause = {
   /** 逻辑关系（与句法挂接分开画）：关系名与关联的子句（范围内的）。 */
   /** 在母句里充当什么（宾语、主语、表语、引语、定语）：结构图标在连线上；状语等其余从句为 null。 */
   wireLabel: string | null;
-  logic: { relation: string; label: string; targetIds: string[]; targetText: string; note: string | null } | null;
+  /** line：是否画逻辑虚线。关联的是一大段（超过 LOGIC_LINE_MAX 句，如徒 13:38a οὖν 总结 32a–37b 整段论证）时不画，只在框头写出关系。 */
+  logic: { relation: string; label: string; targetIds: string[]; targetText: string; note: string | null; line: boolean } | null;
   /** 叙事主线的人工判断（覆盖按动词形式的默认）；没有判断时为 null。 */
   mainline: boolean | null;
   /** 旧约：同根不定式独立形强调动词（מוֹת תָּמוּת、וַתִּבְכֶּה בָכֹה）时，不定式与限定动词的词 id；没有时为空。 */
@@ -847,8 +848,11 @@ function placeSlots(chips: DiagramChip[], own: Token[], slots: Array<{ at: numbe
   return result;
 }
 
+/** 逻辑关联的范围超过这么多句就不画虚线：一条虚线连到一大段的首句，看着像只关联那一句，反而误导。 */
+export const LOGIC_LINE_MAX = 12;
+
 /** 逻辑关联：target 是单个子句或「首-末」一段，取范围内落在其间的子句。 */
-function logicOf(clause: ClauseEntity, all: ClauseEntity[]): DiagramClause['logic'] {
+export function logicOf(clause: ClauseEntity, all: ClauseEntity[]): DiagramClause['logic'] {
   if (!clause.logic) {
     return null;
   }
@@ -868,6 +872,7 @@ function logicOf(clause: ClauseEntity, all: ClauseEntity[]): DiagramClause['logi
     targetIds,
     targetText: first === last ? short(first) : `${short(first)}–${short(last)}`,
     note: clause.logic.note ?? null,
+    line: targetIds.length > 0 && targetIds.length <= LOGIC_LINE_MAX,
   };
 }
 
@@ -1020,7 +1025,8 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     return { wholeClause, targetWordIds: targetWordIds.length > 0 ? targetWordIds : [[...idsInRange(parent.verbRange, parentWords)][0] ?? parent.firstWordId] };
   };
 
-  const SPEECH = /^(G3004|G2036|G5346|G0611|G2980)/;
+  // 说话动词：λέγω、εἶπον、φημί、ἀποκρίνομαι、λαλέω，以及 ἐρέω（完成时分词 τὸ εἰρημένον 引出经文，徒 13:40b→41a–d）
+  const SPEECH = /^(G3004|G2036|G2046|G5346|G0611|G2980)/;
   const SPEECH_OT = /^H(0559|1696)/;
 
   // 定语：短语树上从本句的子句结点往上到母句的子句结点，中间经过名词短语（徒 8:32b ἣν ἀνεγίνωσκεν 在 περιοχὴ τῆς γραφῆς 之内；
@@ -1180,12 +1186,6 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     if (clause.note) {
       records.push({ tag: '分析', text: clause.note });
     }
-    for (const alternative of clause.alternatives) {
-      records.push({ tag: '另一种分析', text: alternative.basis ? `${alternative.summary}（${alternative.basis}）` : alternative.summary });
-    }
-    const reason = text ? readerNote(text, segments) : '';
-    if (reason) {
-      records.push({ tag: '译注', text: reason });
     // 与 Macula 不同的切分理由，及校验因此标待复核时推翻的检查（复核通过后仍列出，留作记录）
     if (clause.seedDiff) {
       records.push({ tag: '不同于 Macula', text: clause.seedDiff });
@@ -1193,6 +1193,12 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     for (const reason of clause.reviewReasons ?? []) {
       records.push({ tag: '推翻的检查', text: reason });
     }
+    for (const alternative of clause.alternatives) {
+      records.push({ tag: '另一种分析', text: alternative.basis ? `${alternative.summary}（${alternative.basis}）` : alternative.summary });
+    }
+    const reason = text ? readerNote(text, segments) : '';
+    if (reason) {
+      records.push({ tag: '译注', text: reason });
     } else if (text && clauseNote(segments)) {
       // 合并的说明（嵌在哪两个成分之间、为何前置）只给分析看：列在详情里，不算译注，框头不计数、页首译文不标
       records.push({ tag: '合并说明', text: clauseNote(segments) });
@@ -1238,13 +1244,13 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
       gist,
       paragraph: paraTitle === undefined ? null : { title: paraTitle },
       status: clause.status,
+      review: clause.status === 'needs-review' ? { seedDiff: clause.seedDiff, reasons: clause.reviewReasons ?? [] } : null,
       type: clause.type,
       ntForm: !isOT && verbWord?.tense && verbWord.mood ? `${verbWord.tense}-${verbWord.mood}` : null,
       chips: placeSlots(chipsOf(clause, own, isOT, input.syntax, covered), own, slotsOf.get(clause.id) ?? [], clause.id,
         (id) => modifiesOf.get(id) ?? null),
       fromWordId: clause.firstWordId,
       targetWordId,
-      review: clause.status === 'needs-review' ? { seedDiff: clause.seedDiff, reasons: clause.reviewReasons ?? [] } : null,
       targetWordIds,
       targetSlot: slot ? `${container!.id}@${slot.at}` : null,
       above: above.get(clause.id) ?? null,
@@ -1309,13 +1315,13 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     clause.records.forEach((record) => { record.text = readable(record.text); });
     readableText(clause.gist);
     if (clause.logic?.note) clause.logic.note = readable(clause.logic.note);
+    if (clause.review?.seedDiff) clause.review.seedDiff = readable(clause.review.seedDiff);
   }
   verses.forEach((verse) => readableText(verse.translation));
   for (const word of Object.values(words)) {
     if (word.renderingNote) word.renderingNote = readable(word.renderingNote);
   }
   return { title: input.title, isOT, narrative: !isOT && input.narrative === true, literalness, verses, words, clauses };
-    if (clause.review?.seedDiff) clause.review.seedDiff = readable(clause.review.seedDiff);
 }
 
 /** 经文范围的简写：`7`、`7:17`、`7:17-18`、`7:17-8:3`。 */

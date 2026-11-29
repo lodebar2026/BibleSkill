@@ -7,6 +7,9 @@ import type { Point } from './geometry.js';
 import type { Layout } from './layout.js';
 
 /** 子句框 c、母句的边 edge、横道 yLane、箭头尖 tip、目标词的横坐标 xT；skip 是子句与母句两个框（竖线可以碰它们）。 */
+/** 目标词在子句框内时，短于这个长度的横折改为直上。 */
+const JOG = 48;
+
 export type RouteInput = { clause: Clause; c: DOMRect; skip: HTMLElement[]; below: boolean; edge: number; tip: number; yLane: number; yChild: number; xT: number };
 
 export function candidatesFor(L: Layout, { clause, c, skip, below, edge, tip, yLane, yChild, xT }: RouteInput) {
@@ -22,9 +25,11 @@ export function candidatesFor(L: Layout, { clause, c, skip, below, edge, tip, yL
   const straight = xT >= cl && xT <= cr;
   // 目标词不在中段、但离中段不到 16px 又仍在框内时，也直上（折出的横段太短不好看，原来这条直接去掉；
   // 徒 11:29c 指 ὥρισαν 只剩从框中间出、在 πέμψαι 右侧竖起的一条，29a 从右边来指 πέμψαι 就非穿过它不可）
+  // 目标词在框内时，折出的横段不到 JOG 也改直上：横段上要骑「宾语」这类标签（约 40px 宽），三十几像素的台阶
+  // 被标签整个盖住，只剩两截竖线错开（徒 13:28c 指 ᾐτήσαντο，原从框顶 20% 处出线、左折 39px）
   const inside = xT > c.left - base.left + 12 && xT < c.right - base.left - 12;
   const exits = [...new Set([Math.min(Math.max(xT, cl), cr), (cl + cr) / 2, rtl ? cr : cl].map(Math.round))]
-    .map((x) => ((straight || inside) && Math.abs(x - xT) < 16 ? xT : x))
+    .map((x) => ((straight && Math.abs(x - xT) < 16) || (inside && Math.abs(x - xT) < JOG) ? xT : x))
     .filter((x) => x === xT || Math.abs(x - xT) >= 16);
   for (const x of [...new Set(exits)]) {
     if (Math.abs(x - xT) < 1) {

@@ -3,7 +3,7 @@
  * 跨度短的贴近方框、长的往外（嵌套的不相交）；每条在候选车道里挑交叉最少、又不与纵向重叠的竖线贴得太近的；指向同一句的箭头上下错开。
  */
 import { $ } from '../dom.js';
-import { type Clause, D } from '../model.js';
+import { type Clause, D, hasLine } from '../model.js';
 import { type Point, type Seg, polyline } from './geometry.js';
 import type { Layout } from './layout.js';
 
@@ -13,7 +13,7 @@ export function estimateLogicSegs(L: Layout): Seg[] {
   const logicSegs: Seg[] = [];
   for (const clause of showLogic ? D.clauses : []) {
     const from = $(`[data-box="${clause.id}"]`);
-    const to = clause.logic && clause.logic.targetIds.length > 0 ? $(`[data-box="${clause.logic.targetIds[0]}"]`) : null;
+    const to = hasLine(clause) ? $(`[data-box="${clause.logic.targetIds[0]}"]`) : null;
     if (!from || !to || from.hidden || to.hidden) {
       continue;
     }
@@ -39,7 +39,7 @@ export function drawLogic(L: Layout): void {
     ? box.parentElement.getBoundingClientRect() : null;
   const links: Array<{ clause: Clause; c: DOMRect; t: DOMRect; top: number; bottom: number; edge: number; cRow: DOMRect | null; tRow: DOMRect | null }> = [];
   for (const clause of D.clauses) {
-    const targetId = clause.logic?.targetIds[0];
+    const targetId = hasLine(clause) ? clause.logic!.targetIds[0] : undefined;
     const childBox = targetId ? $(`[data-box="${clause.id}"]`) : null;
     const targetBox = targetId ? $(`[data-box="${targetId}"]`) : null;
     if (!clause.logic || !childBox || !targetBox || childBox.hidden || targetBox.hidden) {

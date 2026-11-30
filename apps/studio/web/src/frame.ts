@@ -5,6 +5,7 @@
 import { withToken } from './api.js';
 import { $ } from './dom.js';
 import { openMenu } from './menu.js';
+import { showReview } from './panels/review.js';
 import { state } from './state.js';
 
 const frame = () => $<HTMLIFrameElement>('#diagram');
@@ -15,6 +16,7 @@ body > header { display: none; }
 .box.bs-sel { outline: 2px solid #2f6fde; outline-offset: 3px; }
 body.bs-pick-clause .box:hover { outline: 2px dashed #e08a00; outline-offset: 3px; cursor: crosshair; }
 body.bs-pick-word #canvas [data-id]:hover { background: #ffd98a; cursor: crosshair; }
+.st.needs-review { cursor: pointer; }
 `;
 
 type Pick = { kind: 'clause' | 'word'; resolve: (value: { clauseId: string; wordId?: string } | null) => void };
@@ -51,6 +53,11 @@ function attach(): void {
       if (picking.kind === 'word' && !word) return;
       if (!box) return;
       finishPick({ clauseId: box.dataset.box!, wordId: word?.dataset.id });
+      return;
+    }
+    // 框头「待复核」：打开复核页显示原因（确认要在复核页另点）
+    if (box && (event.target as Element).closest('.st.needs-review')) {
+      showReview(box.dataset.box!);
       return;
     }
     if (box && !(event.target as Element).closest('button')) {

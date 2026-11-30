@@ -2,7 +2,7 @@
 import { $, esc, toast } from './dom.js';
 import { edit } from './edit.js';
 import { pick } from './frame.js';
-import { acceptReview } from './panels/review.js';
+import { showReview } from './panels/review.js';
 import { state } from './state.js';
 import { showTab } from './tabs.js';
 
@@ -27,7 +27,7 @@ function items(clauseId: string, wordId?: string): Item[] {
     { label: '改挂到…', run: () => reparent(clauseId), hint: '点母句里被修饰的词' },
     ...(clause.parentId ? [{ label: '改为顶层（不挂）', run: () => edit('clauses', clauseId, { kind: 'setParent', clauseId, parentId: null, modifies: null }) }] : []),
     { label: '逻辑关系…', run: () => showTab('clause', 'logic') },
-    ...(clause.status === 'needs-review' ? [{ label: '复核通过', run: () => acceptReview(clauseId) }] : []),
+    ...(clause.status === 'needs-review' ? [{ label: '复核…', run: () => showReview(clauseId), hint: '看原因，确认后才复核通过' }] : []),
     'sep',
     { label: '改这句的译文', run: () => showTab('translation') },
     { label: '问 AI 这一句…', run: () => showTab('chat', 'focus') },

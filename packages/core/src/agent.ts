@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ModelSpec } from './config.js';
+import { unwrapToolCall } from './tool-call.js';
 
 /** 仓库根目录（core/dist 往上三级），agy-pty.py 在它的 scripts/ 下。 */
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -176,7 +177,7 @@ function agyLine(event: AgyEvent, emit: Emit, state: ParseState): void {
       const id = String(step.step_index ?? step.tool_name);
       if (!state.tools.has(id)) {
         state.tools.set(id, Date.now());
-        emit({ kind: 'tool', id, name: step.tool_info?.name ?? step.tool_name ?? '?', input: step.tool_info?.parameters });
+        emit({ kind: 'tool', id, ...unwrapToolCall(step.tool_info?.name ?? step.tool_name ?? '?', step.tool_info?.parameters) });
       }
       if (step.state && step.state !== 'ACTIVE' && step.state !== 'PENDING') {
         const failed = step.state !== 'DONE' || step.tool_info?.error !== undefined || step.error !== undefined;

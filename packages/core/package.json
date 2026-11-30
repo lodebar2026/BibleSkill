@@ -29,6 +29,10 @@
     "./clause-words": {
       "types": "./dist/clause-words.d.ts",
       "import": "./dist/clause-words.js"
+    },
+    "./tool-call": {
+      "types": "./dist/tool-call.d.ts",
+      "import": "./dist/tool-call.js"
     }
   },
   "scripts": {

@@ -19,6 +19,8 @@ import {
   runAgent,
   skillPrompt,
   taskAsk,
+  toolArgsSummary,
+  toolLabel,
   type AgentOutput,
   type AgentUsage,
   type ModelSpec,
@@ -67,19 +69,6 @@ const clauseLabel = (id: string) => {
   const { bcv, sub } = parseClauseId(id);
   return `${bcvToLabel(bcv)}${sub}`;
 };
-
-/** 工具参数的一行摘要：key=value，路径去掉工作目录前缀，长值截断。 */
-export function argsSummary(input: unknown, workdir: string): string {
-  if (input === undefined || input === null) return '';
-  const short = (value: unknown): string => {
-    let text = typeof value === 'string' ? value : JSON.stringify(value);
-    if (text.startsWith(`${workdir}/`)) text = text.slice(workdir.length + 1);
-    return text.length > 80 ? `${text.slice(0, 80)}…` : text;
-  };
-  if (typeof input !== 'object' || Array.isArray(input)) return short(input);
-  const text = Object.entries(input as Record<string, unknown>).map(([key, value]) => `${key}=${short(value)}`).join(' ');
-  return text.length > 200 ? `${text.slice(0, 200)}…` : text;
-}
 
 type WithoutAt<T> = T extends unknown ? Omit<T, 'at'> : never;
 type Log = (entry: WithoutAt<LogEntry>) => void;
@@ -320,10 +309,10 @@ export class Runner {
       const entry = output.kind === 'text' || output.kind === 'log' || output.kind === 'thinking' ? { ...output, text: plain(output.text) } : output;
       log({ ...entry, step: step?.task });
       if (output.kind === 'tool') {
-        const name = output.name.replace(/^mcp__[^_]+__/, '');
+        const name = toolLabel(output.name);
         names.set(output.id, name);
         turn.tools.push(output.name);
-        const args = argsSummary(output.input, this.ws.workdir);
+        const args = toolArgsSummary(output.input, this.ws.workdir);
         append(`\n⚙ ${name}${args ? ` ${args}` : ''}\n`);
       } else if (output.kind === 'tool-result' && output.error) {
         append(`⚠ ${names.get(output.id) ?? '工具'} 出错：${output.output.slice(0, 300)}\n`);

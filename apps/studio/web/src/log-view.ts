@@ -2,6 +2,7 @@
  * 一轮的完整记录（盖在结构图上显示，宽一些好看长内容）：发给模型的提示词、模型的文字与思考、
  * 每次工具调用的参数与结果（点开才渲染，太长的先显示前一段）、用量。跑着的那一轮实时追加。
  */
+import { toolArgsSummary, toolLabel, unwrapToolCall } from '@bs/core/tool-call';
 import { api } from './api.js';
 import { $, esc } from './dom.js';
 
@@ -28,7 +29,6 @@ const prompts: string[] = [];
 
 const view = () => $('#logView');
 const list = () => $('#logEntries');
-const shortName = (name: string) => name.replace(/^mcp__[^_]+__/, '');
 const count = (text: string) => `${text.length.toLocaleString()} 字`;
 
 export const tokens = (n?: number) => (n === undefined ? '' : n >= 1000 ? `${(n / 1000).toFixed(n >= 100_000 ? 0 : 1)}k` : String(n));
@@ -48,12 +48,6 @@ function elapsed(at: string): string {
   if (!current) return '';
   const seconds = Math.max(0, Math.round((Date.parse(at) - current.start) / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-}
-
-function argsPreview(input: unknown): string {
-  if (input === undefined || input === null) return '';
-  const text = typeof input === 'string' ? input : JSON.stringify(input);
-  return text.length > 120 ? `${text.slice(0, 120)}…` : text;
 }
 
 /** 长内容先放前一段，点「显示全部」再放全文。 */
@@ -85,8 +79,11 @@ function entryHtml(entry: LogEntry): string {
       return `<div class="log-item log-text">${at}<pre data-text>${esc(entry.text)}</pre></div>`;
     case 'log':
       return `<div class="log-item log-raw">${at}<pre data-text>${esc(entry.text)}</pre></div>`;
-    case 'tool':
-      return `<details class="log-item log-tool" data-tool="${esc(entry.id)}"><summary>${at}⚙ <b>${esc(shortName(entry.name))}</b> <code>${esc(argsPreview(entry.input))}</code> ${resultState(results.get(entry.id))}</summary><div class="body"></div></details>`;
+    case 'tool': {
+      // 旧记录里 agy 的调用还包在 call_mcp_tool 里
+      const call = unwrapToolCall(entry.name, entry.input);
+      return `<details class="log-item log-tool" data-tool="${esc(entry.id)}"><summary>${at}⚙ <b>${esc(toolLabel(call.name))}</b> <code>${esc(toolArgsSummary(call.input, undefined, 120))}</code> ${resultState(results.get(entry.id))}</summary><div class="body"></div></details>`;
+    }
     case 'tool-result':
       return $(`[data-tool="${CSS.escape(entry.id)}"]`, list()) ? '' : `<div class="log-item log-raw">${at}工具结果${longPre(entry.output)}</div>`;
     case 'usage':
@@ -103,7 +100,7 @@ function toolBody(id: string): string {
 
 function add(entry: LogEntry): void {
   if (!current) return;
-  if (entry.kind === 'tool') inputs.set(entry.id, entry.input);
+  if (entry.kind === 'tool') inputs.set(entry.id, unwrapToolCall(entry.name, entry.input).input);
   if (entry.kind === 'tool-result') {
     results.set(entry.id, entry);
     const tool = $(`[data-tool="${CSS.escape(entry.id)}"]`, list());

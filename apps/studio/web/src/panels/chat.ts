@@ -114,7 +114,7 @@ function render(): void {
     ${session && session.range !== state.range ? `<p class="muted small">这个会话的范围是 ${esc(session.range)}。</p>` : ''}
     <div id="turns">${session ? session.turns.map(turnHtml).join('') : '<p class="muted small">说说要怎么改，比如「13:41 的引语再直一点」「把 38a 的逻辑关系改成总结前文」。AI 会按 skill 的规则通过 MCP 直接改，改完结构图自动刷新，可撤销。</p>'}</div>
     <form id="chatForm" class="compose">
-      <textarea name="message" rows="3" placeholder="要怎么改？（⌘↩ 发送）"></textarea>
+      <textarea name="message" rows="3" placeholder="要怎么改？（回车发送，Shift+回车或 Alt+回车换行）"></textarea>
       <div class="row">
         <label class="inline small"><input type="checkbox" name="focus"${state.selected ? ' checked' : ''}${state.selected ? '' : ' disabled'}> 针对 ${state.selected ? esc(clauseLabel(state.selected)) : '选中的子句'}</label>
         <span class="spacer"></span>
@@ -138,8 +138,18 @@ function bind(): void {
   $<HTMLSelectElement>('select.model', form).addEventListener('change', (event) => {
     chatModel = (event.target as HTMLSelectElement).value;
   });
+  // 回车发送；Shift+回车、Alt+回车换行。输入法正在选字时的回车只是上屏，不发送
   textarea.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) form.requestSubmit();
+    if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
+    if (event.altKey) {
+      // Alt+回车在文本框里默认不换行，手动插入
+      event.preventDefault();
+      textarea.setRangeText('\n', textarea.selectionStart, textarea.selectionEnd, 'end');
+      textarea.dispatchEvent(new Event('input'));
+    } else if (!event.shiftKey) {
+      event.preventDefault();
+      form.requestSubmit();
+    }
   });
   form.addEventListener('submit', (event) => {
     event.preventDefault();

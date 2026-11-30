@@ -3,7 +3,7 @@
  *
  * - 译读：分析 → 翻译 → 结构图，各步模型取 config.json 的 models，可临时改；调用方式与 scripts/run-passage.mjs 同源（core/agent.ts）。
  * - 对话：每轮把 chat-prompt.md 填上范围、选中的子句、会话前情与用户这句话交给 models.chat；claude 接着上一轮会话（--resume）。
- * 每轮写入前给涉及的各章拍快照，结束后得出本轮改动，可撤销。
+ * 每轮写入前给涉及的各章拍快照，结束后得出本轮改动，可撤销。每轮的提示词、模型输出、工具调用与结果都记下来（transcript.ts）。
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -20,6 +20,7 @@ import {
   skillPrompt,
   taskAsk,
   type AgentOutput,
+  type AgentUsage,
   type ModelSpec,
   type SkillTask,
 } from '@bs/core';
@@ -37,6 +38,7 @@ import {
   type StepTask,
   type Turn,
 } from './sessions.js';
+import { Transcript, readTranscript, transcriptFile, type LogEntry } from './transcript.js';
 import type { Workspace } from './workspace.js';
 
 const CHAT_TEMPLATE = readFileSync(fileURLToPath(new URL('./chat-prompt.md', import.meta.url)), 'utf8');
@@ -46,6 +48,7 @@ const TAIL = 1500;
 export type SessionEvent =
   | { type: 'turn'; turn: Omit<Turn, 'before' | 'afterVersions'> }
   | { type: 'output'; turnId: string; text: string }
+  | { type: 'log'; turnId: string; entry: LogEntry }
   | { type: 'session'; session: SessionView };
 
 export type SessionView = Omit<Session, 'turns'> & { turns: Array<Omit<Turn, 'before' | 'afterVersions'>> };
@@ -65,6 +68,17 @@ const clauseLabel = (id: string) => {
   return `${bcvToLabel(bcv)}${sub}`;
 };
 
+type WithoutAt<T> = T extends unknown ? Omit<T, 'at'> : never;
+type Log = (entry: WithoutAt<LogEntry>) => void;
+
+const addUsage = (total: AgentUsage | undefined, usage: AgentUsage): AgentUsage => {
+  const sum: AgentUsage = { ...total };
+  for (const key of ['input', 'output', 'cacheRead', 'thinking', 'seconds', 'costUsd'] as const) {
+    if (usage[key] !== undefined) sum[key] = (sum[key] ?? 0) + usage[key]!;
+  }
+  return sum;
+};
+
 export type JobRequest = { range: string; steps: StepTask[]; models?: Partial<Record<SkillTask, string>>; disputes?: boolean };
 export type ChatRequest = { sessionId?: string; range: string; message: string; focus?: string; model?: string };
 
@@ -74,6 +88,8 @@ export class Runner {
   private readonly listeners = new Map<string, Set<(event: SessionEvent) => void>>();
   private readonly queue: Array<{ session: Session; turn: Turn }> = [];
   private current: { session: Session; turn: Turn; abort: AbortController } | null = null;
+  /** 正在跑的那一轮的完整记录（跑完写盘，之后从盘上读）。 */
+  private readonly transcripts = new Map<string, Transcript>();
 
   constructor(private readonly ws: Workspace, private readonly env: NodeJS.ProcessEnv) {
     this.store = new SessionStore(ws);
@@ -93,6 +109,11 @@ export class Runner {
       this.live.set(id, session);
     }
     return session;
+  }
+
+  /** 一轮的完整记录。 */
+  transcript(sessionId: string, turnId: string): LogEntry[] {
+    return this.transcripts.get(turnId)?.entries ?? readTranscript(transcriptFile(this.store.dir, sessionId, turnId));
   }
 
   subscribe(sessionId: string, listener: (event: SessionEvent) => void): () => void {
@@ -215,12 +236,19 @@ export class Runner {
         this.store.save(session);
       }, 2000);
     };
+    const transcript = new Transcript(transcriptFile(this.store.dir, session.id, turn.id));
+    this.transcripts.set(turn.id, transcript);
+    const log: Log = (entry) => {
+      const full = { at: new Date().toISOString(), ...entry } as LogEntry;
+      this.emit(session, { type: 'log', turnId: turn.id, entry: { ...full } as LogEntry });
+      transcript.push(full);
+    };
     try {
       turn.before = await snapshot(this.ws, session.bookName, chapters);
       if (turn.kind === 'job') {
-        await this.runJob(session, turn, abort.signal, append);
+        await this.runJob(session, turn, abort.signal, append, log);
       } else {
-        await this.runChat(session, turn, abort.signal, append);
+        await this.runChat(session, turn, abort.signal, append, log);
       }
       if (turn.status === 'running') {
         turn.status = abort.signal.aborted ? 'cancelled' : 'done';
@@ -230,6 +258,8 @@ export class Runner {
       turn.error = (error as Error).message;
     } finally {
       clearTimeout(saveTimer);
+      transcript.save();
+      this.transcripts.delete(turn.id);
       try {
         const after = await snapshot(this.ws, session.bookName, chapters);
         turn.changes = turn.before ? diffSnapshots(turn.before, after) : [];
@@ -244,18 +274,29 @@ export class Runner {
     }
   }
 
-  private onOutput(turn: Turn, append: (text: string) => void) {
+  /** 模型的每条输出：全部记进完整记录；文字与工具名另外接到 turn.output（会话里显示的摘要）。 */
+  private onOutput(turn: Turn, append: (text: string) => void, log: Log, step?: JobStep) {
+    const names = new Map<string, string>();
     return (output: AgentOutput) => {
+      const entry = output.kind === 'text' || output.kind === 'log' || output.kind === 'thinking' ? { ...output, text: plain(output.text) } : output;
+      log({ ...entry, step: step?.task });
       if (output.kind === 'tool') {
+        const name = output.name.replace(/^mcp__[^_]+__/, '');
+        names.set(output.id, name);
         turn.tools.push(output.name);
-        append(`\n⚙ ${output.name.replace(/^mcp__[^_]+__/, '')}\n`);
-      } else {
+        append(`\n⚙ ${name}\n`);
+      } else if (output.kind === 'tool-result' && output.error) {
+        append(`⚠ ${names.get(output.id) ?? '工具'} 出错：${output.output.slice(0, 300)}\n`);
+      } else if (output.kind === 'text' || output.kind === 'log') {
         append(plain(output.text));
+      } else if (output.kind === 'usage') {
+        turn.usage = addUsage(turn.usage, output.usage);
+        if (step) step.usage = addUsage(step.usage, output.usage);
       }
     };
   }
 
-  private async runJob(session: Session, turn: Turn, signal: AbortSignal, append: (text: string) => void): Promise<void> {
+  private async runJob(session: Session, turn: Turn, signal: AbortSignal, append: (text: string) => void, log: Log): Promise<void> {
     const disputes = Boolean(turn.disputes);
     for (const step of turn.steps!) {
       if (signal.aborted) {
@@ -266,6 +307,7 @@ export class Runner {
       step.startedAt = new Date().toISOString();
       this.finishTurn(session, turn);
       append(`\n=== ${step.task}${step.model ? `：${step.model}` : ''} ===\n`);
+      log({ kind: 'step', task: step.task, model: step.model, step: step.task });
       const start = turn.output.length;
       try {
         if (step.task === 'diagram') {
@@ -274,13 +316,16 @@ export class Runner {
           const task = step.task;
           const spec = parseModelSpec(step.model!);
           const ask = taskAsk(task, session.range, disputes);
+          const prompt = skillPrompt(this.ws.workdir, TASK_SKILLS[task], ask);
+          const agyPrompt = `用 ${TASK_SKILLS[task]} skill ${ask}`;
+          log({ kind: 'prompt', text: spec.cli === 'agy' ? agyPrompt : prompt, model: step.model!, step: task });
           const result = await runAgent({
             workdir: this.ws.workdir,
             spec,
-            prompt: skillPrompt(this.ws.workdir, TASK_SKILLS[task], ask),
-            agyPrompt: `用 ${TASK_SKILLS[task]} skill ${ask}`,
+            prompt,
+            agyPrompt,
             format: 'stream-json',
-            onOutput: this.onOutput(turn, append),
+            onOutput: this.onOutput(turn, append, log, step),
             signal,
             env: this.env,
           });
@@ -326,9 +371,10 @@ export class Runner {
     return file;
   }
 
-  private async runChat(session: Session, turn: Turn, signal: AbortSignal, append: (text: string) => void): Promise<void> {
+  private async runChat(session: Session, turn: Turn, signal: AbortSignal, append: (text: string) => void, log: Log): Promise<void> {
     const spec: ModelSpec = parseModelSpec(turn.model!);
     const prompt = await this.chatPrompt(session, turn);
+    log({ kind: 'prompt', text: prompt, model: turn.model! });
     const resume = spec.cli === 'claude' ? session.claudeSessionId : undefined;
     const result = await runAgent({
       workdir: this.ws.workdir,
@@ -336,7 +382,7 @@ export class Runner {
       prompt,
       format: 'stream-json',
       resume,
-      onOutput: this.onOutput(turn, append),
+      onOutput: this.onOutput(turn, append, log),
       signal,
       env: this.env,
     });

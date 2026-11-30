@@ -1,19 +1,21 @@
 /**
  * 「对话」面板：一个会话 = 一次译读或一段对话，之后在同一范围里接着聊。
- * 每轮实时显示模型输出与调用的工具；结束后列出本轮改动（点一下定位到那一句），可撤销本轮。
+ * 每轮实时显示模型输出、正在做什么与用量，「完整记录」看提示词与每次工具调用的参数和结果（log-view.ts）；
+ * 结束后列出本轮改动（点一下定位到那一句），可撤销本轮。
  */
 import { api, events } from '../api.js';
 import { $, $$, clauseLabel, esc, time, toast } from '../dom.js';
 import { reloadDiagram } from '../frame.js';
+import { closeLog, isLogOpen, openLog, pushLog, setLogStatus, usageText, type LogEntry, type Usage } from '../log-view.js';
 import { modelOptions } from '../models.js';
 import { state } from '../state.js';
 import { showTab } from '../tabs.js';
 
 type Change = { kind: 'clause' | 'text'; key: string; change: 'added' | 'removed' | 'changed'; before?: string; after?: string };
-type Step = { task: 'analyze' | 'translate' | 'diagram'; model?: string; status: string; startedAt?: string; endedAt?: string; error?: string };
+type Step = { task: 'analyze' | 'translate' | 'diagram'; model?: string; status: string; startedAt?: string; endedAt?: string; error?: string; usage?: Usage };
 type Turn = {
   id: string; kind: 'job' | 'chat'; request: string; focus?: string; model?: string; steps?: Step[]; status: string;
-  output: string; tools: string[]; startedAt?: string; endedAt?: string; error?: string; changes: Change[]; undone?: boolean;
+  output: string; tools: string[]; usage?: Usage; startedAt?: string; endedAt?: string; error?: string; changes: Change[]; undone?: boolean;
 };
 type Session = { id: string; bookName: string; range: string; title: string; createdAt: string; turns: Turn[] };
 type SessionItem = { id: string; range: string; title: string; createdAt: string; turns: number };
@@ -26,6 +28,29 @@ let source: EventSource | null = null;
 let focusNext = false;
 /** 对话框里选的模型（重绘时保留）；没选过就用 config.json 的 models.chat。 */
 let chatModel: string | undefined;
+
+/** 跑着的各轮此刻在做什么（来自完整记录的最新一条），每秒刷新已等了多久。 */
+const activity = new Map<string, { text: string; since: number }>();
+
+function activityOf(entry: LogEntry): string | null {
+  switch (entry.kind) {
+    case 'step': return `${STEP[entry.task as keyof typeof STEP] ?? entry.task}开始`;
+    case 'prompt': return '已发出提示词，等模型回应';
+    case 'tool': return `调用 ${entry.name.replace(/^mcp__[^_]+__/, '')}`;
+    case 'tool-result': return '工具已返回，等模型下一步';
+    case 'thinking': return '模型在思考';
+    case 'text': return '模型在写';
+    default: return null;
+  }
+}
+
+function activityHtml(turn: Turn): string {
+  const item = activity.get(turn.id);
+  if (turn.status !== 'running' || !item) return turn.status === 'running' ? '<p class="activity" data-activity>启动中…</p>' : '';
+  return `<p class="activity" data-activity>${esc(item.text)}…（${Math.round((Date.now() - item.since) / 1000)} 秒）</p>`;
+}
+
+const statusLine = (turn: Turn) => `${STATUS[turn.status] ?? turn.status}${turn.usage ? ` · ${usageText(turn.usage)}` : ''}`;
 
 const seconds = (from?: string, to?: string) => (from && to ? `${Math.round((Date.parse(to) - Date.parse(from)) / 1000)} 秒` : '');
 
@@ -44,14 +69,15 @@ function turnHtml(turn: Turn): string {
   const actions = [
     live ? '<button type="button" data-act="cancel">取消</button>' : '',
     !live && turn.changes.length > 0 && !turn.undone ? '<button type="button" data-act="undo">撤销本轮</button>' : '',
+    turn.status !== 'queued' ? '<button type="button" data-act="log" title="发给模型的提示词、模型输出、每次工具调用的参数与结果">完整记录</button>' : '',
   ].join('');
   const output = `<details class="output"${live || turn.kind === 'chat' ? ' open' : ''}><summary>${turn.kind === 'job' ? '模型输出' : `${esc(turn.model ?? '')}${turn.tools.length ? ` · 调用 ${turn.tools.length} 次工具` : ''}`}</summary><pre data-output>${esc(turn.output)}</pre></details>`;
   const head = turn.kind === 'job'
     ? `<h4>译读：${esc(turn.request)} <span class="tag ${turn.status}">${STATUS[turn.status] ?? turn.status}</span></h4>
-       <ol class="steps">${(turn.steps ?? []).map((step) => `<li class="${step.status}"><b>${STEP[step.task]}</b> ${esc(step.model ?? '')} · ${STATUS[step.status] ?? step.status} ${seconds(step.startedAt, step.endedAt)}${step.error ? `<span class="error small"> ${esc(step.error)}</span>` : ''}</li>`).join('')}</ol>`
+       <ol class="steps">${(turn.steps ?? []).map((step) => `<li class="${step.status}"><b>${STEP[step.task]}</b> ${esc(step.model ?? '')} · ${STATUS[step.status] ?? step.status} ${seconds(step.startedAt, step.endedAt)}${step.usage ? `<span class="muted small"> · ${esc(usageText(step.usage))}</span>` : ''}${step.error ? `<span class="error small"> ${esc(step.error)}</span>` : ''}</li>`).join('')}</ol>`
     : `<div class="bubble user">${esc(turn.request)}${turn.focus ? `<span class="muted small"> · 针对 ${esc(clauseLabel(turn.focus))}</span>` : ''}</div>
-       <p class="small"><span class="tag ${turn.status}">${STATUS[turn.status] ?? turn.status}</span> <span class="muted">${time(turn.startedAt)} ${seconds(turn.startedAt, turn.endedAt)}</span></p>`;
-  return `<article class="turn" data-turn="${turn.id}">${head}${output}${turn.error ? `<p class="error small">${esc(turn.error)}</p>` : ''}${changesHtml(turn)}<div class="actions left">${actions}</div></article>`;
+       <p class="small"><span class="tag ${turn.status}">${STATUS[turn.status] ?? turn.status}</span> <span class="muted">${time(turn.startedAt)} ${seconds(turn.startedAt, turn.endedAt)}${turn.usage ? ` · ${esc(usageText(turn.usage))}` : ''}</span></p>`;
+  return `<article class="turn" data-turn="${turn.id}">${head}${activityHtml(turn)}${output}${turn.error ? `<p class="error small">${esc(turn.error)}</p>` : ''}${changesHtml(turn)}<div class="actions left">${actions}</div></article>`;
 }
 
 async function renderList(): Promise<void> {
@@ -115,6 +141,11 @@ function bind(): void {
   });
   for (const article of $$('article.turn', panel())) {
     const turnId = article.dataset.turn!;
+    article.querySelector('[data-act="log"]')?.addEventListener('click', () => {
+      const turn = session!.turns.find((item) => item.id === turnId)!;
+      const title = turn.kind === 'job' ? `译读 ${session!.range}：${turn.request}` : `对话：${turn.request.slice(0, 40)}`;
+      void openLog(session!.id, turnId, title, statusLine(turn)).catch((error: Error) => toast(error.message, 'error'));
+    });
     article.querySelector('[data-act="cancel"]')?.addEventListener('click', () => void api(`/api/sessions/${session!.id}/cancel`, { turnId }));
     article.querySelector('[data-act="undo"]')?.addEventListener('click', (event) => {
       // 按两下才撤销（桌面外壳里 confirm() 不一定弹得出来）
@@ -146,6 +177,8 @@ function upsertTurn(turn: Turn): void {
   } else {
     render();
   }
+  setLogStatus(turn.id, statusLine(turn));
+  if (turn.status !== 'running') activity.delete(turn.id);
   const finished = previous && (previous.status === 'running') !== (turn.status === 'running');
   if ((finished || turn.undone !== previous?.undone) && (turn.changes.length > 0 || turn.undone)) {
     void state.reload().then(reloadDiagram);
@@ -168,6 +201,12 @@ function appendOutput(turnId: string, text: string): void {
 export async function openSession(id: string): Promise<void> {
   source?.close();
   session = await api<Session>(`/api/sessions/${id}`);
+  // 中途打开正在跑的会话：从完整记录里找出此刻在做什么
+  for (const turn of session.turns.filter((item) => item.status === 'running')) {
+    const entries = await api<LogEntry[]>(`/api/sessions/${id}/log/${turn.id}`).catch(() => []);
+    const last = entries.findLast((entry) => activityOf(entry) !== null);
+    if (last) activity.set(turn.id, { text: activityOf(last)!, since: Date.parse(last.at) });
+  }
   render();
   source = events(`/api/sessions/${id}/events`, {
     session: (event: { session: Session }) => {
@@ -176,17 +215,32 @@ export async function openSession(id: string): Promise<void> {
     },
     turn: (event: { turn: Turn }) => upsertTurn(event.turn),
     output: (event: { turnId: string; text: string }) => appendOutput(event.turnId, event.text),
+    log: (event: { turnId: string; entry: LogEntry }) => {
+      pushLog(event.turnId, event.entry);
+      const text = activityOf(event.entry);
+      if (text && activity.get(event.turnId)?.text !== text) activity.set(event.turnId, { text, since: Date.parse(event.entry.at) || Date.now() });
+    },
   });
 }
 
 function closeSession(): void {
+  if (isLogOpen()) closeLog();
   source?.close();
   source = null;
   session = null;
   render();
 }
 
+function tick(): void {
+  for (const turn of session?.turns ?? []) {
+    if (turn.status !== 'running') continue;
+    const el = $(`article.turn[data-turn="${turn.id}"] [data-activity]`, panel());
+    if (el) el.outerHTML = activityHtml(turn);
+  }
+}
+
 export function setupChatPanel(): void {
+  setInterval(tick, 1000);
   state.on('data', () => {
     if (!panel().querySelector('#chatForm')) render();
   });

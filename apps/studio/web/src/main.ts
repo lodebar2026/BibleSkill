@@ -5,6 +5,7 @@ import { api, events } from './api.js';
 import { $, toast } from './dom.js';
 import { reloadDiagram, setupFrame, showRange } from './frame.js';
 import { setupJobs } from './jobs.js';
+import { setupLogView } from './log-view.js';
 import { loadLibrary, markCurrent, setupLibrary } from './library.js';
 import { setupMenu } from './menu.js';
 import { setupPanes } from './panes.js';
@@ -95,6 +96,7 @@ function setup(): void {
   setupTabs();
   setupMenu();
   setupFrame();
+  setupLogView();
   setupClausePanel();
   setupTranslationPanel();
   setupReviewPanel();

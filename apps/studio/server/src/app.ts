@@ -158,10 +158,10 @@ export function createStudio(options: StudioOptions): { server: Server; close():
         return;
       }
     }
-    const sessionRoute = /^\/api\/sessions\/([\w-]+)(?:\/(events|cancel|undo))?$/.exec(url.pathname);
+    const sessionRoute = /^\/api\/sessions\/([\w-]+)(?:\/(events|cancel|undo|log))?(?:\/([\w-]+))?$/.exec(url.pathname);
     if (sessionRoute) {
       const { runner } = need();
-      const [, id, action] = sessionRoute;
+      const [, id, action, turnId] = sessionRoute;
       const session = runner.session(id);
       if (!session) {
         throw new HttpError(404, `找不到会话 ${id}`);
@@ -175,6 +175,9 @@ export function createStudio(options: StudioOptions): { server: Server; close():
         unsubscribe = runner.subscribe(id, (event) => sse.send(event.type, event));
         sse.send('session', { type: 'session', session: sessionView(session) });
         return;
+      }
+      if (request.method === 'GET' && action === 'log' && turnId) {
+        return sendJson(response, 200, runner.transcript(id, turnId));
       }
       if (request.method === 'POST' && action === 'cancel') {
         runner.cancel(id, (await readJson<{ turnId: string }>(request)).turnId);

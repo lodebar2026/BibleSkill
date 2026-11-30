@@ -148,3 +148,31 @@ dialog .hint { font-size: 12px; color: var(--muted); margin: 0; }
 #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: 70vw; padding: 8px 14px; border-radius: 8px; background: #333; color: #fff; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 20; }
 #toast.show { opacity: 1; pointer-events: auto; }
 #toast.error { background: var(--err); }
+
+/* 完整记录（盖在结构图上） */
+.log-view { position: absolute; inset: 0; z-index: 5; background: var(--bg); display: flex; flex-direction: column; }
+.log-view > header { display: flex; gap: 10px; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+#logEntries { flex: 1; overflow: auto; padding: 10px 16px 40px; font-size: 13px; }
+#logEntries pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.5 ui-monospace, Menlo, monospace; margin: 2px 0; }
+.log-item { margin: 4px 0; }
+.log-item .at, .log-step .at { display: inline-block; min-width: 3.2em; color: var(--muted); font: 11px ui-monospace, Menlo, monospace; margin-right: 6px; }
+.log-step { font-size: 14px; margin: 14px 0 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+.log-item > summary { cursor: pointer; }
+.log-item .body, .log-tool .body { margin: 4px 0 8px 3.8em; padding: 6px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.log-prompt > summary b { color: var(--accent); }
+.log-text { display: flex; }
+.log-text pre { flex: 1; font: 13px/1.6 system-ui, sans-serif !important; }
+.log-thinking { display: flex; color: var(--muted); }
+.log-thinking pre { flex: 1; font-style: italic; max-height: 240px; overflow: auto; }
+.log-thinking .label { margin-right: 6px; }
+.log-raw { display: flex; color: var(--muted); }
+.log-raw pre { flex: 1; }
+.log-tool code { color: var(--muted); font-size: 11px; }
+.log-tool .state { font-size: 11px; margin-left: 4px; }
+.log-tool .state.ok { color: var(--ok); }
+.log-tool .state.error, #logEntries pre.error { color: var(--err); }
+.log-tool .state.running { color: var(--warn); }
+.log-tool .label { font-size: 11px; color: var(--muted); margin-top: 4px; }
+.log-tool .body pre { max-height: 50vh; overflow: auto; }
+.log-usage { color: var(--muted); }
+.turn .activity { margin: 2px 0; font-size: 12px; color: var(--warn); }

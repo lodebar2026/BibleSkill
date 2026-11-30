@@ -66,8 +66,10 @@ rows[0].formatted = JSON.stringify([{ text: '太初' }]);
 rows[0].version += 1;
 fs.writeFileSync(file, JSON.stringify(rows));
 console.log(JSON.stringify({ type: 'system', session_id: 's1' }));
-console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'mcp__bibleskill__submit_translation' }, { type: 'text', text: '改好了' }] } }));
-console.log(JSON.stringify({ type: 'result', is_error: false, session_id: 's1' }));
+console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu1', name: 'mcp__bibleskill__submit_translation', input: { bookName: '${BOOK}' } }] } }));
+console.log(JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'tu1', content: [{ type: 'text', text: '已保存 1 行' }] }] } }));
+console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: '改好了' }] } }));
+console.log(JSON.stringify({ type: 'result', is_error: false, session_id: 's1', duration_ms: 1500, usage: { input_tokens: 10, cache_read_input_tokens: 90, output_tokens: 5 } }));
 `);
   chmodSync(path.join(bin, 'claude'), 0o755);
   const studio = createStudio({ token: TOKEN, workdir, env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
@@ -124,6 +126,14 @@ test('对话一轮：记下改动，撤销后写回、记为 human，不能重�
   assert.equal(turn.status, 'done', turn.error);
   assert.deepEqual(turn.tools, ['mcp__bibleskill__submit_translation']);
   assert.deepEqual(turn.changes.map((change: any) => [change.key, change.before, change.after]), [['1001001a', '起初', '太初']]);
+  assert.deepEqual(turn.usage, { input: 100, output: 5, cacheRead: 90, seconds: 1.5 });
+  // 完整记录：提示词、工具调用的参数与结果、模型文字、用量
+  const log = (await call(`/api/sessions/${started.sessionId}/log/${turn.id}`)).json as any[];
+  assert.deepEqual(log.map((entry) => entry.kind), ['prompt', 'tool', 'tool-result', 'text', 'usage']);
+  assert.match(log[0].text, /改一下/);
+  assert.deepEqual(log[1].input, { bookName: BOOK });
+  assert.equal(log[2].output, '已保存 1 行');
+  assert.equal(log[3].text, '改好了\n');
   assert.equal((await call(`/api/sessions/${started.sessionId}/undo`, { turnId: turn.id })).status, 200);
   const rows = JSON.parse(readFileSync(path.join(dir, 'wd', BOOK, 'ch01', 'clauses.json'), 'utf8'));
   assert.equal(JSON.parse(rows[0].formatted)[0].text, '起初');

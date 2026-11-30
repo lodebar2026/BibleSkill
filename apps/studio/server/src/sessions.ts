@@ -1,6 +1,6 @@
 /**
  * 会话：一次译读（分析 / 翻译 / 结构图）或一段对话，以及之后在同一范围里接着聊的各轮。
- * 存在工作目录 .studio/sessions/<id>.json，重开应用后可以继续。
+ * 存在工作目录 .studio/sessions/<id>.json，重开应用后可以继续；每轮的完整记录在 .studio/sessions/<id>/<轮 id>.json（transcript.ts）。
  *
  * 每轮写入前给涉及的各章拍快照，结束后与盘上对比得出本轮改动；「撤销本轮」按快照写回（带版本号，之后又被改过就 409）。
  */
@@ -12,6 +12,7 @@ import {
   parseClauseId,
   parseScriptureRange,
   type ClauseEntity,
+  type AgentUsage,
   type ClauseText,
 } from '@bs/core';
 import type { Workspace } from './workspace.js';
@@ -19,7 +20,7 @@ import type { Workspace } from './workspace.js';
 export type StepTask = 'analyze' | 'translate' | 'diagram';
 export type TurnStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
 
-export type JobStep = { task: StepTask; model?: string; status: TurnStatus; startedAt?: string; endedAt?: string; error?: string; output?: string };
+export type JobStep = { task: StepTask; model?: string; status: TurnStatus; startedAt?: string; endedAt?: string; error?: string; output?: string; usage?: AgentUsage };
 
 /** 本轮的一处改动：子句或译文行。summary 是给人看的一行。 */
 export type Change = { kind: 'clause' | 'text'; key: string; chapter: number; change: 'added' | 'removed' | 'changed'; before?: string; after?: string };
@@ -40,6 +41,8 @@ export type Turn = {
   status: TurnStatus;
   output: string;
   tools: string[];
+  /** 模型用量（各步合计）。 */
+  usage?: AgentUsage;
   startedAt?: string;
   endedAt?: string;
   error?: string;
@@ -70,7 +73,7 @@ export function newId(): string {
 }
 
 export class SessionStore {
-  private readonly dir: string;
+  readonly dir: string;
 
   constructor(ws: Workspace) {
     this.dir = path.join(ws.workdir, SESSIONS_DIR);

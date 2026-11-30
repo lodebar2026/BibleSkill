@@ -197,6 +197,7 @@ macOS 桌面应用，`scripts/install.sh` 在装了 Rust（cargo）时构建并�
 - **译本对照**：「对照」页按节列出各译本，来自私有扩展（ext.json 的 `comparison`，见下文「扩展 MCP」）；没配置时这一页为空。
 - **译读**：顶栏「译读」选范围与步骤（分析 → 翻译 → 结构图），各步模型从下拉里选（Gemini Hydrogen、Gemini Neon、Claude Opus，列表在 `apps/studio/web/src/models.ts`），默认选中 config.json 的 models；执行方式与 `pnpm passage` 相同（`packages/core/src/agent.ts`）。同一工作目录同时只跑一个任务。
 - **对话**：译读结束后在「对话」页接着说要怎么改（可针对选中的子句），模型（下拉选，默认 config.json 的 `models.chat`，没写时同 analyze）按 bible-analyze / bible-translate / bible-review 的规则通过 MCP 直接写入，结构图自动刷新；每轮列出改动，可「撤销本轮」（之后又被改过则不覆盖）。会话存在工作目录 `.studio/sessions/`，重开应用可以继续。
+- **完整记录**：译读、对话的每一轮实时显示此刻在做什么（调用哪个工具、等了几秒）和用量（输入 / 输出 token）；点「完整记录」在结构图位置打开这一轮发给模型的提示词、模型的文字与思考、每次工具调用的参数与结果（太长的先显示前一段）。agy 与 claude 都用 stream-json 输出；agy 自带工具（如读文件）的结果只有摘要。记录存在 `.studio/sessions/<会话>/<轮>.json`。
 
 所有保存都走 MCP 提交的同一套校验，带版本号：别处（模型、命令行、另一窗口）先改过时提示冲突并重新载入。人工改的译文在修改历史里记为 human。
 

@@ -72,7 +72,7 @@ for (const task of tasks) {
     prompt: skillPrompt(workdir, TASK_SKILLS[task], ask),
     agyPrompt: `用 ${TASK_SKILLS[task]} skill ${ask}`,
     skipPermissions: options.skipPermissions,
-    onOutput: (output) => process.stdout.write(output.kind === 'text' ? output.text : `[${output.name}]\n`),
+    onOutput: (output) => process.stdout.write(output.kind === 'text' || output.kind === 'log' ? output.text : output.kind === 'tool' ? `[${output.name}]\n` : ''),
   });
   if (result.error) {
     console.error(`${task} 失败：${result.error}`);

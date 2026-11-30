@@ -27,7 +27,10 @@ export function candidatesFor(L: Layout, { clause, c, skip, below, edge, tip, yL
   // 徒 11:29c 指 ὥρισαν 只剩从框中间出、在 πέμψαι 右侧竖起的一条，29a 从右边来指 πέμψαι 就非穿过它不可）
   // 目标词在框内时，折出的横段不到 JOG 也改直上：横段上要骑「宾语」这类标签（约 40px 宽），三十几像素的台阶
   // 被标签整个盖住，只剩两截竖线错开（徒 13:28c 指 ᾐτήσαντο，原从框顶 20% 处出线、左折 39px）
-  const inside = xT > c.left - base.left + 12 && xT < c.right - base.left - 12;
+  // 「框内」只让开圆角（半径 10px，离边 4px 处圆角只缩进约 2px）：原来让开 12px，目标词离子句框起始边 4–12px 时
+  // 既不算框内、又够不上从侧边横出（要在框外 16px 以上），只能从框 20% 处出线横折回来，留下一截很短的竖线
+  // （徒 14:11c 指 ἰδόντες，离框左边 9px，原左折 47px、进母句框前只剩 13px）
+  const inside = xT > c.left - base.left + 4 && xT < c.right - base.left - 4;
   const exits = [...new Set([Math.min(Math.max(xT, cl), cr), (cl + cr) / 2, rtl ? cr : cl].map(Math.round))]
     .map((x) => ((straight && Math.abs(x - xT) < 16) || (inside && Math.abs(x - xT) < JOG) ? xT : x))
     .filter((x) => x === xT || Math.abs(x - xT) >= 16);

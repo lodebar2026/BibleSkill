@@ -33,8 +33,13 @@ code { font-size: 12px; background: var(--accent-bg); padding: 0 3px; border-rad
 #top .range input { width: 220px; }
 #top .title { color: var(--muted); }
 
-#layout { flex: 1; display: grid; grid-template-columns: 180px 1fr 420px; min-height: 0; }
-body.side-collapsed #layout { grid-template-columns: 180px 1fr; }
+#layout { --lib: 180px; --side: 420px; flex: 1; display: grid; grid-template-columns: var(--lib) minmax(0, 1fr) var(--side); grid-template-areas: "lib main side"; min-height: 0; }
+#library { grid-area: lib; }
+#stage { grid-area: main; }
+#side { grid-area: side; }
+body.lib-collapsed #layout { --lib: 0px; }
+body.lib-collapsed #library { display: none; }
+body.side-collapsed #layout { --side: 0px; }
 body.side-collapsed #side { display: none; }
 #library { border-right: 1px solid var(--line); overflow: auto; padding: 8px; }
 #library details { margin-bottom: 6px; }

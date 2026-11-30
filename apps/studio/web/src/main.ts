@@ -7,6 +7,7 @@ import { reloadDiagram, setupFrame, showRange } from './frame.js';
 import { setupJobs } from './jobs.js';
 import { loadLibrary, markCurrent, setupLibrary } from './library.js';
 import { setupMenu } from './menu.js';
+import { setupPanes } from './panes.js';
 import { setupChatPanel } from './panels/chat.js';
 import { setupClausePanel } from './panels/clause.js';
 import { setupComparePanel } from './panels/compare.js';
@@ -90,6 +91,7 @@ async function chooseWorkdir(): Promise<void> {
 }
 
 function setup(): void {
+  setupPanes();
   setupTabs();
   setupMenu();
   setupFrame();

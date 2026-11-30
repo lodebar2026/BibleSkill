@@ -1,16 +1,17 @@
 /** 「译读」对话框：范围、步骤（分析 → 翻译 → 结构图）、各步模型、是否标出争议；开始后在「对话」里看进度并接着聊。 */
 import { api } from './api.js';
 import { $, toast } from './dom.js';
+import { modelOptions } from './models.js';
 import { state } from './state.js';
 
 const dialog = () => $<HTMLDialogElement>('#jobDialog');
 const form = () => $<HTMLFormElement>('#jobForm');
 
 export function openJobDialog(range?: string): void {
-  const elements = form().elements as HTMLFormControlsCollection & Record<string, HTMLInputElement>;
+  const elements = form().elements as HTMLFormControlsCollection & Record<string, HTMLInputElement & HTMLSelectElement>;
   elements.range.value = range ?? state.range ?? '';
-  elements.analyzeModel.placeholder = state.server?.models?.analyze ?? '';
-  elements.translateModel.placeholder = state.server?.models?.translate ?? '';
+  elements.analyzeModel.innerHTML = modelOptions(state.server?.models?.analyze);
+  elements.translateModel.innerHTML = modelOptions(state.server?.models?.translate);
   dialog().showModal();
 }
 

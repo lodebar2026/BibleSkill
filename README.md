@@ -195,8 +195,8 @@ macOS 桌面应用，`scripts/install.sh` 在装了 Rust（cargo）时构建并�
 - **改译文**：「译文」页改一行译文（补词用 `[ ]`）、整句说明、补词说明、段落标题、用词对照，合并 / 拆分译文行，看这一行的改动记录。
 - **复核**：点结构图框头的「待复核」（或右键「复核…」）打开「复核」页，看这一句的原因；点「复核通过…」展开确认区（可写说明），再点「确认复核通过」才写入（同 `pnpm clause-review`），免得误点。
 - **译本对照**：「对照」页按节列出各译本，来自私有扩展（ext.json 的 `comparison`，见下文「扩展 MCP」）；没配置时这一页为空。
-- **译读**：顶栏「译读」选范围与步骤（分析 → 翻译 → 结构图），模型默认取 config.json 的 models，可临时改；执行方式与 `pnpm passage` 相同（`packages/core/src/agent.ts`）。同一工作目录同时只跑一个任务。
-- **对话**：译读结束后在「对话」页接着说要怎么改（可针对选中的子句），模型（config.json 的 `models.chat`，没写时同 analyze）按 bible-analyze / bible-translate / bible-review 的规则通过 MCP 直接写入，结构图自动刷新；每轮列出改动，可「撤销本轮」（之后又被改过则不覆盖）。会话存在工作目录 `.studio/sessions/`，重开应用可以继续。
+- **译读**：顶栏「译读」选范围与步骤（分析 → 翻译 → 结构图），各步模型从下拉里选（Gemini Hydrogen、Gemini Neon、Claude Opus，列表在 `apps/studio/web/src/models.ts`），默认选中 config.json 的 models；执行方式与 `pnpm passage` 相同（`packages/core/src/agent.ts`）。同一工作目录同时只跑一个任务。
+- **对话**：译读结束后在「对话」页接着说要怎么改（可针对选中的子句），模型（下拉选，默认 config.json 的 `models.chat`，没写时同 analyze）按 bible-analyze / bible-translate / bible-review 的规则通过 MCP 直接写入，结构图自动刷新；每轮列出改动，可「撤销本轮」（之后又被改过则不覆盖）。会话存在工作目录 `.studio/sessions/`，重开应用可以继续。
 
 所有保存都走 MCP 提交的同一套校验，带版本号：别处（模型、命令行、另一窗口）先改过时提示冲突并重新载入。人工改的译文在修改历史里记为 human。
 

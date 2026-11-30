@@ -5,6 +5,7 @@
 import { api, events } from '../api.js';
 import { $, $$, clauseLabel, esc, time, toast } from '../dom.js';
 import { reloadDiagram } from '../frame.js';
+import { modelOptions } from '../models.js';
 import { state } from '../state.js';
 import { showTab } from '../tabs.js';
 
@@ -23,6 +24,8 @@ const STATUS: Record<string, string> = { queued: '排队', running: '进行中',
 let session: Session | null = null;
 let source: EventSource | null = null;
 let focusNext = false;
+/** 对话框里选的模型（重绘时保留）；没选过就用 config.json 的 models.chat。 */
+let chatModel: string | undefined;
 
 const seconds = (from?: string, to?: string) => (from && to ? `${Math.round((Date.parse(to) - Date.parse(from)) / 1000)} 秒` : '');
 
@@ -63,7 +66,6 @@ function render(): void {
     panel().innerHTML = '<p class="muted">先打开一章。</p>';
     return;
   }
-  const model = state.server?.models?.chat ?? '';
   panel().innerHTML = `
     <div class="row"><select id="sessionSelect" title="会话"></select></div>
     ${session && session.range !== state.range ? `<p class="muted small">这个会话的范围是 ${esc(session.range)}。</p>` : ''}
@@ -73,7 +75,7 @@ function render(): void {
       <div class="row">
         <label class="inline small"><input type="checkbox" name="focus"${state.selected ? ' checked' : ''}${state.selected ? '' : ' disabled'}> 针对 ${state.selected ? esc(clauseLabel(state.selected)) : '选中的子句'}</label>
         <span class="spacer"></span>
-        <input name="model" class="model" placeholder="${esc(model)}" title="这一轮用的模型，空着用 config.json 的 models.chat">
+        <select name="model" class="model" title="这一轮用的模型（默认是 config.json 的 models.chat）">${modelOptions(state.server?.models?.chat, chatModel)}</select>
         <button type="submit" class="primary">发送</button>
       </div>
     </form>`;
@@ -90,6 +92,9 @@ function bind(): void {
   });
   const form = $<HTMLFormElement>('#chatForm');
   const textarea = $<HTMLTextAreaElement>('textarea', form);
+  $<HTMLSelectElement>('select.model', form).addEventListener('change', (event) => {
+    chatModel = (event.target as HTMLSelectElement).value;
+  });
   textarea.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) form.requestSubmit();
   });
@@ -101,7 +106,7 @@ function bind(): void {
     void api<{ sessionId: string }>('/api/chat', {
       sessionId: session?.id, range: session?.range ?? state.range, message,
       focus: data.get('focus') === 'on' ? state.selected ?? undefined : undefined,
-      model: String(data.get('model') ?? '').trim() || undefined,
+      model: String(data.get('model') ?? '') || undefined,
     }).then(({ sessionId }) => {
       textarea.value = '';
       if (sessionId !== session?.id) return openSession(sessionId);

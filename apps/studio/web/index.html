@@ -52,10 +52,10 @@
       <label><input type="checkbox" name="translate" checked> 翻译</label>
       <label><input type="checkbox" name="diagram" checked> 结构图（另存一份静态 HTML 到 图示/）</label>
     </fieldset>
-    <label>分析模型 <input name="analyzeModel" placeholder="agy:… 或 claude:…"></label>
-    <label>翻译模型 <input name="translateModel" placeholder="agy:… 或 claude:…"></label>
+    <label>分析模型 <select name="analyzeModel"></select></label>
+    <label>翻译模型 <select name="translateModel"></select></label>
     <label class="inline"><input type="checkbox" name="disputes"> 标出异文与解经争议</label>
-    <p class="hint">模型写法 <code>claude:&lt;模型&gt;[@思考级别]</code> 或 <code>agy:&lt;模型&gt;</code>，默认取工作目录 config.json 的 models。完成后在「对话」里可以接着说要怎么改。</p>
+    <p class="hint">默认选中工作目录 config.json 的 models。完成后在「对话」里可以接着说要怎么改。</p>
     <div class="actions">
       <button type="button" value="cancel" id="jobCancel">取消</button>
       <button type="submit" value="run" class="primary">开始</button>

@@ -3,6 +3,7 @@
  * 每轮实时显示模型输出、正在做什么与用量，「完整记录」看提示词与每次工具调用的参数和结果（log-view.ts）；
  * 结束后列出本轮改动（点一下定位到那一句），可撤销本轮。
  */
+import { renderMarkdown } from '@bs/core/markdown';
 import { toolLabel, unwrapToolCall } from '@bs/core/tool-call';
 import { api, events } from '../api.js';
 import { $, $$, clauseLabel, esc, time, toast } from '../dom.js';
@@ -87,7 +88,7 @@ function turnHtml(turn: Turn): string {
     !live && turn.changes.length > 0 && !turn.undone ? '<button type="button" data-act="undo">撤销本轮</button>' : '',
     turn.status !== 'queued' ? '<button type="button" data-act="log" title="发给模型的提示词、模型输出、每次工具调用的参数与结果">完整记录</button>' : '',
   ].join('');
-  const output = `<details class="output"${live || turn.kind === 'chat' ? ' open' : ''}><summary>${turn.kind === 'job' ? '模型输出' : `${esc(turn.model ?? '')}${turn.tools.length ? ` · 调用 ${turn.tools.length} 次工具` : ''}`}</summary><pre data-output>${esc(turn.output)}</pre></details>`;
+  const output = `<details class="output"${live || turn.kind === 'chat' ? ' open' : ''}><summary>${turn.kind === 'job' ? '模型输出' : `${esc(turn.model ?? '')}${turn.tools.length ? ` · 调用 ${turn.tools.length} 次工具` : ''}`}</summary><div class="md" data-output>${outputHtml(turn.output)}</div></details>`;
   const head = turn.kind === 'job'
     ? `<h4>译读：${esc(turn.request)} <span class="tag ${turn.status}">${STATUS[turn.status] ?? turn.status}</span></h4>
        <ol class="steps">${(turn.steps ?? []).map((step) => `<li class="${step.status}"><b>${STEP[step.task]}</b> ${esc(step.model ?? '')} · ${STATUS[step.status] ?? step.status} ${seconds(step.startedAt, step.endedAt)}${step.usage ? `<span class="muted small"> · ${esc(usageText(step.usage))}</span>` : ''}${step.error ? `<span class="error small"> ${esc(step.error)}</span>` : ''}</li>`).join('')}</ol>`
@@ -201,17 +202,45 @@ function upsertTurn(turn: Turn): void {
   }
 }
 
+/** 模型输出：工具调用、出错提示（⚙ / ⚠ 开头的行）单独成行，其余按 Markdown 显示。 */
+function outputHtml(text: string): string {
+  const parts: string[] = [];
+  let prose: string[] = [];
+  const flush = () => {
+    if (prose.join('').trim()) parts.push(renderMarkdown(prose.join('\n')));
+    prose = [];
+  };
+  for (const line of text.split('\n')) {
+    if (/^[⚙⚠]/.test(line)) {
+      flush();
+      parts.push(`<div class="tool-line">${esc(line)}</div>`);
+    } else {
+      prose.push(line);
+    }
+  }
+  flush();
+  return parts.join('');
+}
+
+/** 输出分段到达：同一帧里攒着，整段重排一次。 */
+const pendingRender = new Set<string>();
+
 function appendOutput(turnId: string, text: string): void {
   const turn = session?.turns.find((item) => item.id === turnId);
-  if (turn) turn.output += text;
-  const pre = $(`article.turn[data-turn="${turnId}"] [data-output]`, panel());
-  if (pre) {
+  if (!turn) return;
+  turn.output += text;
+  if (pendingRender.has(turnId)) return;
+  pendingRender.add(turnId);
+  requestAnimationFrame(() => {
+    pendingRender.delete(turnId);
+    const box = $(`article.turn[data-turn="${turnId}"] [data-output]`, panel());
+    if (!box) return;
     const turns = $('#turns');
     const atBottom = turns.scrollHeight - turns.scrollTop - turns.clientHeight < 40;
-    pre.textContent += text;
-    pre.scrollTop = pre.scrollHeight;
+    box.innerHTML = outputHtml(turn.output);
+    box.scrollTop = box.scrollHeight;
     if (atBottom) turns.scrollTop = turns.scrollHeight;
-  }
+  });
 }
 
 export async function openSession(id: string): Promise<void> {

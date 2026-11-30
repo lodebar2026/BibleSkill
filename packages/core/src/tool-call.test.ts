@@ -12,10 +12,13 @@ test('unwrapToolCall 把 agy 的 call_mcp_tool 拆成服务器、工具与参数
   assert.deepEqual(unwrapToolCall('call_mcp_tool', { ToolName: 'y' }), { name: 'call_mcp_tool', input: { ToolName: 'y' } });
 });
 
-test('toolLabel 本项目的工具只写工具名，别的服务器标出来', () => {
-  assert.equal(toolLabel('mcp__bibleskill__lookup_lexicon'), 'lookup_lexicon');
-  assert.equal(toolLabel('mcp__bibletranslation__lookup_lexicon'), 'lookup_lexicon（bibletranslation）');
-  assert.equal(toolLabel('read_file'), 'read_file');
+test('toolLabel 显示中文名，扩展服务器的标出来，没列出的用原名', () => {
+  assert.equal(toolLabel('mcp__bibleskill__lookup_lexicon'), '查词典');
+  assert.equal(toolLabel('mcp__bibletranslation__lookup_lexicon'), '查词典（bibletranslation）');
+  assert.equal(toolLabel('read_file'), '读文件');
+  assert.equal(toolLabel('Read'), '读文件');
+  assert.equal(toolLabel('mcp__other__some_tool'), 'some_tool（other）');
+  assert.equal(toolLabel('browser_click'), 'browser_click');
 });
 
 test('toolArgsSummary 数组写项数，路径去掉工作目录', () => {

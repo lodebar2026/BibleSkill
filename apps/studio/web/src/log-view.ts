@@ -2,7 +2,8 @@
  * 一轮的完整记录（盖在结构图上显示，宽一些好看长内容）：发给模型的提示词、模型的文字与思考、
  * 每次工具调用的参数与结果（点开才渲染，太长的先显示前一段）、用量。跑着的那一轮实时追加。
  */
-import { toolArgsSummary, toolLabel, unwrapToolCall } from '@bs/core/tool-call';
+import { renderMarkdown } from '@bs/core/markdown';
+import { toolArgsSummary, toolLabel, toolRawName, unwrapToolCall } from '@bs/core/tool-call';
 import { api } from './api.js';
 import { $, esc } from './dom.js';
 
@@ -26,6 +27,8 @@ let current: { sessionId: string; turnId: string; start: number; last?: LogEntry
 const inputs = new Map<string, unknown>();
 const results = new Map<string, ToolResult>();
 const prompts: string[] = [];
+/** 显示成 Markdown 的文字块的原文（分段到达时接着拼）。 */
+const mdText = new WeakMap<HTMLElement, string>();
 
 const view = () => $('#logView');
 const list = () => $('#logEntries');
@@ -74,15 +77,15 @@ function entryHtml(entry: LogEntry): string {
     case 'init':
       return `<details class="log-item"><summary>${at}开始${entry.model ? ` · ${esc(entry.model)}` : ''} · 可用工具 ${entry.tools?.length ?? 0} 个</summary><pre>${esc((entry.tools ?? []).join('\n'))}</pre></details>`;
     case 'thinking':
-      return `<div class="log-item log-thinking">${at}<span class="label">思考</span><pre data-text>${esc(entry.text)}</pre></div>`;
+      return `<div class="log-item log-thinking">${at}<span class="label">思考</span><div class="md" data-md>${renderMarkdown(entry.text)}</div></div>`;
     case 'text':
-      return `<div class="log-item log-text">${at}<pre data-text>${esc(entry.text)}</pre></div>`;
+      return `<div class="log-item log-text">${at}<div class="md" data-md>${renderMarkdown(entry.text)}</div></div>`;
     case 'log':
       return `<div class="log-item log-raw">${at}<pre data-text>${esc(entry.text)}</pre></div>`;
     case 'tool': {
       // 旧记录里 agy 的调用还包在 call_mcp_tool 里
       const call = unwrapToolCall(entry.name, entry.input);
-      return `<details class="log-item log-tool" data-tool="${esc(entry.id)}"><summary>${at}⚙ <b>${esc(toolLabel(call.name))}</b> <code>${esc(toolArgsSummary(call.input, undefined, 120))}</code> ${resultState(results.get(entry.id))}</summary><div class="body"></div></details>`;
+      return `<details class="log-item log-tool" data-tool="${esc(entry.id)}"><summary>${at}⚙ <b title="${esc(toolRawName(call.name))}">${esc(toolLabel(call.name))}</b> <code>${esc(toolArgsSummary(call.input, undefined, 120))}</code> ${resultState(results.get(entry.id))}</summary><div class="body"></div></details>`;
     }
     case 'tool-result':
       return $(`[data-tool="${CSS.escape(entry.id)}"]`, list()) ? '' : `<div class="log-item log-raw">${at}工具结果${longPre(entry.output)}</div>`;
@@ -112,12 +115,22 @@ function add(entry: LogEntry): void {
   }
   const last = current.last;
   if (last && current.lastEl && (entry.kind === 'text' || entry.kind === 'thinking' || entry.kind === 'log') && last.kind === entry.kind && last.step === entry.step) {
-    current.lastEl.querySelector('[data-text]')!.textContent += entry.text;
+    const md = current.lastEl.querySelector<HTMLElement>('[data-md]');
+    if (md) {
+      // 文字分段到达：攒成全文再整段重排 Markdown
+      const text = (mdText.get(md) ?? '') + entry.text;
+      mdText.set(md, text);
+      md.innerHTML = renderMarkdown(text);
+    } else {
+      current.lastEl.querySelector('[data-text]')!.textContent += entry.text;
+    }
   } else {
     const html = entryHtml(entry);
     if (!html) return;
     list().insertAdjacentHTML('beforeend', html);
     current.lastEl = list().lastElementChild as HTMLElement;
+    const md = current.lastEl.querySelector<HTMLElement>('[data-md]');
+    if (md && (entry.kind === 'text' || entry.kind === 'thinking')) mdText.set(md, entry.text);
   }
   current.last = entry;
 }

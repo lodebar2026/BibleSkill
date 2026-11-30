@@ -19,6 +19,8 @@ export type ComparisonTool = {
   server: string;
   /** testament 限定只在旧约（ot）或新约（nt）调用，如只有希伯来圣经译本的来源。 */
   calls: Array<{ tool: string; args?: Record<string, unknown>; testament?: 'ot' | 'nt' }>;
+  /** 界面里各译本的先后（version 码）：列出的按此顺序排在前面，没列出的按调用先后排在后面。 */
+  order?: string[];
 };
 
 /**

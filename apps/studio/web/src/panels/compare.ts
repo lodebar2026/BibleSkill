@@ -1,6 +1,6 @@
 /**
  * 「对照」面板：选中子句所在那一节，上面是我们的译文，下面是各译本（扩展工具按 config.json 的 comparison 取，先到先显示）。
- * 版本可勾选隐藏（存在 localStorage）；外站取不到的可重试。
+ * 各译本按 comparison.order 排（列出的在前，其余按调用先后），不按哪次调用先到。版本可勾选隐藏（存在 localStorage）；外站取不到的可重试。
  */
 import { parseFormatted, segmentsMarkup } from '@bs/core/segments';
 import { api } from '../api.js';
@@ -38,6 +38,18 @@ function card(entry: Entry, call: number): string {
   </article>`;
 }
 
+/** 各次调用的条目合在一起，按 order 排；同序的保持调用先后与工具返回的先后。 */
+function ordered(): Array<{ entry: Entry; call: number }> {
+  const order = state.server?.comparison?.order ?? [];
+  const rank = (version: string) => {
+    const index = order.indexOf(version);
+    return index < 0 ? order.length : index;
+  };
+  return parts.flatMap((part, call) => (part?.entries ?? []).map((entry) => ({ entry, call })))
+    .map((item, index) => ({ ...item, index }))
+    .sort((a, b) => rank(a.entry.version) - rank(b.entry.version) || a.index - b.index);
+}
+
 function render(): void {
   const configured = state.server?.comparison?.configured;
   if (!configured) {
@@ -49,15 +61,15 @@ function render(): void {
     return;
   }
   const hide = hidden();
-  const versions = parts.flatMap((part) => part?.entries ?? []);
+  const versions = ordered().map((item) => item.entry);
   const reference = parts.find((part) => part?.reference)?.reference ?? `${Math.floor(bcv / 1000) % 1000}:${bcv % 1000}`;
   panel().innerHTML = `
     <div class="row nav"><button type="button" data-step="-1">‹</button><b>${esc(reference)}</b><button type="button" data-step="1">›</button>
       <span class="spacer"></span><details class="versions"><summary>版本</summary>${versions.map((entry) => `<label><input type="checkbox" data-toggle="${esc(entry.version)}"${hide.has(entry.version) ? '' : ' checked'}> ${esc(entry.label || entry.version)}</label>`).join('')}</details></div>
     <article class="version ours"><header><b>本译</b></header><p class="text">${esc(ours(bcv) || '（还没有译文）')}</p></article>
-    ${parts.map((part, call) => (part === null ? '<p class="muted small">载入中…</p>'
-      : part.error ? `<p class="error small">${esc(part.error)} <button type="button" data-retry="${call}" class="link">重试</button></p>`
-        : part.entries.filter((entry) => !hide.has(entry.version)).map((entry) => card(entry, call)).join(''))).join('')}`;
+    ${ordered().filter((item) => !hide.has(item.entry.version)).map((item) => card(item.entry, item.call)).join('')}
+    ${parts.map((part, call) => (part?.error ? `<p class="error small">${esc(part.error)} <button type="button" data-retry="${call}" class="link">重试</button></p>` : '')).join('')}
+    ${parts.includes(null) ? '<p class="muted small">载入中…</p>' : ''}`;
   for (const button of $$<HTMLButtonElement>('[data-step]', panel())) {
     button.addEventListener('click', () => step(Number(button.dataset.step)));
   }

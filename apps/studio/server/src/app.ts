@@ -82,7 +82,7 @@ export function createStudio(options: StudioOptions): { server: Server; close():
     workdir: opened?.ws.workdir ?? null,
     range: readState().range ?? null,
     models: opened?.ws.config.models ?? null,
-    comparison: opened ? { configured: opened.comparison.configured, calls: opened.comparison.calls } : null,
+    comparison: opened ? { configured: opened.comparison.configured, calls: opened.comparison.calls, order: opened.ws.config.comparison?.order ?? [] } : null,
     busy: opened?.runner.busy ?? false,
   });
 

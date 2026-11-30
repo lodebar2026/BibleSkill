@@ -11,7 +11,7 @@
 #        让它写到这里，不会碰本项目的工作文件）；${WORKDIR} 替换成工作目录。
 #        可选顶层字段 "criticalText": {"server", "tool", "args"} 声明能取新约 NA28/UBS 原文的扩展工具；
 #        "hideTools": {"<服务器>": [工具名…]} 列出扩展里用不到的工具，不放进模型上下文。
-#        "comparison": {"server", "calls": [{"tool", "args", "testament"?}…]} 声明按节取各译本的扩展工具，结构图编辑器（原文读经.app）
+#        "comparison": {"server", "calls": [{"tool", "args", "testament"?}…], "order"?: [version…]} 声明按节取各译本的扩展工具，结构图编辑器（原文读经.app）
 #        的「对照」页用；每次调用的参数补上 {bcv}，几次调用并行、先到先显示；testament 为 ot / nt 时只在旧约 / 新约调用。
 # --style / --terms：个人风格（style.md）与术语偏好（terms.yaml），拷进工作目录（覆盖已有的）。
 #        不给时若 ~/.config/bibleskill/ 下有同名文件、且工作目录里还没有，就拷过去。

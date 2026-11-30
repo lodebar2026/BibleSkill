@@ -11,7 +11,7 @@ export type ServerState = {
   workdir: string | null;
   range: string | null;
   models: { analyze: string; translate: string; chat: string } | null;
-  comparison: { configured: boolean; calls: number } | null;
+  comparison: { configured: boolean; calls: number; order: string[] } | null;
   busy: boolean;
 };
 

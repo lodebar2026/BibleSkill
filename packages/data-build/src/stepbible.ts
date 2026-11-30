@@ -81,6 +81,10 @@ export type TokenRow = {
   significant: boolean;
   /** 是否在 NA28 双括号 [[ ]] 内（编者判为后加、但印在正文中的经文）。 */
   naBracket: boolean;
+  /** 以下三项由 na-punctuation.ts 按 NA28 原文填（构建时给了 --critical-text）。 */
+  speechStart: boolean;
+  naSigns: string | null;
+  altPunct: string | null;
   /** 映射 Macula 时用的节号（旧约希伯来节号、新约 NA 节号）。 */
   maculaBcv: number;
   /** 词行本身的版本（NA28 读法顶替进主干时与 editions 不同）；对齐 Macula（SBLGNT）看这个词位在不在 SBL。 */
@@ -277,6 +281,9 @@ export function parseTahot(filePath: string, report: Report, onToken: (row: Toke
         variantNote,
         significant: significantType(ref.type),
         naBracket: false,
+        speechStart: false,
+        naSigns: null,
+        altPunct: null,
         maculaBcv,
       });
     });
@@ -468,6 +475,9 @@ export function parseTagnt(filePath: string, report: Report, onToken: (row: Toke
       variantNote: joinNotes(alternative?.note ?? meaningVar, spellingVar),
       significant: significantType(ref.type) || /\(T=/.test(meaningVar ?? ''),
       naBracket,
+      speechStart: false,
+      naSigns: null,
+      altPunct: null,
       maculaBcv,
     });
   };

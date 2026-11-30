@@ -10,7 +10,7 @@ import { WorkFileStore } from './store.js';
 function token(id: string, surface: string, morph: string): Token {
   return {
     id, ref: '', bcv: 1030032, ord: 0, surface, after: ' ', translit: '', lemma: surface, strong: 'H5493G', morph, glossEn: '',
-    glossZh: null, sense: null, editions: null, textType: '', variantNote: null, significant: false, naBracket: false,
+    glossZh: null, sense: null, editions: null, textType: '', variantNote: null, significant: false, naBracket: false, speechStart: false, naSigns: null, altPunct: null,
   };
 }
 

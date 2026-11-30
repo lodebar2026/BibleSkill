@@ -30,7 +30,7 @@ export type Selection =
   | { kind: 'renumbered'; words: string[] };
 
 /** 可移动的 ν、οὕτω(ς) 这类只差词尾一个字母的算同一个词。 */
-function sameWord(a: string, b: string): boolean {
+export function sameWord(a: string, b: string): boolean {
   return a === b || ((a.length - b.length) ** 2 === 1 && (a.startsWith(b) || b.startsWith(a)) && /[νσ]$/.test(a.length > b.length ? a : b));
 }
 

@@ -7,7 +7,8 @@
  *     [--paragraphs <paragraphs.json> …]
  *
  * 四个数据目录都必须显式给出；构建产物不进仓库、不分发。
- * --critical-text：NA28 原文（scripts/fetch-critical-text.mjs 用扩展工具取来），新约主干按它挑 TAGNT 的词行（见 critical-text.ts）；
+ * --critical-text：NA28 原文（scripts/fetch-critical-text.mjs 用扩展工具取来），新约主干按它挑 TAGNT 的词行（见 critical-text.ts），
+ *     标点、校勘符号与引语开头也按它（见 na-punctuation.ts）；
  * 不给时照 TAGNT 版本列。
  * --paragraphs：分段与小标题（格式见 paragraphs.ts），可给多个（如新约 UBS5、旧约 ESV 各一个）；不给时 paragraph 表为空，分段由模型自拟。
  */
@@ -19,6 +20,7 @@ import { SCHEMA_SQL, SCHEMA_VERSION } from '@bs/core';
 import { readMorphCodes, readStepLexicon, readUbsLexicon } from './lexicon.js';
 import { processMacula } from './macula.js';
 import { loadCriticalText } from './critical-text.js';
+import { applyNaPunctuation, markSpeechStarts } from './na-punctuation.js';
 import { loadParagraphs, locateParagraphs } from './paragraphs.js';
 import { fillMissingLemmas, parseTagnt, parseTahot, type Report, type TokenRow, type VariantRow } from './stepbible.js';
 
@@ -114,6 +116,13 @@ const ot = processMacula('OT', path.join(maculaHebrewDir, 'WLC/lowfat'), otToken
 log('对齐 Macula Greek (SBLGNT)…');
 const nt = processMacula('NT', path.join(maculaGreekDir, 'SBLGNT/lowfat'), ntTokens, report, ot.syntaxNodes.length + 1);
 
+let punctuation: { changed: number; speech: number } | undefined;
+if (criticalText) {
+  log('按 NA28 改新约标点…');
+  // 在对齐 Macula 之后改：词形里的问号挪到词后，不影响上面的对齐
+  punctuation = { changed: applyNaPunctuation(ntTokens, criticalText, report), speech: markSpeechStarts(ntTokens) };
+}
+
 log('读取词典…');
 const lexicon = [...readStepLexicon(stepDir, 'TBESH'), ...readStepLexicon(stepDir, 'TBESG'), ...readUbsLexicon(ubsDir)];
 const morphCodes = readMorphCodes(stepDir);
@@ -134,13 +143,16 @@ insertMeta.run('sources', JSON.stringify({ stepDir, maculaHebrewDir, maculaGreek
 if (paragraphSource) {
   insertMeta.run('paragraph_source', paragraphSource.source);
 }
+insertMeta.run('punctuation_source', punctuation ? 'NA28' : 'THGNT');
 
 const insertToken = db.prepare(`insert into token
-  (id, ref, bcv, ord, surface, after, translit, lemma, strong, morph, gloss_en, gloss_zh, sense, editions, text_type, variant_note, significant, na_bracket)
-  values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  (id, ref, bcv, ord, surface, after, translit, lemma, strong, morph, gloss_en, gloss_zh, sense, editions, text_type, variant_note, significant, na_bracket,
+   speech_start, na_signs, alt_punct)
+  values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
 for (const row of [...otTokens, ...ntTokens]) {
   insertToken.run(row.id, row.ref, row.bcv, row.ord, row.surface, row.after, row.translit, row.lemma, row.strong, row.morph,
-    row.glossEn, row.glossZh, row.sense, row.editions, row.textType, row.variantNote, row.significant ? 1 : 0, row.naBracket ? 1 : 0);
+    row.glossEn, row.glossZh, row.sense, row.editions, row.textType, row.variantNote, row.significant ? 1 : 0, row.naBracket ? 1 : 0,
+    row.speechStart ? 1 : 0, row.naSigns, row.altPunct);
 }
 
 const insertVariant = db.prepare(`insert into variant_token
@@ -207,6 +219,9 @@ log(`新约主干 ${ntTokens.length} 词（含 SBL ${nt.stats.baseTokens}），�
 log(`短语树结点 旧约 ${ot.syntaxNodes.length}、新约 ${nt.syntaxNodes.length}；挂上短语树的主干词 旧约 ${percent(ot.tokenSyntax.length, otTokens.length)}、新约 ${percent(nt.tokenSyntax.length, ntTokens.length)}`);
 if (paragraphSource) {
   log(`分段（${paragraphSource.source}）${paragraphs.length}/${paragraphSource.breaks.length}，带小标题 ${paragraphs.filter((row) => row.heading).length}`);
+}
+if (punctuation) {
+  log(`新约标点按 NA28：改了 ${punctuation.changed} 个词后的标点，标出引语开头 ${punctuation.speech} 处`);
 }
 log(`异文词 ${variants.length}；词典条目 ${lexicon.length}；词法代码 ${morphCodes.length}`);
 log(`build_report: ${[...kinds].map(([kind, count]) => `${kind}=${count}`).join(', ')}`);

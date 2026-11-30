@@ -9,7 +9,7 @@ function token(word: number, surface: string, morph: string, strong: string, lem
   return {
     id: `o01030033${String(word).padStart(3, '0')}1`, ref: `Gen.30.33#${word}`, bcv: BCV, ord: word - 1,
     surface, after: ' ', translit: '', lemma, strong, morph, glossEn: '',
-    glossZh: null, sense: null, editions: null, textType: 'L', variantNote: null, significant: false, naBracket: false,
+    glossZh: null, sense: null, editions: null, textType: 'L', variantNote: null, significant: false, naBracket: false, speechStart: false, naSigns: null, altPunct: null,
   };
 }
 

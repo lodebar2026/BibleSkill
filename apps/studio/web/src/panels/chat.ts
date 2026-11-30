@@ -36,12 +36,23 @@ function activityOf(entry: LogEntry): string | null {
   switch (entry.kind) {
     case 'step': return `${STEP[entry.task as keyof typeof STEP] ?? entry.task}开始`;
     case 'prompt': return '已发出提示词，等模型回应';
-    case 'tool': return `调用 ${entry.name.replace(/^mcp__[^_]+__/, '')}`;
+    case 'tool': return `调用 ${entry.name.replace(/^mcp__[^_]+__/, '')}${argsText(entry.input)}`;
     case 'tool-result': return '工具已返回，等模型下一步';
     case 'thinking': return '模型在思考';
     case 'text': return '模型在写';
     default: return null;
   }
+}
+
+/** 工具参数的简短摘要（只取各参数值，路径取最后两段）。 */
+function argsText(input: unknown): string {
+  if (input === undefined || input === null) return '';
+  const values = typeof input === 'object' && !Array.isArray(input) ? Object.values(input as Record<string, unknown>) : [input];
+  const text = values.map((value) => {
+    const item = typeof value === 'string' ? value : JSON.stringify(value);
+    return item.includes('/') && !item.includes(' ') ? item.split('/').slice(-2).join('/') : item;
+  }).join(' ');
+  return text ? `（${text.length > 60 ? `${text.slice(0, 60)}…` : text}）` : '';
 }
 
 function activityHtml(turn: Turn): string {

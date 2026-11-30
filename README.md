@@ -28,7 +28,7 @@
 
 ### 主干选择
 
-- **新约**：以最新的 NA/UBS 为主要参考，主干是 TAGNT 中版本列含 NA28 的词，共 137,954 词（UBS5 正文与 NA28 相同）；词行本身不属 NA28、NA28 的读法只记在异文列的 64 处（如徒 8:31 ὁδηγήσῃ），取 NA28 读法顶替进主干，词行本身的读法进异文表。NA28 双括号 `[[ ]]` 内的经文（可 16:8 短结尾和 16:9-20 长结尾、路 22:43-44、路 23:34a、约 7:53–8:11）在主干内，并带有标记；译文用 `〚 〛` 标出，开启争议时另列为异文争议。数据里的标点来自 THGNT，断句以 NA28/UBS 为准。
+- **新约**：以最新的 NA/UBS 为主要参考，主干是 TAGNT 中版本列含 NA28 的词，共 137,954 词（UBS5 正文与 NA28 相同）；词行本身不属 NA28、NA28 的读法只记在异文列的 64 处（如徒 8:31 ὁδηγήσῃ），取 NA28 读法顶替进主干，词行本身的读法进异文表。NA28 双括号 `[[ ]]` 内的经文（可 16:8 短结尾和 16:9-20 长结尾、路 22:43-44、路 23:34a、约 7:53–8:11）在主干内，并带有标记；译文用 `〚 〛` 标出，开启争议时另列为异文争议。数据里的标点来自 THGNT；构建时给了 NA28 原文（`--critical-text`）就改用 NA28 的标点，并标出直接引语的开头（见“扩展 MCP”）。断句、分段都已写在数据里，模型照 briefing 做，不另取原文。
 - **旧约**：TAHOT 的 L（列宁格勒抄本）、Q（读型，Qere）、R（恢复文本）。写型（Ketiv）、LXX 补入文本（X）以及插入的补文进异文表。
 - **分段**（可选）：新约可以按 UBS5 等原文版本、旧约可以按 ESV 等译本分段、加小标题，见下文“分段与小标题”。没有分段数据的书卷，分段与小标题由模型自拟。
 - **节号**：用英文（NRSV）节号体系，与和合本基本一致。原文节号保留在 `ref` 列，用于对齐 Macula。
@@ -324,7 +324,9 @@ skill 不依赖任何私有数据。私有扩展用 `install.sh --ext <ext.json>
 
 新约断句以 NA28/UBS 为准。ext.json 里可以用顶层字段 `"criticalText": {"server", "tool", "args"}` 声明哪个扩展工具能取 NA28 原文。声明后，新约 briefing 会点名让模型调用这个工具，按 NA28 断句；开启争议时还把校勘符号（`⸀ ⸂⸃ ⸋⸌ ˸` 等）当作争议线索。没有扩展的用户不受影响：模型按自己对 NA28/UBS 断句的了解判断。
 
-声明了 `criticalText` 时，数据库的新约正文也可以按 NA28 挑词。TAGNT 版本列里的“NA28”并不总是 NA28：马可福音、使徒行传等卷跟的是 ECM（徒 9:8 οὐδένα、可 1:2 ἐγώ），NA28 单括号里的词也常不算（徒 9:12 [ἐν ὁράματι]）。先用 `node scripts/fetch-critical-text.mjs` 逐章取 NA28 原文，存到 `data/critical-text.json`（受版权保护，已在 .gitignore 里，只留在本机），再在 `pnpm data:build` 后面加 `--critical-text data/critical-text.json`。构建时逐节拿 NA28 对 TAGNT 的词行（本行读法或异文列里的读法），改挑对得上的行进主干；NA28 原文本身不写进数据库。本节有词对不上，或者 NA28 把八个版本都有的词算在邻节（分节不同）时，这一节照 TAGNT。改了哪些节记在 `build_report`（`nt-critical-text`、`nt-critical-unmatched`）。扩展里用不到的工具（写入、校验、扩展自己的工作流）可以列在 `"hideTools": {"<服务器>": [工具名…]}` 里，不放进模型上下文，省 token：agy 写成 `disabledTools`，Gemini 写成 `excludeTools`，`pnpm passage` 调 Claude Code 时转成 `--disallowedTools`。`--no-ext` 可以跳过自动读取扩展配置。
+声明了 `criticalText` 时，数据库的新约正文也可以按 NA28 挑词。TAGNT 版本列里的“NA28”并不总是 NA28：马可福音、使徒行传等卷跟的是 ECM（徒 9:8 οὐδένα、可 1:2 ἐγώ），NA28 单括号里的词也常不算（徒 9:12 [ἐν ὁράματι]）。先用 `node scripts/fetch-critical-text.mjs` 逐章取 NA28 原文，存到 `data/critical-text.json`（受版权保护，已在 .gitignore 里，只留在本机），再在 `pnpm data:build` 后面加 `--critical-text data/critical-text.json`。构建时逐节拿 NA28 对 TAGNT 的词行（本行读法或异文列里的读法），改挑对得上的行进主干；NA28 原文本身不写进数据库。本节有词对不上，或者 NA28 把八个版本都有的词算在邻节（分节不同）时，这一节照 TAGNT。改了哪些节记在 `build_report`（`nt-critical-text`、`nt-critical-unmatched`）。
+
+同一份 NA28 原文还用来定新约的标点（`na-punctuation.ts`）：逐节与主干词对齐，词后标点改成 NA28 的（约 5,300 个词与 THGNT 不同，THGNT 的另记一列，开启争议时作为另一种断句列在 briefing 的 `punctuationVariants`）；NA28 的校勘符号记在词上，开启争议时写在 briefing 的原文里；NA28 不用引号，引语开头也不大写，而是在说话动词后加上点 `·`，据此标出直接引语的开头（约 1,900 处），briefing 原文里写成词前的 `“`。这样模型不用再取 NA28 原文自己核对，briefing 也不再提示它去取。扩展里用不到的工具（写入、校验、扩展自己的工作流）可以列在 `"hideTools": {"<服务器>": [工具名…]}` 里，不放进模型上下文，省 token：agy 写成 `disabledTools`，Gemini 写成 `excludeTools`，`pnpm passage` 调 Claude Code 时转成 `--disallowedTools`。`--no-ext` 可以跳过自动读取扩展配置。
 
 结构图编辑器的「对照」页用顶层字段 `"comparison": {"server", "calls": [{"tool", "args", "testament"?}…], "order"?}` 声明按节取各译本的扩展工具：每次调用的参数补上 `{bcv}`，几次调用并行、先到先显示（如按来源拆开，快的先出来）；`testament` 为 `ot` / `nt` 时只在旧约 / 新约调用。可选 `"order": [版本码…]` 定各译本的先后：列出的按此顺序排在前面，没列出的按调用先后排在后面（不受哪次调用先到影响）。工具返回 JSON `{ reference?, entries: [{ version, label, text, footnotes?, mappingNote?, error? }] }`。本仓库不含任何译本或来源，译文只在界面上显示，不写入工作文件。
 

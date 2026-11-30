@@ -26,6 +26,12 @@ export type Token = {
   significant: boolean;
   /** 在 NA28 双括号内。 */
   naBracket: boolean;
+  /** 引语从这个词开始（NA28 标点：说话动词后的上点 ·）。 */
+  speechStart: boolean;
+  /** NA28 校勘符号，… 代表这个词（如「⸀…」）；没有为 null。 */
+  naSigns: string | null;
+  /** 与 NA28 标点不同时 THGNT 的标点（'' = 没有标点）；相同或没有 NA28 数据时为 null。 */
+  altPunct: string | null;
   /** 工作目录的词法覆盖改过时：数据库原来的词法（morph 已是覆盖后的）。 */
   morphOriginal?: string;
   /** 词法覆盖的理由。 */
@@ -89,12 +95,12 @@ export type ParagraphBreak = { tokenId: string; bcv: number; heading: string | n
 
 const TOKEN_COLUMNS = `id, ref, bcv, ord, surface, after, translit, lemma, strong, morph,
   gloss_en as glossEn, gloss_zh as glossZh, sense, editions, text_type as textType, variant_note as variantNote, significant,
-  na_bracket as naBracket`;
+  na_bracket as naBracket, speech_start as speechStart, na_signs as naSigns, alt_punct as altPunct`;
 
 /** sqlite 布尔列是 0/1。 */
 function toToken(row: unknown): Token {
-  const record = row as Omit<Token, 'significant' | 'naBracket'> & { significant: number; naBracket: number };
-  return { ...record, significant: record.significant === 1, naBracket: record.naBracket === 1 };
+  const record = row as Omit<Token, 'significant' | 'naBracket' | 'speechStart'> & { significant: number; naBracket: number; speechStart: number };
+  return { ...record, significant: record.significant === 1, naBracket: record.naBracket === 1, speechStart: record.speechStart === 1 };
 }
 
 export class BibleDb {
@@ -110,6 +116,12 @@ export class BibleDb {
     if (Number(row?.value) !== SCHEMA_VERSION) {
       throw new Error(`数据库 schema 版本 ${row?.value ?? '未知'} 与程序 ${SCHEMA_VERSION} 不符：重新运行 pnpm data:build`);
     }
+  }
+
+  /** 新约标点的来源：构建时给了 NA28 原文为 'NA28'，否则 'THGNT'。 */
+  punctuationSource(): 'NA28' | 'THGNT' {
+    const row = this.db.prepare(`select value from meta where key = 'punctuation_source'`).get() as { value: string } | undefined;
+    return row?.value === 'NA28' ? 'NA28' : 'THGNT';
   }
 
   /** 读词时套用的词法覆盖（工作目录 morph-overrides.json，见 morph-overrides.ts）。 */

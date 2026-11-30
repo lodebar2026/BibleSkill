@@ -2,7 +2,7 @@
  * data/bible.sqlite 的表结构。构建端（data-build）建表写入，读取端（core/db.ts）只读打开。
  * 改表结构要同时改 SCHEMA_VERSION，读取端会拒绝打开版本不符的库。
  */
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 export const SCHEMA_SQL = `
 create table meta (key text primary key, value text not null);
@@ -14,7 +14,7 @@ create table token (
   bcv integer not null,         -- 英文版本节号（NRSV）
   ord integer not null,         -- 节内全序（0 起）
   surface text not null,
-  after text not null,          -- 词后的空格/标点（希伯来 maqaf、sof pasuq 等）
+  after text not null,          -- 词后的空格/标点（希伯来 maqaf、sof pasuq 等；新约构建时给了 NA28 原文则是 NA28 的标点）
   translit text not null,
   lemma text not null,
   strong text not null,         -- 扩展 Strong，如 H7225G；希伯来前缀如 H9003
@@ -26,7 +26,11 @@ create table token (
   text_type text not null,      -- L / Q(K) / NKO …（STEPBible 原始类型码）
   variant_note text,            -- 拼写/意义异文说明
   significant integer not null,  -- 1 = 有影响翻译的异文（STEPBible 大写标记）
-  na_bracket integer not null    -- 1 = 在 NA28 双括号 [[ ]] 内（编者判为后加、但印在正文中）
+  na_bracket integer not null,   -- 1 = 在 NA28 双括号 [[ ]] 内（编者判为后加、但印在正文中）
+  -- 以下三列只在构建时给了 NA28 原文（--critical-text）时有，见 data-build/na-punctuation.ts
+  speech_start integer not null default 0, -- 1 = 引语从这个词开始（NA28 在说话动词后用上点 ·）
+  na_signs text,                -- NA28 校勘符号，… 代表这个词，如「⸀…」「⸂…」「…⸃」
+  alt_punct text                -- 与 NA28 标点不同时，THGNT 在这个词后的标点（'' = 没有标点）
 );
 create index token_bcv on token(bcv, ord);
 

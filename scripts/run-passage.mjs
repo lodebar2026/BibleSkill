@@ -5,7 +5,7 @@
  *   pnpm passage 创 30:32-33 --workdir ~/圣经翻译
  *   pnpm passage 创 30:32-33 --workdir ~/圣经翻译 --step translate --translate claude:opus@high
  *
- * 模型来自 <workdir>/config.json 的 models（缺省见 core 的 DEFAULT_MODELS），写法 `<cli>:<模型>[@思考级别]`：
+ * 模型来自 <workdir>/config.json 的 models（缺省见 core 的 DEFAULT_MODELS；调用方式见 core 的 agent.ts，studio 的「译读」用同一份），写法 `<cli>:<模型>[@思考级别]`：
  *   claude:<模型>[@思考级别]   用 Claude Code CLI（claude -p，只带 Read 与工作目录的 MCP），思考级别传给 --effort
  *   agy:<模型>                 用 agy（经 scripts/agy-pty.py），思考级别已含在模型名里，见 `agy models`
  *
@@ -15,14 +15,10 @@
  *   --no-skip-permissions          agy 不加 --dangerously-skip-permissions（需已在 agy 设置里放行 bibleskill 工具）
  *   --disputes                     本次标出异文与解经争议（默认按 style.md，一般不处理）
  */
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_MODELS, parseModelSpec } from '../packages/core/dist/index.js';
-
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+import { DEFAULT_MODELS, TASK_SKILLS, parseModelSpec, runAgent, skillPrompt, taskAsk } from '../packages/core/dist/index.js';
 
 function usage(message) {
   if (message) {
@@ -56,41 +52,6 @@ if (!existsSync(configPath)) usage(`${workdir} 下没有 config.json：先运行
 const config = JSON.parse(readFileSync(configPath, 'utf8'));
 const models = { ...DEFAULT_MODELS, ...(config.models ?? {}) };
 
-const disputesAsk = options.disputes ? '，并标出异文与解经争议（briefing 与提交都传 disputes: true）' : '';
-const prompts = {
-  analyze: `切分 ${range}${disputesAsk}。完成后用一段话总结切分结果${options.disputes ? '与标为 ambiguous 的地方' : ''}。`,
-  translate: `翻译 ${range}${disputesAsk}。完成后用一段话总结译文${options.disputes ? '、争议' : ''}与取舍。`,
-};
-
-const skills = { analyze: 'bible-analyze', translate: 'bible-translate' };
-
-/** SKILL.md 去掉 frontmatter 直接作提示词：关掉 skill 列表，也省一轮 Skill 调用。 */
-function skillPrompt(task) {
-  const dir = path.join(workdir, '.claude/skills', skills[task]);
-  const body = readFileSync(path.join(dir, 'SKILL.md'), 'utf8').replace(/^---\n[\s\S]*?\n---\n/, '').trim();
-  return `${body}\n\n（skill 目录：${dir}；文中 references/ 等相对路径都相对这个目录。）\n\n${prompts[task]}`;
-}
-
-/**
- * Claude Code 只带 Read 一个内置工具和工作目录 .mcp.json 里的 MCP（不加载用户级 MCP、claude.ai 连接器与 skill 列表），
- * 关掉 tool search，MCP 工具一开始就在，省掉 ToolSearch 那一轮；config.json 的 hideTools（来自 ext.json）不放进上下文。
- */
-function claudeArgs(spec, task) {
-  const mcpConfig = path.join(workdir, '.mcp.json');
-  const mcp = JSON.parse(readFileSync(mcpConfig, 'utf8')).mcpServers ?? {};
-  const allowed = [...Object.keys(mcp).map((name) => `mcp__${name}`), 'Read'];
-  const hidden = Object.entries(config.hideTools ?? {}).flatMap(([server, tools]) => tools.map((tool) => `mcp__${server}__${tool}`));
-  return [
-    '-p', skillPrompt(task),
-    '--model', spec.model, ...(spec.effort ? ['--effort', spec.effort] : []),
-    '--tools', 'Read',
-    '--strict-mcp-config', '--mcp-config', mcpConfig,
-    '--disable-slash-commands',
-    ...(hidden.length > 0 ? ['--disallowedTools', ...hidden] : []),
-    '--allowedTools', ...allowed,
-  ];
-}
-
 const tasks = options.step === 'all' ? ['analyze', 'translate'] : [options.step];
 const specs = {};
 for (const task of tasks) {
@@ -101,44 +62,20 @@ for (const task of tasks) {
   }
 }
 
-function run(task) {
+for (const task of tasks) {
   const spec = specs[task];
   console.log(`\n=== ${task}：${spec.cli}:${spec.model}${spec.effort ? `@${spec.effort}` : ''} ===\n`);
-  let result;
-  if (spec.cli === 'claude') {
-    result = spawnSync('claude', claudeArgs(spec, task), {
-      cwd: workdir,
-      stdio: ['ignore', 'inherit', 'inherit'],
-      // 整段 briefing 可能超过默认的 MCP 输出上限（约 2.5 万 token），超了会落盘、模型再分段读回或重取
-      env: { ...process.env, ENABLE_TOOL_SEARCH: 'false', MAX_MCP_OUTPUT_TOKENS: process.env.MAX_MCP_OUTPUT_TOKENS ?? '80000' },
-    });
-  } else {
-    if (spec.effort) {
-      console.warn(`agy 的思考级别写在模型名里（如 gemini-4-argon-high），忽略 @${spec.effort}`);
-    }
-    const dir = mkdtempSync(path.join(tmpdir(), 'bibleskill-run-'));
-    const promptFile = path.join(dir, 'prompt.txt');
-    writeFileSync(promptFile, `用 ${skills[task]} skill ${prompts[task]}`);
-    result = spawnSync('python3', [path.join(root, 'scripts/agy-pty.py')], {
-      cwd: workdir,
-      stdio: ['ignore', 'inherit', 'inherit'],
-      env: {
-        ...process.env,
-        AGY_MODEL: spec.model,
-        AGY_PROMPT_FILE: promptFile,
-        AGY_IDLE: process.env.AGY_IDLE ?? '150',
-        AGY_HARD: process.env.AGY_HARD ?? '3600',
-        AGY_ARGS: options.skipPermissions ? '--dangerously-skip-permissions' : (process.env.AGY_ARGS ?? ''),
-      },
-    });
-    rmSync(dir, { recursive: true, force: true });
+  const ask = taskAsk(task, range, options.disputes);
+  const result = await runAgent({
+    workdir,
+    spec,
+    prompt: skillPrompt(workdir, TASK_SKILLS[task], ask),
+    agyPrompt: `用 ${TASK_SKILLS[task]} skill ${ask}`,
+    skipPermissions: options.skipPermissions,
+    onOutput: (output) => process.stdout.write(output.kind === 'text' ? output.text : `[${output.name}]\n`),
+  });
+  if (result.error) {
+    console.error(`${task} 失败：${result.error}`);
+    process.exit(result.code || 1);
   }
-  if (result.error || result.status !== 0) {
-    console.error(`${task} 失败：${result.error?.message ?? `退出码 ${result.status}`}`);
-    process.exit(result.status || 1);
-  }
-}
-
-for (const task of tasks) {
-  run(task);
 }

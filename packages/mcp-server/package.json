@@ -9,6 +9,14 @@
     "./service": {
       "types": "./dist/service.d.ts",
       "import": "./dist/service.js"
+    },
+    "./edit": {
+      "types": "./dist/edit.d.ts",
+      "import": "./dist/edit.js"
+    },
+    "./ext-client": {
+      "types": "./dist/ext-client.d.ts",
+      "import": "./dist/ext-client.js"
     }
   },
   "bin": {

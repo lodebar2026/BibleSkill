@@ -37,6 +37,18 @@ if pid == 0:
     os.execvp("agy", args)
     os._exit(127)
 
+def _terminate(signum, frame):
+    # 调用方取消（studio 的取消按钮会发 SIGTERM）：agy 在 pty 里另开了会话，不在调用方的进程组里，要这里杀掉
+    try:
+        os.kill(pid, signal.SIGKILL)
+        os.waitpid(pid, 0)
+    except OSError:
+        pass
+    sys.exit(143)
+
+
+signal.signal(signal.SIGTERM, _terminate)
+
 start = last = time.time()
 got = False
 failed = False

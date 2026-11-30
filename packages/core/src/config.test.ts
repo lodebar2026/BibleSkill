@@ -17,7 +17,24 @@ test('config.json 的 models 缺项时用默认', () => {
   try {
     writeFileSync(path.join(workdir, 'config.json'), JSON.stringify({ dataDb: 'bible.sqlite', models: { translate: 'claude:opus@high' } }));
     const config = resolveConfig({ BS_WORKDIR: workdir });
-    assert.deepEqual(config.models, { analyze: DEFAULT_MODELS.analyze, translate: 'claude:opus@high' });
+    assert.deepEqual(config.models, { analyze: DEFAULT_MODELS.analyze, translate: 'claude:opus@high', chat: DEFAULT_MODELS.analyze });
+  } finally {
+    rmSync(workdir, { recursive: true, force: true });
+  }
+});
+
+test('chat 模型没写时同 analyze；comparison 有 server 与 calls 才生效', () => {
+  const workdir = mkdtempSync(path.join(tmpdir(), 'bs-config-'));
+  try {
+    writeFileSync(path.join(workdir, 'config.json'), JSON.stringify({
+      dataDb: 'bible.sqlite', models: { analyze: 'claude:opus' },
+      comparison: { server: 'ext', calls: [{ tool: 'lookup', args: { source: 'x' } }] },
+    }));
+    const config = resolveConfig({ BS_WORKDIR: workdir });
+    assert.equal(config.models.chat, 'claude:opus');
+    assert.deepEqual(config.comparison, { server: 'ext', calls: [{ tool: 'lookup', args: { source: 'x' } }] });
+    writeFileSync(path.join(workdir, 'config.json'), JSON.stringify({ dataDb: 'bible.sqlite', comparison: { server: 'ext', calls: [] } }));
+    assert.equal(resolveConfig({ BS_WORKDIR: workdir }).comparison, undefined);
   } finally {
     rmSync(workdir, { recursive: true, force: true });
   }

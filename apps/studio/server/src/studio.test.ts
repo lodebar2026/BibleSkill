@@ -1,0 +1,140 @@
+/**
+ * studio 服务：token、参数校验、编辑接口的版本冲突、对话一轮的改动与撤销。
+ * 不调真模型：PATH 里放一个假的 claude，直接改工作目录的译文文件并输出 stream-json。
+ * 需要 data/bible.sqlite（pnpm data:build）；没有时跳过。
+ */
+import assert from 'node:assert/strict';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { createStudio } from './app.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
+const DB = path.join(ROOT, 'data/bible.sqlite');
+const skip = existsSync(DB) ? false : '没有 data/bible.sqlite';
+
+let base = '';
+let dir = '';
+let close: () => Promise<void> = async () => {};
+const TOKEN = 'test-token';
+const BOOK = '创世记';
+
+const row = (text: string, version = 1) => ({
+  bcv: 1001001, sub: 'a', translationSpan: 1, formatted: JSON.stringify([{ text }]), paraTitle: null,
+  renderings: [], alternatives: [], sources: ['ai'], version,
+});
+
+async function call(pathname: string, body?: unknown, token = TOKEN): Promise<{ status: number; json: any }> {
+  const response = await fetch(`${base}${pathname}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { 'x-bs-token': token, 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return { status: response.status, json: await response.json() };
+}
+
+async function waitTurn(sessionId: string, index: number): Promise<any> {
+  for (let i = 0; i < 100; i += 1) {
+    const { json } = await call(`/api/sessions/${sessionId}`);
+    const turn = json.turns[index];
+    if (turn && !['queued', 'running'].includes(turn.status)) return turn;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error('这一轮没有结束');
+}
+
+before(async () => {
+  if (skip) return;
+  dir = mkdtempSync(path.join(tmpdir(), 'bs-studio-'));
+  process.env.BS_STUDIO_STATE = path.join(dir, 'studio.json');
+  const workdir = path.join(dir, 'wd');
+  mkdirSync(path.join(workdir, BOOK, 'ch01'), { recursive: true });
+  writeFileSync(path.join(workdir, 'config.json'), JSON.stringify({ dataDb: DB }));
+  writeFileSync(path.join(workdir, '.mcp.json'), JSON.stringify({ mcpServers: {} }));
+  writeFileSync(path.join(workdir, BOOK, 'ch01', 'clauses.json'), JSON.stringify([row('起初')]));
+  // 假 claude：把 1:1a 改成「太初」，版本号加一（模拟模型经 MCP 写入）
+  const bin = path.join(dir, 'bin');
+  mkdirSync(bin);
+  writeFileSync(path.join(bin, 'claude'), `#!${process.execPath}
+const fs = require('fs');
+const file = process.cwd() + '/${BOOK}/ch01/clauses.json';
+const rows = JSON.parse(fs.readFileSync(file, 'utf8'));
+rows[0].formatted = JSON.stringify([{ text: '太初' }]);
+rows[0].version += 1;
+fs.writeFileSync(file, JSON.stringify(rows));
+console.log(JSON.stringify({ type: 'system', session_id: 's1' }));
+console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'mcp__bibleskill__submit_translation' }, { type: 'text', text: '改好了' }] } }));
+console.log(JSON.stringify({ type: 'result', is_error: false, session_id: 's1' }));
+`);
+  chmodSync(path.join(bin, 'claude'), 0o755);
+  const studio = createStudio({ token: TOKEN, workdir, env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+  close = studio.close;
+  await new Promise<void>((resolve) => studio.server.listen(0, '127.0.0.1', resolve));
+  base = `http://127.0.0.1:${(studio.server.address() as AddressInfo).port}`;
+});
+
+after(async () => {
+  await close();
+  if (dir) rmSync(dir, { recursive: true, force: true });
+});
+
+test('接口要 token；已有数据的章列在 library 里', { skip }, async () => {
+  assert.equal((await call('/api/state', undefined, 'wrong')).status, 403);
+  const { json } = await call('/api/library');
+  assert.equal(json[0].bookName, BOOK);
+  assert.equal(json[0].chapters[0].translated, 1);
+});
+
+test('参数不对返回 400', { skip }, async () => {
+  assert.equal((await call('/api/jobs', { range: '创 1', steps: [] })).status, 400);
+  assert.equal((await call('/api/chat', { range: '创 1', message: ' ' })).status, 400);
+  assert.equal((await call('/api/jobs', { range: '创 1', steps: ['analyze'], models: { analyze: 'gpt:x' } })).status, 400);
+});
+
+test('编辑走提交校验：没有子句分析的节不能存译文', { skip }, async () => {
+  const { status, json } = await call('/api/edit', {
+    bookName: BOOK, chapter: 1, versions: { '1001001a': 1 }, target: 'texts',
+    op: { kind: 'paraTitle', key: '1001001a', title: '创造' },
+  });
+  assert.equal(status, 400);
+  assert.match(json.error, /1001001a|子句/);
+});
+
+test('撤销时本轮改过的地方之后又被改了：409，不覆盖', { skip }, async () => {
+  const { json: started } = await call('/api/chat', { range: '创 1:1', message: '改', model: 'claude:sonnet' });
+  const turn = await waitTurn(started.sessionId, 0);
+  const file = path.join(dir, 'wd', BOOK, 'ch01', 'clauses.json');
+  const rows = JSON.parse(readFileSync(file, 'utf8'));
+  rows[0].formatted = JSON.stringify([{ text: '人工又改' }]);
+  rows[0].version += 1;
+  writeFileSync(file, JSON.stringify(rows));
+  assert.equal((await call(`/api/sessions/${started.sessionId}/undo`, { turnId: turn.id })).status, 409);
+  assert.equal(JSON.parse(JSON.parse(readFileSync(file, 'utf8'))[0].formatted)[0].text, '人工又改');
+  rows[0].formatted = JSON.stringify([{ text: '起初' }]);
+  rows[0].version += 1;
+  writeFileSync(file, JSON.stringify(rows));
+});
+
+test('对话一轮：记下改动，撤销后写回、记为 human，不能重复撤销', { skip }, async () => {
+  const { json: started } = await call('/api/chat', { range: '创 1:1', message: '改一下', model: 'claude:sonnet' });
+  const turn = await waitTurn(started.sessionId, 0);
+  assert.equal(turn.status, 'done', turn.error);
+  assert.deepEqual(turn.tools, ['mcp__bibleskill__submit_translation']);
+  assert.deepEqual(turn.changes.map((change: any) => [change.key, change.before, change.after]), [['1001001a', '起初', '太初']]);
+  assert.equal((await call(`/api/sessions/${started.sessionId}/undo`, { turnId: turn.id })).status, 200);
+  const rows = JSON.parse(readFileSync(path.join(dir, 'wd', BOOK, 'ch01', 'clauses.json'), 'utf8'));
+  assert.equal(JSON.parse(rows[0].formatted)[0].text, '起初');
+  const history = (await call(`/api/history?book=${encodeURIComponent(BOOK)}&key=1001001a`)).json;
+  assert.equal(history[0].origin, 'human');
+  assert.equal((await call(`/api/sessions/${started.sessionId}/undo`, { turnId: turn.id })).status, 400);
+});
+
+test('接着聊时 claude 用上一轮的会话（--resume）', { skip }, async () => {
+  const { json: first } = await call('/api/chat', { range: '创 1:1', message: '一', model: 'claude:sonnet' });
+  await waitTurn(first.sessionId, 0);
+  const { json: session } = await call(`/api/sessions/${first.sessionId}`);
+  assert.equal(session.claudeSessionId, 's1');
+});

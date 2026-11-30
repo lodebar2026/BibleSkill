@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>原文读经</title>
+<style>
+  body { font: 14px/1.6 -apple-system, "PingFang SC", system-ui, sans-serif; display: grid; place-items: center; height: 100vh; margin: 0; color: #555; background: #fbfaf7; }
+  @media (prefers-color-scheme: dark) { body { background: #1d1c1a; color: #bbb; } }
+  pre { white-space: pre-wrap; max-width: 80vw; color: #c0392b; font: 12px/1.5 ui-monospace, Menlo, monospace; }
+</style>
+</head>
+<body>
+<div id="box">原文读经启动中…</div>
+<script>
+  // 外壳启动 Node 服务失败时调用（src-tauri/src/main.rs 的 show_error）
+  window.showError = (message) => {
+    const box = document.getElementById('box');
+    box.innerHTML = '<b>启动失败</b><pre></pre>';
+    box.querySelector('pre').textContent = message;
+  };
+</script>
+</body>
+</html>

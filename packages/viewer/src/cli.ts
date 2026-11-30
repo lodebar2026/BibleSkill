@@ -9,7 +9,7 @@
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { DIAGRAM_ASSETS, renderDiagramPage } from '@bs/clause-tree';
+import { DIAGRAM_ASSETS, renderDiagramPage } from '@bs/diagram';
 import { BibleDb, WorkFileStore, loadDiagram, parseScriptureRange, resolveConfig } from '@bs/core';
 
 const { values, positionals } = parseArgs({

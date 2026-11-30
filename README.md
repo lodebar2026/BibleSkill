@@ -136,6 +136,8 @@ pnpm clause-review 徒 13 --refresh --workdir ~/圣经翻译               # 给
 
 复核通过的子句改为 `accepted`、`sources` 加 `human`，`seedDiff` 与 `reviewReasons` 保留（详情里仍列出）；`--note` 追加到子句说明。之后重提这一节的分析，带 `human` 的子句不再降级。理由不成立的，按 Macula 用 bible-analyze 重新分析这一节。
 
+也可以在结构图编辑器（见下文「结构图编辑器」）的「复核」页逐条看原因、点复核通过，效果相同。
+
 ### 原文结构图
 
 `pnpm run view <范围> --workdir <目录> --diagram <文件>.html` 按子句分析画一张可交互的结构图（单文件 HTML，惯例写到工作目录的 `图示/<中文书名>/`，每卷一个文件夹；同一文件夹的图共用旁边的 `diagram.css`、`diagram.js`，每次生成都重写，已有的图刷新即用新版）：
@@ -182,6 +184,20 @@ AGY_MODEL="Gemini 3.8 Flash (Medium)" AGY_PROMPT_FILE=/tmp/p.txt AGY_IDLE=120 AG
 ```
 
 `agy -p` 在管道下不输出、在 pty 里也不会自己退出，所以用 `scripts/agy-pty.py` 包装。
+
+## 结构图编辑器（原文读经.app）
+
+macOS 桌面应用，`scripts/install.sh` 在装了 Rust（cargo）时构建并装到 `~/Applications/原文读经.app`，双击打开，不用命令行。它是一个 Tauri 外壳：用登录 shell 的 PATH 启动仓库里的 Node 服务 `apps/studio/server`，窗口打开它的页面；界面与逻辑改了重新 `pnpm build` 即可，外壳（`apps/studio/src-tauri`）没改过 install.sh 不会重建。没有 Rust 时也可以 `node apps/studio/server/dist/main.js`，在浏览器里打开它打印的地址。
+
+- **已有数据**：左栏列出工作目录里分析、翻译过的章（待复核数在章号旁），点一章打开结构图；也可在顶栏输入任意范围（`徒 13:38-41`）。「未做的章…」直接带入译读。
+- **编辑结构图**：右键词——在此切分子句、换行、设主语 / 谓语范围；右键框——与下一句合并、改挂（点母句里被修饰的词）、改为顶层、逻辑关系、复核通过。「子句」页改句型、状态、主线、alone、说明、seedDiff 与逻辑关系（点选关联的子句或一段）。
+- **改译文**：「译文」页改一行译文（补词用 `[ ]`）、整句说明、补词说明、段落标题、用词对照，合并 / 拆分译文行，看这一行的改动记录。
+- **复核**：「复核」页列出本范围待复核、有歧义的子句及原因，一键复核通过（同 `pnpm clause-review`）。
+- **译本对照**：「对照」页按节列出各译本，来自私有扩展（ext.json 的 `comparison`，见下文「扩展 MCP」）；没配置时这一页为空。
+- **译读**：顶栏「译读」选范围与步骤（分析 → 翻译 → 结构图），模型默认取 config.json 的 models，可临时改；执行方式与 `pnpm passage` 相同（`packages/core/src/agent.ts`）。同一工作目录同时只跑一个任务。
+- **对话**：译读结束后在「对话」页接着说要怎么改（可针对选中的子句），模型（config.json 的 `models.chat`，没写时同 analyze）按 bible-analyze / bible-translate / bible-review 的规则通过 MCP 直接写入，结构图自动刷新；每轮列出改动，可「撤销本轮」（之后又被改过则不覆盖）。会话存在工作目录 `.studio/sessions/`，重开应用可以继续。
+
+所有保存都走 MCP 提交的同一套校验，带版本号：别处（模型、命令行、另一窗口）先改过时提示冲突并重新载入。人工改的译文在修改历史里记为 human。
 
 ## MCP 工具
 
@@ -306,7 +322,11 @@ skill 不依赖任何私有数据。私有扩展用 `install.sh --ext <ext.json>
 
 新约断句以 NA28/UBS 为准。ext.json 里可以用顶层字段 `"criticalText": {"server", "tool", "args"}` 声明哪个扩展工具能取 NA28 原文。声明后，新约 briefing 会点名让模型调用这个工具，按 NA28 断句；开启争议时还把校勘符号（`⸀ ⸂⸃ ⸋⸌ ˸` 等）当作争议线索。没有扩展的用户不受影响：模型按自己对 NA28/UBS 断句的了解判断。
 
-声明了 `criticalText` 时，数据库的新约正文也可以按 NA28 挑词。TAGNT 版本列里的“NA28”并不总是 NA28：马可福音、使徒行传等卷跟的是 ECM（徒 9:8 οὐδένα、可 1:2 ἐγώ），NA28 单括号里的词也常不算（徒 9:12 [ἐν ὁράματι]）。先用 `node scripts/fetch-critical-text.mjs` 逐章取 NA28 原文，存到 `data/critical-text.json`（受版权保护，已在 .gitignore 里，只留在本机），再在 `pnpm data:build` 后面加 `--critical-text data/critical-text.json`。构建时逐节拿 NA28 对 TAGNT 的词行（本行读法或异文列里的读法），改挑对得上的行进主干；NA28 原文本身不写进数据库。本节有词对不上，或者 NA28 把八个版本都有的词算在邻节（分节不同）时，这一节照 TAGNT。改了哪些节记在 `build_report`（`nt-critical-text`、`nt-critical-unmatched`）。扩展里用不到的工具（写入、校验、扩展自己的工作流）可以列在 `"hideTools": {"<服务器>": [工具名…]}` 里，不放进模型上下文，省 token：agy 写成 `disabledTools`，Gemini 写成 `excludeTools`，`pnpm passage` 调 Claude Code 时转成 `--disallowedTools`。`--no-ext` 可以跳过自动读取扩展配置。如果环境里有其他 MCP 工具提供学术词典、注释书、交叉引用、引语层级、语法书检索等能力，skill 会用它们辅助判断，并在 `sources` 中记为 `ext:<能力>`。工作文件里只写结论，不写入受版权保护的原文。
+声明了 `criticalText` 时，数据库的新约正文也可以按 NA28 挑词。TAGNT 版本列里的“NA28”并不总是 NA28：马可福音、使徒行传等卷跟的是 ECM（徒 9:8 οὐδένα、可 1:2 ἐγώ），NA28 单括号里的词也常不算（徒 9:12 [ἐν ὁράματι]）。先用 `node scripts/fetch-critical-text.mjs` 逐章取 NA28 原文，存到 `data/critical-text.json`（受版权保护，已在 .gitignore 里，只留在本机），再在 `pnpm data:build` 后面加 `--critical-text data/critical-text.json`。构建时逐节拿 NA28 对 TAGNT 的词行（本行读法或异文列里的读法），改挑对得上的行进主干；NA28 原文本身不写进数据库。本节有词对不上，或者 NA28 把八个版本都有的词算在邻节（分节不同）时，这一节照 TAGNT。改了哪些节记在 `build_report`（`nt-critical-text`、`nt-critical-unmatched`）。扩展里用不到的工具（写入、校验、扩展自己的工作流）可以列在 `"hideTools": {"<服务器>": [工具名…]}` 里，不放进模型上下文，省 token：agy 写成 `disabledTools`，Gemini 写成 `excludeTools`，`pnpm passage` 调 Claude Code 时转成 `--disallowedTools`。`--no-ext` 可以跳过自动读取扩展配置。
+
+结构图编辑器的「对照」页用顶层字段 `"comparison": {"server", "calls": [{"tool", "args", "testament"?}…]}` 声明按节取各译本的扩展工具：每次调用的参数补上 `{bcv}`，几次调用并行、先到先显示（如按来源拆开，快的先出来）；`testament` 为 `ot` / `nt` 时只在旧约 / 新约调用。工具返回 JSON `{ reference?, entries: [{ version, label, text, footnotes?, mappingNote?, error? }] }`。本仓库不含任何译本或来源，译文只在界面上显示，不写入工作文件。
+
+如果环境里有其他 MCP 工具提供学术词典、注释书、交叉引用、引语层级、语法书检索等能力，skill 会用它们辅助判断，并在 `sources` 中记为 `ext:<能力>`。工作文件里只写结论，不写入受版权保护的原文。
 
 ## 分段与小标题
 
@@ -363,11 +383,12 @@ pnpm verify:passage            # 用真实 MCP client 在临时目录走一遍�
 
 | 包 | 职责 |
 |---|---|
-| `packages/core` | 经文引用、词 id、schema、工作文件存储、数据库读取 |
+| `packages/core` | 经文引用、词 id、schema、工作文件存储、数据库读取、结构图编辑操作（`edit-ops.ts`）、调模型（`agent.ts`，`pnpm passage` 与编辑器共用） |
 | `packages/data-build` | 开放数据 → sqlite |
-| `packages/clause-tree` | 结构图页面：`src/assets/` 样式与页面模板，`src/client/` 页面脚本（构建时用 esbuild 打包成一个 diagram.js） |
-| `packages/mcp-server` | MCP 工具与提交校验 |
+| `packages/diagram` | 结构图页面：`src/assets/` 样式与页面模板，`src/client/` 页面脚本（构建时用 esbuild 打包成一个 diagram.js） |
+| `packages/mcp-server` | MCP 工具与提交校验；编辑器的人工保存（`edit.ts`）、调扩展 MCP 工具（`ext-client.ts`） |
 | `packages/viewer` | 命令行：生成结构图（`--diagram`）、导入修改历史、迁移译文分段 |
+| `apps/studio` | 结构图编辑器：`server/` Node 服务（接口、译读与对话的排队执行、会话与撤销），`web/` 前端，`src-tauri/` macOS 外壳 |
 | `skills/`、`prompts/` | skill 与规则文档（安装时把 prompts 复制进各 skill 的 `references/`） |
 
 ## 二期

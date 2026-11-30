@@ -11,11 +11,24 @@ import path from 'node:path';
 /** 能取新约校勘本（NA28/UBS）原文的扩展工具，由私有扩展配置声明（install.sh --ext）。 */
 export type CriticalTextTool = { server: string; tool: string; args?: Record<string, unknown> };
 
-/** 各任务用哪个 CLI 与模型，写法 `<cli>:<模型>[@思考级别]`，cli 为 claude 或 agy（scripts/run-passage.mjs 按它调用）。 */
-export type TaskModels = { analyze: string; translate: string };
+/**
+ * 译本对照：扩展里能按节取各译本的工具（install.sh --ext 的 comparison）。calls 是几次并行调用（如按来源拆开，先到先显示），
+ * 每次的参数会补上 { bcv }；工具返回 JSON：{ entries: [{ version, label, text, footnotes?, mappingNote?, error? }] }。
+ */
+export type ComparisonTool = {
+  server: string;
+  /** testament 限定只在旧约（ot）或新约（nt）调用，如只有希伯来圣经译本的来源。 */
+  calls: Array<{ tool: string; args?: Record<string, unknown>; testament?: 'ot' | 'nt' }>;
+};
+
+/**
+ * 各任务用哪个 CLI 与模型，写法 `<cli>:<模型>[@思考级别]`，cli 为 claude 或 agy（core/agent.ts 按它调用）。
+ * chat 是结构图编辑器（studio）里对话用的模型，没写时同 analyze。
+ */
+export type TaskModels = { analyze: string; translate: string; chat: string };
 
 /** 测试中 Argon 找争议最全，Opus 译文最好（创 30:32-33、徒 7:16 对比）。 */
-export const DEFAULT_MODELS: TaskModels = { analyze: 'agy:gemini-4-hydrogen-medium', translate: 'agy:gemini-4-hydrogen-medium' };
+export const DEFAULT_MODELS: TaskModels = { analyze: 'agy:gemini-4-hydrogen-medium', translate: 'agy:gemini-4-hydrogen-medium', chat: 'agy:gemini-4-hydrogen-medium' };
 
 export type ModelSpec = { cli: 'claude' | 'agy'; model: string; effort?: string };
 
@@ -27,24 +40,26 @@ export function parseModelSpec(spec: string): ModelSpec {
   return { cli: match[1] as ModelSpec['cli'], model: match[2], effort: match[3] };
 }
 
-export type RuntimeConfig = { workdir: string; dataDb: string; criticalText?: CriticalTextTool; models: TaskModels };
+export type RuntimeConfig = { workdir: string; dataDb: string; criticalText?: CriticalTextTool; comparison?: ComparisonTool; models: TaskModels };
 
 function taskModels(value: unknown): TaskModels {
   const given = (value ?? {}) as Partial<Record<keyof TaskModels, unknown>>;
   const pick = (key: keyof TaskModels) => (typeof given[key] === 'string' && given[key] ? given[key] as string : DEFAULT_MODELS[key]);
-  return { analyze: pick('analyze'), translate: pick('translate') };
+  const analyze = pick('analyze');
+  return { analyze, translate: pick('translate'), chat: typeof given.chat === 'string' && given.chat ? given.chat : analyze };
 }
 
 export function resolveConfig(env: NodeJS.ProcessEnv = process.env): RuntimeConfig {
   const workdir = path.resolve(env.BS_WORKDIR ?? process.cwd());
   const configPath = path.join(workdir, 'config.json');
   const config = existsSync(configPath)
-    ? JSON.parse(readFileSync(configPath, 'utf8')) as { dataDb?: unknown; criticalText?: CriticalTextTool; models?: unknown }
+    ? JSON.parse(readFileSync(configPath, 'utf8')) as { dataDb?: unknown; criticalText?: CriticalTextTool; comparison?: ComparisonTool; models?: unknown }
     : {};
   const criticalText = config.criticalText?.server && config.criticalText.tool ? config.criticalText : undefined;
+  const comparison = config.comparison?.server && Array.isArray(config.comparison.calls) && config.comparison.calls.length > 0 ? config.comparison : undefined;
   const models = taskModels(config.models);
   if (env.BS_DATA_DB) {
-    return { workdir, dataDb: path.resolve(env.BS_DATA_DB), criticalText, models };
+    return { workdir, dataDb: path.resolve(env.BS_DATA_DB), criticalText, comparison, models };
   }
   if (!existsSync(configPath)) {
     throw new Error(`工作目录 ${workdir} 下没有 config.json，也没有设置 BS_DATA_DB：请先运行 scripts/install.sh`);
@@ -52,5 +67,5 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): RuntimeConf
   if (typeof config.dataDb !== 'string' || config.dataDb.length === 0) {
     throw new Error(`${configPath} 缺少 dataDb`);
   }
-  return { workdir, dataDb: path.resolve(workdir, config.dataDb), criticalText, models };
+  return { workdir, dataDb: path.resolve(workdir, config.dataDb), criticalText, comparison, models };
 }

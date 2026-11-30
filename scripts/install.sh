@@ -3,7 +3,7 @@
 #
 #   ./scripts/install.sh /path/to/workdir [--data /path/to/bible.sqlite] [--ext /path/to/ext.json | --no-ext]
 #                        [--style /path/to/style.md] [--terms /path/to/terms.yaml]
-#                        [--analyze-model <spec>] [--translate-model <spec>]
+#                        [--analyze-model <spec>] [--translate-model <spec>] [--no-app]
 #
 # --ext：私有扩展 MCP 的配置（{"mcpServers": {...}}，格式同 .mcp.json），合并进各 CLI 的配置；
 #        不给时若 ~/.config/bibleskill/ext.json 存在则自动使用。每个扩展分到一个隔离目录
@@ -11,6 +11,8 @@
 #        让它写到这里，不会碰本项目的工作文件）；${WORKDIR} 替换成工作目录。
 #        可选顶层字段 "criticalText": {"server", "tool", "args"} 声明能取新约 NA28/UBS 原文的扩展工具；
 #        "hideTools": {"<服务器>": [工具名…]} 列出扩展里用不到的工具，不放进模型上下文。
+#        "comparison": {"server", "calls": [{"tool", "args", "testament"?}…]} 声明按节取各译本的扩展工具，结构图编辑器（原文读经.app）
+#        的「对照」页用；每次调用的参数补上 {bcv}，几次调用并行、先到先显示；testament 为 ot / nt 时只在旧约 / 新约调用。
 # --style / --terms：个人风格（style.md）与术语偏好（terms.yaml），拷进工作目录（覆盖已有的）。
 #        不给时若 ~/.config/bibleskill/ 下有同名文件、且工作目录里还没有，就拷过去。
 # --analyze-model / --translate-model：子句分析、翻译用的模型（写进 config.json 的 models，pnpm passage 按它调用），
@@ -22,6 +24,7 @@
 #   agy / Gemini  .agents/skills/<skill>/、.agents/mcp_config.json、.gemini/settings.json、.gemini/policies/
 #   Codex         .agents/skills/<skill>/（MCP 需写入 ~/.codex/config.toml，脚本打印片段）
 #   通用          AGENTS.md、config.json（dataDb、models）、style.md / terms.yaml（有个人设置时）
+#   结构图编辑器  ~/Applications/原文读经.app（macOS、装了 Rust 时；外壳没改过不重建，--no-app 跳过）
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -36,9 +39,10 @@ STYLE_FILE=""
 TERMS_FILE=""
 ANALYZE_MODEL=""
 TRANSLATE_MODEL=""
+INSTALL_APP=1
 
 usage() {
-  sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 if [ "$#" -lt 1 ]; then
@@ -56,6 +60,7 @@ while [ "$#" -gt 0 ]; do
     --terms) TERMS_FILE="$2"; shift 2 ;;
     --analyze-model) ANALYZE_MODEL="$2"; shift 2 ;;
     --translate-model) TRANSLATE_MODEL="$2"; shift 2 ;;
+    --no-app) INSTALL_APP=0; shift ;;
     *) usage >&2; exit 1 ;;
   esac
 done
@@ -124,6 +129,18 @@ if (extConfig.criticalText) {
   config.criticalText = extConfig.criticalText;
   fs.writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
   console.log(`configured criticalText: ${extConfig.criticalText.server}/${extConfig.criticalText.tool}`);
+}
+// 可选：声明按节取各译本的扩展工具，结构图编辑器的「对照」页调用
+{
+  const configFile = path.join(workdir, 'config.json');
+  const config = fs.existsSync(configFile) ? JSON.parse(fs.readFileSync(configFile, 'utf8')) : {};
+  if (extConfig.comparison) {
+    config.comparison = extConfig.comparison;
+    console.log(`configured comparison: ${extConfig.comparison.server}（${(extConfig.comparison.calls || []).length} 次调用）`);
+  } else {
+    delete config.comparison;
+  }
+  fs.writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
 }
 // 可选：hideTools {"<服务器>": [工具名…]} 把扩展里用不到的工具（写入、校验、自有工作流）从模型上下文里拿掉：
 // agy 写成 disabledTools、Gemini 写成 excludeTools；Claude Code 的 .mcp.json 没有这个字段，记进 config.json 由 pnpm passage 转成 --disallowedTools
@@ -203,6 +220,30 @@ install_personal() {
 }
 install_personal "${STYLE_FILE}" style.md
 install_personal "${TERMS_FILE}" terms.yaml
+
+# 结构图编辑器（原文读经.app）：Tauri 外壳只负责启动仓库里的 Node 服务（apps/studio/server），界面、逻辑改了不用重建；
+# 外壳（apps/studio/src-tauri）比已装的应用新、或还没装时才重建
+install_app() {
+  local app_dir="${HOME}/Applications" name="原文读经.app"
+  local studio="${REPO_ROOT}/apps/studio"
+  [ "$(uname)" = "Darwin" ] || return 0
+  [ -f "${studio}/server/dist/main.js" ] || { echo "跳过结构图编辑器：先运行 pnpm build"; return 0; }
+  if ! command -v cargo >/dev/null 2>&1; then
+    echo "跳过结构图编辑器：没有 Rust（cargo）。装好 Rust 后重跑本脚本，或在浏览器里用：node ${studio}/server/dist/main.js"
+    return 0
+  fi
+  if [ -d "${app_dir}/${name}" ] && [ -z "$(find "${studio}/src-tauri" -path '*/target' -prune -o -path '*/gen' -prune -o -type f -newer "${app_dir}/${name}/Contents/Info.plist" -print -quit)" ]; then
+    echo "结构图编辑器已是最新：${app_dir}/${name}"
+    return 0
+  fi
+  echo "构建结构图编辑器（首次需几分钟）…"
+  (cd "${studio}" && npx tauri build >/dev/null 2>&1) || { echo "构建结构图编辑器失败：cd ${studio} && npx tauri build 查看原因" >&2; return 0; }
+  mkdir -p "${app_dir}"
+  rm -rf "${app_dir:?}/${name}"
+  cp -R "${studio}/src-tauri/target/release/bundle/macos/${name}" "${app_dir}/"
+  echo "installed ${app_dir}/${name}"
+}
+[ "${INSTALL_APP}" = "1" ] && install_app
 
 cat <<EOF
 

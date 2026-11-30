@@ -1,0 +1,22 @@
+{
+  "name": "@bs/studio",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "description": "原文读经：结构图可视化编辑、译本对照、译读与 AI 对话（Tauri 壳 + Node 服务）",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.web.json && node build-web.mjs",
+    "test": "node --test server/dist/*.test.js",
+    "app": "tauri build",
+    "app:dev": "tauri dev"
+  },
+  "dependencies": {
+    "@bs/core": "workspace:*",
+    "@bs/diagram": "workspace:*",
+    "@bs/mcp-server": "workspace:*"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0",
+    "esbuild": "^0.28.2"
+  }
+}

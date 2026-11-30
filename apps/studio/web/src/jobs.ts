@@ -1,0 +1,34 @@
+/** 「译读」对话框：范围、步骤（分析 → 翻译 → 结构图）、各步模型、是否标出争议；开始后在「对话」里看进度并接着聊。 */
+import { api } from './api.js';
+import { $, toast } from './dom.js';
+import { state } from './state.js';
+
+const dialog = () => $<HTMLDialogElement>('#jobDialog');
+const form = () => $<HTMLFormElement>('#jobForm');
+
+export function openJobDialog(range?: string): void {
+  const elements = form().elements as HTMLFormControlsCollection & Record<string, HTMLInputElement>;
+  elements.range.value = range ?? state.range ?? '';
+  elements.analyzeModel.placeholder = state.server?.models?.analyze ?? '';
+  elements.translateModel.placeholder = state.server?.models?.translate ?? '';
+  dialog().showModal();
+}
+
+export function setupJobs(onStarted: (range: string, sessionId: string) => void): void {
+  $('#jobOpen').addEventListener('click', () => openJobDialog());
+  $('#jobCancel').addEventListener('click', () => dialog().close());
+  form().addEventListener('submit', (event) => {
+    event.preventDefault();
+    const data = new FormData(form());
+    const range = String(data.get('range') ?? '').trim();
+    const steps = (['analyze', 'translate', 'diagram'] as const).filter((step) => data.get(step) === 'on');
+    void api<{ sessionId: string }>('/api/jobs', {
+      range, steps, disputes: data.get('disputes') === 'on',
+      models: { analyze: String(data.get('analyzeModel') ?? '').trim(), translate: String(data.get('translateModel') ?? '').trim() },
+    }).then(({ sessionId }) => {
+      dialog().close();
+      toast(`已开始译读 ${range}`);
+      onStarted(range, sessionId);
+    }).catch((error: Error) => toast(error.message, 'error'));
+  });
+}

@@ -1,0 +1,157 @@
+/**
+ * 界面上的编辑操作：读一章 → 用 core 的 edit-ops 做纯变换 → 只提交内容有变化的节，走 MCP 提交的同一套校验。
+ * 乐观锁：客户端带上它看到的各子句 / 译文行版本号，与盘上不符时 409。
+ */
+import {
+  chapterFromBcv,
+  changedTextVerses,
+  finalizeClauses,
+  markupToSegments,
+  mergeTranslationWithNext,
+  mergeWithNext,
+  parseClauseId,
+  parseFormatted,
+  setFields,
+  setLogic,
+  setParent,
+  setRange,
+  splitClause,
+  splitTranslation,
+  suppliedNotes,
+  toBcv,
+  toggleBr,
+  updateRendering,
+  findBookByName,
+  type ClauseEntity,
+  type ClauseFields,
+  type ClauseLogic,
+  type ClauseText,
+  type Rendering,
+} from '@bs/core';
+import { editClauseAnalysis, editTranslation } from '@bs/mcp-server/edit';
+import { markReviewed } from '@bs/mcp-server/service';
+import { HttpError } from './http.js';
+import type { Workspace } from './workspace.js';
+
+export type ClauseOp =
+  | { kind: 'split'; wordId: string }
+  | { kind: 'mergeNext'; clauseId: string }
+  | { kind: 'setParent'; clauseId: string; parentId: string | null; modifies: string | null }
+  | { kind: 'toggleBr'; wordId: string }
+  | { kind: 'setRange'; clauseId: string; field: 'subjectRange' | 'verbRange'; first: string | null; last?: string | null }
+  | { kind: 'setFields'; clauseId: string; fields: ClauseFields & { mainline?: boolean | null } }
+  | { kind: 'setLogic'; clauseId: string; logic: ClauseLogic | null };
+
+export type TextOp =
+  /** 改一行译文：markup 里补词用 [ ]；note 是整句的说明；supplied 给补词写说明。 */
+  | { kind: 'updateText'; key: string; markup: string; note: string; supplied?: Array<{ text: string; note: string }> }
+  | { kind: 'mergeText'; key: string }
+  | { kind: 'splitText'; key: string; kept: string; detached: string }
+  | { kind: 'updateRendering'; key: string; tokens: string; patch: Partial<Pick<Rendering, 'zh' | 'note'>> | null }
+  | { kind: 'paraTitle'; key: string; title: string | null };
+
+export type EditRequest = { bookName: string; chapter: number; versions: Record<string, number> } & (
+  | { target: 'clauses'; op: ClauseOp }
+  | { target: 'texts'; op: TextOp }
+);
+
+function chapterWords(ws: Workspace, bookName: string, chapter: number): Array<{ id: string }> {
+  const book = findBookByName(bookName);
+  if (!book) {
+    throw new HttpError(400, `不认识的书名：${bookName}`);
+  }
+  return ws.deps.db.tokensInRange(toBcv(book.id, chapter, 0), toBcv(book.id, chapter, 999)).map((token) => ({ id: token.id }));
+}
+
+function applyClauseOp(ws: Workspace, bookName: string, chapter: number, entities: ClauseEntity[], op: ClauseOp): ClauseEntity[] {
+  switch (op.kind) {
+    case 'split':
+      return splitClause(entities, op.wordId, chapterWords(ws, bookName, chapter));
+    case 'mergeNext':
+      return mergeWithNext(entities, op.clauseId);
+    case 'setParent':
+      return setParent(entities, op.clauseId, op.parentId, op.modifies);
+    case 'toggleBr':
+      return toggleBr(entities, op.wordId);
+    case 'setRange':
+      return setRange(entities, op.clauseId, op.field, op.first, op.last ?? op.first);
+    case 'setFields':
+      return setFields(entities, op.clauseId, op.fields);
+    case 'setLogic':
+      return setLogic(entities, op.clauseId, op.logic);
+  }
+}
+
+/** 一行译文改写：补词说明按补词文字从旧分段带过来，新给的覆盖。 */
+function updateText(texts: ClauseText[], op: Extract<TextOp, { kind: 'updateText' }>): ClauseText[] {
+  const row = texts.find((item) => `${item.bcv}${item.sub}` === op.key);
+  if (!row || row.translationSpan === 0) {
+    throw new HttpError(400, `${op.key} 没有自己的译文行`);
+  }
+  const previous = new Map(suppliedNotes(parseFormatted(row.formatted)).map((item) => [item.text, item.note]));
+  const bracketed = [...op.markup.matchAll(/\[([^[\]\n]*)\]/g)].map((match) => match[1]);
+  const given = new Map((op.supplied ?? []).map((item) => [item.text, item.note]));
+  const supplied = [...new Set(bracketed)].map((text) => ({ text, note: given.get(text) ?? previous.get(text) ?? '' })).filter((item) => item.note);
+  const formatted = JSON.stringify(markupToSegments(op.markup.trim(), op.note.trim(), supplied));
+  return texts.map((item) => (item === row ? { ...item, formatted, sources: [...new Set([...item.sources, 'human'])] } : item));
+}
+
+function applyTextOp(texts: ClauseText[], entities: ClauseEntity[], op: TextOp): ClauseText[] {
+  switch (op.kind) {
+    case 'updateText':
+      return updateText(texts, op);
+    case 'mergeText':
+      return mergeTranslationWithNext(texts, op.key);
+    case 'splitText':
+      return splitTranslation(texts, entities, op.key, op.kept, op.detached);
+    case 'updateRendering':
+      return updateRendering(texts, op.key, op.tokens, op.patch);
+    case 'paraTitle':
+      return texts.map((item) => (`${item.bcv}${item.sub}` === op.key
+        ? { ...item, paraTitle: op.title ? JSON.stringify([{ text: op.title }]) : null, sources: [...new Set([...item.sources, 'human'])] }
+        : item));
+  }
+}
+
+/** 客户端看到的版本号里，属于这些节的部分。 */
+function expectedFor(versions: Record<string, number>, verses: Set<number>, keyBcv: (key: string) => number): Map<string, number> {
+  return new Map(Object.entries(versions).filter(([key]) => verses.has(keyBcv(key))));
+}
+
+export async function applyEdit(ws: Workspace, request: EditRequest) {
+  const { bookName, chapter } = request;
+  const store = ws.deps.store;
+  const entities = await store.readClauseEntities(bookName, chapter);
+  try {
+    if (request.target === 'clauses') {
+      const after = applyClauseOp(ws, bookName, chapter, entities, request.op);
+      const { entities: finalized, verses } = finalizeClauses(entities, after);
+      if (verses.length === 0) {
+        return { writtenVerses: [], errors: [], needsReview: [], translatedVerses: [] };
+      }
+      const changed = finalized.filter((clause) => verses.includes(parseClauseId(clause.id).bcv));
+      const expected = expectedFor(request.versions, new Set(verses), (key) => parseClauseId(key).bcv);
+      return await editClauseAnalysis(ws.deps, bookName, chapter, changed, expected);
+    }
+    const texts = await store.readClauseTexts(bookName, chapter);
+    const after = applyTextOp(texts, entities, request.op);
+    const verses = changedTextVerses(texts, after);
+    if (verses.length === 0) {
+      return { writtenVerses: [], errors: [] };
+    }
+    const expected = expectedFor(request.versions, new Set(verses), (key) => Number(key.match(/^\d+/)![0]));
+    return await editTranslation(ws.deps, bookName, chapter, after.filter((text) => verses.includes(text.bcv)), expected);
+  } catch (error) {
+    if (error instanceof HttpError || (error as Error).name === 'ConflictError') {
+      throw error;
+    }
+    throw new HttpError(400, (error as Error).message);
+  }
+}
+
+export async function acceptReview(ws: Workspace, bookName: string, clauseId: string, note?: string) {
+  const { bcv } = parseClauseId(clauseId);
+  const chapter = chapterFromBcv(bcv);
+  const range = { bookId: Math.floor(bcv / 1000000), bookName, isOT: Math.floor(bcv / 1000000) <= 39, startBcv: toBcv(Math.floor(bcv / 1000000), chapter, 0), endBcv: toBcv(Math.floor(bcv / 1000000), chapter, 999) };
+  return markReviewed(ws.deps, range, clauseId, note || undefined);
+}

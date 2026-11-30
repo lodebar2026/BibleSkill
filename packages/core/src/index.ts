@@ -14,3 +14,5 @@ export * from './clause-words.js';
 export * from './diagram.js';
 export * from './morph-overrides.js';
 export * from './paragraphs.js';
+export * from './edit-ops.js';
+export * from './agent.js';

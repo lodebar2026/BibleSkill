@@ -1,0 +1,212 @@
+/**
+ * 「对话」面板：一个会话 = 一次译读或一段对话，之后在同一范围里接着聊。
+ * 每轮实时显示模型输出与调用的工具；结束后列出本轮改动（点一下定位到那一句），可撤销本轮。
+ */
+import { api, events } from '../api.js';
+import { $, $$, clauseLabel, esc, time, toast } from '../dom.js';
+import { reloadDiagram } from '../frame.js';
+import { state } from '../state.js';
+import { showTab } from '../tabs.js';
+
+type Change = { kind: 'clause' | 'text'; key: string; change: 'added' | 'removed' | 'changed'; before?: string; after?: string };
+type Step = { task: 'analyze' | 'translate' | 'diagram'; model?: string; status: string; startedAt?: string; endedAt?: string; error?: string };
+type Turn = {
+  id: string; kind: 'job' | 'chat'; request: string; focus?: string; model?: string; steps?: Step[]; status: string;
+  output: string; tools: string[]; startedAt?: string; endedAt?: string; error?: string; changes: Change[]; undone?: boolean;
+};
+type Session = { id: string; bookName: string; range: string; title: string; createdAt: string; turns: Turn[] };
+type SessionItem = { id: string; range: string; title: string; createdAt: string; turns: number };
+
+const panel = () => $('[data-panel="chat"]');
+const STEP = { analyze: '分析', translate: '翻译', diagram: '结构图' } as const;
+const STATUS: Record<string, string> = { queued: '排队', running: '进行中', done: '完成', failed: '失败', cancelled: '已取消' };
+let session: Session | null = null;
+let source: EventSource | null = null;
+let focusNext = false;
+
+const seconds = (from?: string, to?: string) => (from && to ? `${Math.round((Date.parse(to) - Date.parse(from)) / 1000)} 秒` : '');
+
+function changesHtml(turn: Turn): string {
+  if (turn.changes.length === 0) {
+    return turn.status === 'done' ? '<p class="muted small">本轮没有改动数据。</p>' : '';
+  }
+  const label = { added: '新增', removed: '删除', changed: '改' };
+  return `<details class="changes" open><summary>本轮改动 ${turn.changes.length} 处${turn.undone ? '（已撤销）' : ''}</summary><ul>${turn.changes.map((change) => `
+    <li><button type="button" class="link" data-go="${esc(change.key)}">${esc(clauseLabel(change.key))}</button> ${change.kind === 'text' ? '译文' : '分析'}${label[change.change]}
+      <div class="diff small">${change.before ? `<del>${esc(change.before)}</del>` : ''}${change.after ? `<ins>${esc(change.after)}</ins>` : ''}</div></li>`).join('')}</ul></details>`;
+}
+
+function turnHtml(turn: Turn): string {
+  const live = turn.status === 'running' || turn.status === 'queued';
+  const actions = [
+    live ? '<button type="button" data-act="cancel">取消</button>' : '',
+    !live && turn.changes.length > 0 && !turn.undone ? '<button type="button" data-act="undo">撤销本轮</button>' : '',
+  ].join('');
+  const output = `<details class="output"${live || turn.kind === 'chat' ? ' open' : ''}><summary>${turn.kind === 'job' ? '模型输出' : `${esc(turn.model ?? '')}${turn.tools.length ? ` · 调用 ${turn.tools.length} 次工具` : ''}`}</summary><pre data-output>${esc(turn.output)}</pre></details>`;
+  const head = turn.kind === 'job'
+    ? `<h4>译读：${esc(turn.request)} <span class="tag ${turn.status}">${STATUS[turn.status] ?? turn.status}</span></h4>
+       <ol class="steps">${(turn.steps ?? []).map((step) => `<li class="${step.status}"><b>${STEP[step.task]}</b> ${esc(step.model ?? '')} · ${STATUS[step.status] ?? step.status} ${seconds(step.startedAt, step.endedAt)}${step.error ? `<span class="error small"> ${esc(step.error)}</span>` : ''}</li>`).join('')}</ol>`
+    : `<div class="bubble user">${esc(turn.request)}${turn.focus ? `<span class="muted small"> · 针对 ${esc(clauseLabel(turn.focus))}</span>` : ''}</div>
+       <p class="small"><span class="tag ${turn.status}">${STATUS[turn.status] ?? turn.status}</span> <span class="muted">${time(turn.startedAt)} ${seconds(turn.startedAt, turn.endedAt)}</span></p>`;
+  return `<article class="turn" data-turn="${turn.id}">${head}${output}${turn.error ? `<p class="error small">${esc(turn.error)}</p>` : ''}${changesHtml(turn)}<div class="actions left">${actions}</div></article>`;
+}
+
+async function renderList(): Promise<void> {
+  const select = $<HTMLSelectElement>('#sessionSelect');
+  if (!select || !state.data) return;
+  const list = await api<SessionItem[]>(`/api/sessions?book=${encodeURIComponent(state.data.bookName)}`).catch(() => []);
+  select.innerHTML = `<option value="">新对话（${esc(state.range ?? '')}）</option>${list.map((item) => `<option value="${item.id}"${item.id === session?.id ? ' selected' : ''}>${esc(item.title)} · ${time(item.createdAt)} · ${item.turns} 轮</option>`).join('')}`;
+}
+
+function render(): void {
+  if (!state.data) {
+    panel().innerHTML = '<p class="muted">先打开一章。</p>';
+    return;
+  }
+  const model = state.server?.models?.chat ?? '';
+  panel().innerHTML = `
+    <div class="row"><select id="sessionSelect" title="会话"></select></div>
+    ${session && session.range !== state.range ? `<p class="muted small">这个会话的范围是 ${esc(session.range)}。</p>` : ''}
+    <div id="turns">${session ? session.turns.map(turnHtml).join('') : '<p class="muted small">说说要怎么改，比如「13:41 的引语再直一点」「把 38a 的逻辑关系改成总结前文」。AI 会按 skill 的规则通过 MCP 直接改，改完结构图自动刷新，可撤销。</p>'}</div>
+    <form id="chatForm" class="compose">
+      <textarea name="message" rows="3" placeholder="要怎么改？（⌘↩ 发送）"></textarea>
+      <div class="row">
+        <label class="inline small"><input type="checkbox" name="focus"${state.selected ? ' checked' : ''}${state.selected ? '' : ' disabled'}> 针对 ${state.selected ? esc(clauseLabel(state.selected)) : '选中的子句'}</label>
+        <span class="spacer"></span>
+        <input name="model" class="model" placeholder="${esc(model)}" title="这一轮用的模型，空着用 config.json 的 models.chat">
+        <button type="submit" class="primary">发送</button>
+      </div>
+    </form>`;
+  void renderList();
+  bind();
+  const turns = $('#turns');
+  turns.scrollTop = turns.scrollHeight;
+}
+
+function bind(): void {
+  $<HTMLSelectElement>('#sessionSelect').addEventListener('change', (event) => {
+    const id = (event.target as HTMLSelectElement).value;
+    void (id ? openSession(id) : closeSession());
+  });
+  const form = $<HTMLFormElement>('#chatForm');
+  const textarea = $<HTMLTextAreaElement>('textarea', form);
+  textarea.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) form.requestSubmit();
+  });
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const data = new FormData(form);
+    const message = String(data.get('message') ?? '').trim();
+    if (!message || !state.range) return;
+    void api<{ sessionId: string }>('/api/chat', {
+      sessionId: session?.id, range: session?.range ?? state.range, message,
+      focus: data.get('focus') === 'on' ? state.selected ?? undefined : undefined,
+      model: String(data.get('model') ?? '').trim() || undefined,
+    }).then(({ sessionId }) => {
+      textarea.value = '';
+      if (sessionId !== session?.id) return openSession(sessionId);
+      return undefined;
+    }).catch((error: Error) => toast(error.message, 'error'));
+  });
+  for (const article of $$('article.turn', panel())) {
+    const turnId = article.dataset.turn!;
+    article.querySelector('[data-act="cancel"]')?.addEventListener('click', () => void api(`/api/sessions/${session!.id}/cancel`, { turnId }));
+    article.querySelector('[data-act="undo"]')?.addEventListener('click', (event) => {
+      // 按两下才撤销（桌面外壳里 confirm() 不一定弹得出来）
+      const button = event.currentTarget as HTMLButtonElement;
+      if (!button.dataset.armed) {
+        button.dataset.armed = '1';
+        button.textContent = '再点一下：按改动前写回';
+        setTimeout(() => { delete button.dataset.armed; button.textContent = '撤销本轮'; }, 4000);
+        return;
+      }
+      void api(`/api/sessions/${session!.id}/undo`, { turnId }).then(() => toast('已撤销本轮')).catch((error: Error) => toast(error.message, 'error'));
+    });
+    for (const button of $$<HTMLButtonElement>('[data-go]', article)) {
+      button.addEventListener('click', () => state.select(button.dataset.go!));
+    }
+  }
+}
+
+function upsertTurn(turn: Turn): void {
+  if (!session) return;
+  const index = session.turns.findIndex((item) => item.id === turn.id);
+  const previous = index >= 0 ? session.turns[index] : undefined;
+  if (index >= 0) session.turns[index] = turn; else session.turns.push(turn);
+  const el = $(`article.turn[data-turn="${turn.id}"]`, panel());
+  if (el) {
+    // 只换这一轮，输入框里写了一半的话不丢
+    el.outerHTML = turnHtml(turn);
+    bind();
+  } else {
+    render();
+  }
+  const finished = previous && (previous.status === 'running') !== (turn.status === 'running');
+  if ((finished || turn.undone !== previous?.undone) && (turn.changes.length > 0 || turn.undone)) {
+    void state.reload().then(reloadDiagram);
+  }
+}
+
+function appendOutput(turnId: string, text: string): void {
+  const turn = session?.turns.find((item) => item.id === turnId);
+  if (turn) turn.output += text;
+  const pre = $(`article.turn[data-turn="${turnId}"] [data-output]`, panel());
+  if (pre) {
+    const turns = $('#turns');
+    const atBottom = turns.scrollHeight - turns.scrollTop - turns.clientHeight < 40;
+    pre.textContent += text;
+    pre.scrollTop = pre.scrollHeight;
+    if (atBottom) turns.scrollTop = turns.scrollHeight;
+  }
+}
+
+export async function openSession(id: string): Promise<void> {
+  source?.close();
+  session = await api<Session>(`/api/sessions/${id}`);
+  render();
+  source = events(`/api/sessions/${id}/events`, {
+    session: (event: { session: Session }) => {
+      session = event.session;
+      render();
+    },
+    turn: (event: { turn: Turn }) => upsertTurn(event.turn),
+    output: (event: { turnId: string; text: string }) => appendOutput(event.turnId, event.text),
+  });
+}
+
+function closeSession(): void {
+  source?.close();
+  source = null;
+  session = null;
+  render();
+}
+
+export function setupChatPanel(): void {
+  state.on('data', () => {
+    if (!panel().querySelector('#chatForm')) render();
+  });
+  state.on('select', () => {
+    const box = $<HTMLInputElement>('#chatForm [name="focus"]');
+    if (box) {
+      box.disabled = !state.selected;
+      box.checked = Boolean(state.selected);
+      box.parentElement!.lastChild!.textContent = ` 针对 ${state.selected ? clauseLabel(state.selected) : '选中的子句'}`;
+    }
+  });
+  addEventListener('bs:tab', (event) => {
+    const { tab, hint } = (event as CustomEvent).detail;
+    if (tab === 'chat' && hint === 'focus') focusNext = true;
+    if (tab === 'chat' && focusNext) {
+      focusNext = false;
+      $<HTMLTextAreaElement>('#chatForm textarea')?.focus();
+    }
+  });
+  addEventListener('bs:session', (event) => {
+    showTab('chat');
+    void openSession((event as CustomEvent).detail.id);
+  });
+  addEventListener('bs:range', () => {
+    if (session && session.range !== state.range) closeSession();
+  });
+  render();
+}

@@ -12,9 +12,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { listBooks } from '../packages/core/dist/index.js';
+import { connectExt, resolvePlaceholders } from '../packages/mcp-server/dist/ext-client.js';
 
 const { values } = parseArgs({
   options: {
@@ -33,12 +32,7 @@ if (!server || !tool) {
 
 // 扩展的工作目录（${EXT_DIR}、${WORKDIR}）给一个临时目录：这里只读原文，不留下文件
 const scratch = mkdtempSync(path.join(tmpdir(), 'bibleskill-critical-'));
-const resolved = JSON.parse(JSON.stringify(server).replaceAll('${EXT_DIR}', scratch).replaceAll('${WORKDIR}', scratch));
-const transport = new StdioClientTransport({
-  command: resolved.command, args: resolved.args ?? [], env: { ...process.env, ...resolved.env }, cwd: scratch, stderr: 'ignore',
-});
-const client = new Client({ name: 'bibleskill-fetch-critical-text', version: '0' });
-await client.connect(transport);
+const client = await connectExt(resolvePlaceholders(server, { extDir: scratch, workdir: scratch }), { cwd: scratch, name: 'bibleskill-fetch-critical-text' });
 
 /** `bcv,经文` CSV：经文含逗号时整段加引号，引号写成 ""。 */
 function parseRows(text) {
@@ -58,8 +52,8 @@ try {
   for (const book of listBooks().filter((item) => item.id >= 40)) {
     let count = 0;
     for (let chapter = 1; ; chapter += 1) {
-      const result = await client.callTool({ name: tool, arguments: { range: `${book.name} ${chapter}`, ...args } });
-      const rows = result.isError ? {} : parseRows(result.content.map((item) => item.text ?? '').join('\n'));
+      const text = await client.callText(tool, { range: `${book.name} ${chapter}`, ...args }).catch(() => '');
+      const rows = parseRows(text);
       if (Object.keys(rows).length === 0) {
         break;
       }

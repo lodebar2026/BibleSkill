@@ -148,3 +148,17 @@ test('接着聊时 claude 用上一轮的会话（--resume）', { skip }, async 
   const { json: session } = await call(`/api/sessions/${first.sessionId}`);
   assert.equal(session.claudeSessionId, 's1');
 });
+
+test('上次关闭时还在跑的轮次：打开时标为中断，不一直显示进行中', { skip }, async () => {
+  const sessions = path.join(dir, 'wd', '.studio', 'sessions');
+  mkdirSync(sessions, { recursive: true });
+  const steps = [{ task: 'analyze', status: 'done' }, { task: 'translate', status: 'running' }, { task: 'diagram', status: 'queued' }];
+  writeFileSync(path.join(sessions, 'old-1.json'), JSON.stringify({
+    id: 'old-1', bookName: BOOK, range: '创 1', title: '译读 创 1', createdAt: '2026-01-01T00:00:00Z',
+    turns: [{ id: 't1', kind: 'job', request: '分析 → 翻译 → 结构图', steps, status: 'running', output: '', tools: [], changes: [] }],
+  }));
+  const { json } = await call('/api/sessions/old-1');
+  assert.equal(json.turns[0].status, 'failed');
+  assert.deepEqual(json.turns[0].steps.map((step: any) => step.status), ['done', 'failed', 'cancelled']);
+  assert.equal(JSON.parse(readFileSync(path.join(sessions, 'old-1.json'), 'utf8')).turns[0].status, 'failed');
+});

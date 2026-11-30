@@ -79,6 +79,26 @@ const addUsage = (total: AgentUsage | undefined, usage: AgentUsage): AgentUsage 
   return sum;
 };
 
+/** 盘上还是「进行中 / 排队」的轮次是上次应用关闭时被打断的（进程已经不在了）：标为中断。已写入的数据保留。 */
+function interrupt(session: Session): boolean {
+  let changed = false;
+  for (const turn of session.turns) {
+    if (turn.status !== 'running' && turn.status !== 'queued') continue;
+    changed = true;
+    turn.status = 'failed';
+    turn.error = '应用关闭时中断（已写入的部分保留，可以重新译读或在对话里接着做）';
+    for (const step of turn.steps ?? []) {
+      if (step.status === 'running') {
+        step.status = 'failed';
+        step.error = '中断';
+      } else if (step.status === 'queued') {
+        step.status = 'cancelled';
+      }
+    }
+  }
+  return changed;
+}
+
 export type JobRequest = { range: string; steps: StepTask[]; models?: Partial<Record<SkillTask, string>>; disputes?: boolean };
 export type ChatRequest = { sessionId?: string; range: string; message: string; focus?: string; model?: string };
 
@@ -104,7 +124,13 @@ export class Runner {
   }
 
   session(id: string): Session | undefined {
-    const session = this.live.get(id) ?? this.store.load(id);
+    let session = this.live.get(id);
+    if (!session) {
+      session = this.store.load(id);
+      if (session && interrupt(session)) {
+        this.store.save(session);
+      }
+    }
     if (session) {
       this.live.set(id, session);
     }

@@ -34,6 +34,8 @@ code { font-size: 12px; background: var(--accent-bg); padding: 0 3px; border-rad
 #top .title { color: var(--muted); }
 
 #layout { flex: 1; display: grid; grid-template-columns: 180px 1fr 420px; min-height: 0; }
+body.side-collapsed #layout { grid-template-columns: 180px 1fr; }
+body.side-collapsed #side { display: none; }
 #library { border-right: 1px solid var(--line); overflow: auto; padding: 8px; }
 #library details { margin-bottom: 6px; }
 #library summary { cursor: pointer; font-weight: 600; }

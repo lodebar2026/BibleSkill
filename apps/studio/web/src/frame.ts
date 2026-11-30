@@ -7,6 +7,7 @@ import { $ } from './dom.js';
 import { openMenu } from './menu.js';
 import { showReview } from './panels/review.js';
 import { state } from './state.js';
+import { setSideCollapsed } from './tabs.js';
 
 const frame = () => $<HTMLIFrameElement>('#diagram');
 const doc = () => frame().contentDocument;
@@ -73,6 +74,11 @@ function attach(): void {
   });
   d.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') finishPick(null);
+    // 焦点在结构图里时，⌘\ 也能收起 / 展开右侧面板
+    if (event.key === '\\' && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      setSideCollapsed(!document.body.classList.contains('side-collapsed'));
+    }
   });
   highlight();
   if (saved) {

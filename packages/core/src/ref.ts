@@ -83,9 +83,9 @@ const BOOKS: BookMeta[] = [
   { id: 59, step: 'Jas', name: '雅各书', names: ['James', 'Jas', 'Jm', '雅各书', '雅', '雅各書'] },
   { id: 60, step: '1Pe', name: '彼得前书', names: ['1 Peter', '1Pet', '1Pe', '彼得前书', '彼前', '彼得前書'] },
   { id: 61, step: '2Pe', name: '彼得后书', names: ['2 Peter', '2Pet', '2Pe', '彼得后书', '彼后', '彼得後書', '彼後'] },
-  { id: 62, step: '1Jn', name: '约翰一书', names: ['1 John', '1John', '1Jn', '约翰一书', '约一', '約翰一書', '約一'] },
-  { id: 63, step: '2Jn', name: '约翰二书', names: ['2 John', '2John', '2Jn', '约翰二书', '约二', '約翰二書', '約二'] },
-  { id: 64, step: '3Jn', name: '约翰三书', names: ['3 John', '3John', '3Jn', '约翰三书', '约三', '約翰三書', '約三'] },
+  { id: 62, step: '1Jn', name: '约翰一书', names: ['1 John', '1John', '1Jn', '约翰一书', '约一', '約翰一書', '約一', '约壹', '約壹'] },
+  { id: 63, step: '2Jn', name: '约翰二书', names: ['2 John', '2John', '2Jn', '约翰二书', '约二', '約翰二書', '約二', '约贰', '約貳'] },
+  { id: 64, step: '3Jn', name: '约翰三书', names: ['3 John', '3John', '3Jn', '约翰三书', '约三', '約翰三書', '約三', '约叁', '約叁', '約參'] },
   { id: 65, step: 'Jud', name: '犹大书', names: ['Jude', 'Jud', '犹大书', '犹', '猶大書', '猶'] },
   { id: 66, step: 'Rev', name: '启示录', names: ['Revelation', 'Rev', 'Re', 'Rv', '启示录', '启', '啟示錄', '啟'] },
 ];

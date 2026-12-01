@@ -4,7 +4,7 @@
  * 结束后列出本轮改动（点一下定位到那一句），可撤销本轮。
  */
 import { renderMarkdown } from '@bs/core/markdown';
-import { toolLabel, unwrapToolCall } from '@bs/core/tool-call';
+import { mergeToolLines, toolCallLine, unwrapToolCall } from '@bs/core/tool-call';
 import { api, events } from '../api.js';
 import { $, $$, clauseLabel, esc, time, toast } from '../dom.js';
 import { reloadDiagram } from '../diagram.js';
@@ -41,25 +41,13 @@ function activityOf(entry: LogEntry): string | null {
     case 'prompt': return '已发出提示词，等模型回应';
     case 'tool': {
       const call = unwrapToolCall(entry.name, entry.input);
-      return `调用 ${toolLabel(call.name)}${argsText(call.input)}`;
+      return `调用 ${toolCallLine(call.name, call.input)}`;
     }
     case 'tool-result': return '工具已返回，等模型下一步';
     case 'thinking': return '模型在思考';
     case 'text': return '模型在写';
     default: return null;
   }
-}
-
-/** 工具参数的简短摘要（只取各参数值，路径取最后两段）。 */
-function argsText(input: unknown): string {
-  if (input === undefined || input === null) return '';
-  const values = typeof input === 'object' && !Array.isArray(input) ? Object.values(input as Record<string, unknown>) : [input];
-  const text = values.map((value) => {
-    if (Array.isArray(value)) return `${value.length} 项`;
-    const item = typeof value === 'string' ? value : JSON.stringify(value);
-    return item.includes('/') && !item.includes(' ') ? item.split('/').slice(-2).join('/') : item;
-  }).join(' ');
-  return text ? `（${text.length > 60 ? `${text.slice(0, 60)}…` : text}）` : '';
 }
 
 function activityHtml(turn: Turn): string {
@@ -237,7 +225,8 @@ function outputHtml(text: string): string {
     if (prose.join('').trim()) parts.push(renderMarkdown(prose.join('\n')));
     prose = [];
   };
-  for (const line of text.split('\n')) {
+  // 相邻的同类工具行（读同一个 skill 的几个文件、查几个工具说明）合成一行
+  for (const line of mergeToolLines(text.split('\n').filter((item, index, all) => !(item === '' && /^⚙/.test(all[index - 1] ?? '') && /^⚙/.test(all[index + 1] ?? ''))))) {
     if (/^[⚙⚠]/.test(line)) {
       flush();
       parts.push(`<div class="tool-line">${esc(line)}</div>`);

@@ -25,7 +25,7 @@ import {
   runAgent,
   skillPrompt,
   taskAsk,
-  toolArgsSummary,
+  toolCallLine,
   toolLabel,
   type AgentOutput,
   type AgentUsage,
@@ -335,11 +335,9 @@ export class Runner {
       const entry = output.kind === 'text' || output.kind === 'log' || output.kind === 'thinking' ? { ...output, text: plain(output.text) } : output;
       log({ ...entry, step: step?.task });
       if (output.kind === 'tool') {
-        const name = toolLabel(output.name);
-        names.set(output.id, name);
+        names.set(output.id, toolLabel(output.name));
         turn.tools.push(output.name);
-        const args = toolArgsSummary(output.input, this.ws.workdir);
-        append(`\n⚙ ${name}${args ? ` ${args}` : ''}\n`);
+        append(`\n⚙ ${toolCallLine(output.name, output.input, this.ws.workdir)}\n`);
       } else if (output.kind === 'tool-result' && output.error) {
         append(`⚠ ${names.get(output.id) ?? '工具'} 出错：${output.output.slice(0, 300)}\n`);
       } else if (output.kind === 'text' || output.kind === 'log') {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { toolArgsSummary, toolLabel, unwrapToolCall } from './tool-call.js';
+import { mergeToolLines, toolArgsSummary, toolCallLine, toolLabel, unwrapToolCall } from './tool-call.js';
 
 test('unwrapToolCall 把 agy 的 call_mcp_tool 拆成服务器、工具与参数', () => {
   const call = unwrapToolCall('call_mcp_tool', { Arguments: { range: '徒 14:5' }, ServerName: 'bibleskill', ToolName: 'build_translation_briefing' });
@@ -26,4 +26,34 @@ test('toolArgsSummary 数组写项数，路径去掉工作目录', () => {
   assert.equal(toolArgsSummary({ Path: '/w/a/b.json' }, '/w'), 'Path=a/b.json');
   assert.equal(toolArgsSummary({ text: 'x'.repeat(100) }).length, 'text='.length + 81);
   assert.equal(toolArgsSummary(undefined), '');
+});
+
+test('toolCallLine：读 skill 只写文件名，agy 的工具说明与长输出写成动作，单个参数只写值', () => {
+  const home = '/Users/x/.gemini/antigravity-cli';
+  assert.equal(toolCallLine('view_file', { Path: '.agents/skills/bible-analyze/references/principles.md' }), '读 skill bible-analyze：principles.md');
+  assert.equal(toolCallLine('Read', { file_path: '/w/.claude/skills/bible-translate/SKILL.md', offset: 1, limit: 50 }, '/w'), '读 skill bible-translate：SKILL.md（第 1–50 行）');
+  assert.equal(toolCallLine('view_file', { Path: `${home}/mcp/bibleskill/build_analysis_briefing.json` }), '查工具说明：取分析资料');
+  assert.equal(toolCallLine('view_file', { Path: `${home}/brain/f3fe/x/output.txt`, StartLine: 1, EndLine: 800 }), '读工具输出：第 1–800 行');
+  assert.equal(toolCallLine('view_file', { Path: '/w/创世记/ch01/clauses.json' }, '/w'), '读文件：创世记/ch01/clauses.json');
+  assert.equal(toolCallLine('mcp__bibleskill__build_analysis_briefing', { range: '尼希米记 1:1-11' }), '取分析资料：尼希米记 1:1-11');
+  assert.equal(toolCallLine('mcp__bibleskill__submit_translation', { bookName: '创世记', translations: [{}, {}] }), '提交译文 bookName=创世记 translations=[2 项]');
+  assert.equal(toolCallLine('list_dir', {}), '列目录');
+});
+
+test('mergeToolLines：相邻、冒号前相同的工具行合成一行', () => {
+  assert.deepEqual(mergeToolLines([
+    '⚙ 读 skill bible-analyze：SKILL.md',
+    '⚙ 读 skill bible-analyze：principles.md',
+    '⚙ 查工具说明：取分析资料',
+    '⚙ 查工具说明：提交子句分析',
+    '⚙ 取分析资料：尼希米记 1:1-11',
+    '好的',
+    '⚙ 取分析资料：尼希米记 2:1-8',
+  ]), [
+    '⚙ 读 skill bible-analyze：SKILL.md、principles.md',
+    '⚙ 查工具说明：取分析资料、提交子句分析',
+    '⚙ 取分析资料：尼希米记 1:1-11',
+    '好的',
+    '⚙ 取分析资料：尼希米记 2:1-8',
+  ]);
 });

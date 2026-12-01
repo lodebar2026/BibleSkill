@@ -91,3 +91,67 @@ export function toolArgsSummary(input: unknown, workdir?: string, max = 200): st
     .join(' ');
   return text.length > max ? `${text.slice(0, max)}…` : text;
 }
+
+/** 读文件类工具的路径与行号参数（agy：Path / AbsolutePath、StartLine / EndLine；claude：file_path、offset / limit）。 */
+function readFileArgs(input: unknown): { path: string; lines?: string } | null {
+  if (!input || typeof input !== 'object') return null;
+  const args = input as Record<string, unknown>;
+  const path = [args.Path, args.AbsolutePath, args.file_path, args.path].find((item): item is string => typeof item === 'string');
+  if (!path) return null;
+  const num = (item: unknown) => (typeof item === 'number' ? item : typeof item === 'string' && /^\d+$/.test(item) ? Number(item) : undefined);
+  const start = num(args.StartLine) ?? num(args.offset);
+  const end = num(args.EndLine) ?? (start !== undefined && num(args.limit) !== undefined ? start + num(args.limit)! - 1 : undefined);
+  const lines = start === undefined ? undefined : end === undefined ? `第 ${start} 行起` : `第 ${start}–${end} 行`;
+  return { path, lines };
+}
+
+const READ_TOOLS = new Set(['read_file', 'view_file', 'Read']);
+
+/**
+ * 对话输出里的一行工具调用（⚙ 后面那段）：「动作：对象」。前端把相邻、冒号前相同的几行合成一行（mergeToolLines）。
+ * - 读 skill 文件只写文件名：「读 skill bible-analyze：SKILL.md」
+ * - agy 读 MCP 工具的定义（antigravity-cli/mcp/<服务器>/<工具>.json）：「查工具说明：取分析资料」
+ * - agy 读存起来的长输出（antigravity-cli/brain/…）：「读工具输出：第 1–800 行」
+ * - 其他读文件写相对工作目录的路径；只有一个参数的工具只写参数值；多个参数照 toolArgsSummary。
+ */
+export function toolCallLine(name: string, input: unknown, workdir?: string): string {
+  const label = toolLabel(name);
+  const tool = name.replace(/^mcp__.+?__/, '');
+  const file = READ_TOOLS.has(tool) ? readFileArgs(input) : null;
+  if (file) {
+    const range = file.lines ? `（${file.lines}）` : '';
+    const schema = /\/\.gemini\/antigravity-cli\/mcp\/([^/]+)\/([^/]+)\.json$/.exec(file.path);
+    if (schema) return `查工具说明：${toolLabel(`mcp__${schema[1]}__${schema[2]}`)}`;
+    if (/\/\.gemini\/antigravity-cli\/brain\//.test(file.path)) return `读工具输出：${file.lines ?? '全部'}`;
+    const skill = /(?:^|\/)\.(?:agents|claude)\/skills\/([^/]+)\/(.+)$/.exec(file.path);
+    if (skill) return `读 skill ${skill[1]}：${skill[2].split('/').at(-1)}${range}`;
+    const relative = workdir && file.path.startsWith(`${workdir}/`) ? file.path.slice(workdir.length + 1) : file.path;
+    return `${label}：${relative}${range}`;
+  }
+  if (input && typeof input === 'object' && !Array.isArray(input)) {
+    const entries = Object.entries(input as Record<string, unknown>).filter(([, item]) => item !== undefined && item !== null && item !== '');
+    if (entries.length === 0) return label;
+    if (entries.length === 1) return `${label}：${toolArgsSummary(entries[0][1], workdir, 120)}`;
+  }
+  const args = toolArgsSummary(input, workdir);
+  return args ? `${label} ${args}` : label;
+}
+
+/**
+ * 相邻、冒号前相同的工具行合成一行：「⚙ 读 skill bible-analyze：SKILL.md」「⚙ 读 skill bible-analyze：principles.md」
+ * → 「⚙ 读 skill bible-analyze：SKILL.md、principles.md」。lines 是 ⚙ 开头的行，其余行原样，且会打断合并。
+ */
+export function mergeToolLines(lines: string[]): string[] {
+  const result: string[] = [];
+  let head: string | null = null;
+  for (const line of lines) {
+    const match = /^(⚙ [^：]+)：(.+)$/.exec(line);
+    if (match && match[1] === head) {
+      result[result.length - 1] += `、${match[2]}`;
+      continue;
+    }
+    head = match ? match[1] : null;
+    result.push(line);
+  }
+  return result;
+}

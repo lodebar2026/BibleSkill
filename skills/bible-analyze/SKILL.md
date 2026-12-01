@@ -17,7 +17,7 @@ description: 圣经原文子句切分。当用户要求分析、切分、断句�
 
 1. `build_analysis_briefing(range)`，只调一次；范围超过约 10 节时按自然段分批，每批取一次 briefing、提交一次。批次边界放在段首：有分段数据时按它（翻译 briefing 子句的 `paragraph`）；没有时，如果有能对比各英文译本分段的扩展工具，分批前先取一次全范围的分段对比，放在多数译本和原文共同认可的段首。
 2. 逐节切分。briefing 有 `paragraphStarts`（节中的段首词）时，段首词必须开一个新子句。Macula 种子是第二意见：同意就照用，不同意要写 `seedDiff`。开启争议时，拿不准就标 `ambiguous` 并给 `alternatives`；几句的可选读法要连起来才成立时标同一个 `reading`。
-3. `submit_clause_analysis(range, clauses)` 提交；有 `errors` 只重提出错的节；有 `readingWarnings` 时补齐或去掉对应的 `reading` 再重提。返回 `needsReview` 时，把这些子句和理由逐条告诉用户。
+3. `submit_clause_analysis(range, clauses)` 提交，一次只发一个、等它返回再发下一个，不要在同一轮里并行提交多次（并行提交会让接口整轮报错）；分批时按经文顺序，这一批全部写入再取下一批的 briefing；有 `errors` 只重提出错的节；有 `readingWarnings` 时补齐或去掉对应的 `reading` 再重提。返回 `needsReview` 时，把这些子句和理由逐条告诉用户。
 4. 向用户简述切分结果，并列出 `seedDiff` 处（开启争议时另列所有 `ambiguous` 及依据）。
 
 约束：

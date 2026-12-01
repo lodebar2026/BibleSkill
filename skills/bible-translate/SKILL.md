@@ -16,12 +16,12 @@ description: 圣经原文中文翻译。当用户要求翻译、直译、意译�
 
 执行顺序：
 
-1. `build_translation_briefing(range)`，只调一次；范围超过约 10 节时按自然段分批，每批取一次 briefing、提交一次。批次边界放在段首：有分段数据时，briefing 的子句带 `paragraph`，按它分批；没有时，如果有能对比各英文译本分段的扩展工具，分批前先取一次全范围的分段对比，放在多数译本和原文共同认可的段首。如果报“还没有子句分析”，报错里会给出工作目录设定的分析模型（`config.json` 的 `models.analyze`）和运行命令：先问用户是用那个模型跑分析（由用户执行命令，完成后再回来翻译），还是由你按 bible-analyze skill 直接分析这些节。
+1. `build_translation_briefing(range)`，只调一次；范围超过约 10 节时按自然段分批，每批取一次 briefing、提交一次。**分批时严格按经文顺序一批一批做**：这一批的第 2–4 步做完（全部节都已写入、新术语已写进术语表）才取下一批的 briefing，因为下一批的 briefing 要带上这一批刚定下的译法与术语，用词统一检查才对得上；不要先把几批的 briefing 都取来，也不要同时翻几批。批次边界放在段首：有分段数据时，briefing 的子句带 `paragraph`，按它分批；没有时，如果有能对比各英文译本分段的扩展工具，分批前先取一次全范围的分段对比，放在多数译本和原文共同认可的段首。如果报“还没有子句分析”，报错里会给出工作目录设定的分析模型（`config.json` 的 `models.analyze`）和运行命令：先问用户是用那个模型跑分析（由用户执行命令，完成后再回来翻译），还是由你按 bible-analyze skill 直接分析这些节。
 2. 按 `approach` 的档位逐子句翻译。用户在请求里要的档位和 `approach` 不同（比如工作目录是直译，用户说“意译”）时，先告诉用户档位由 style.md 的 `literalness` 设定，问是否要改（用 `update_style`），不要擅自换档位。每个实词给 rendering，并对照 `terms` 里的术语表和既有译法保持用词统一；首次出现、带 `preference` 的词按术语偏好选词。开启争议时：有 `disputes` 或 `status: ambiguous` 的子句必须处理，`readings` 里的关联读法组要成组给出可选译法；其他争议主动标出，主译之外给 alternatives 并写依据。补出的词按档位用 `[ ]` 标出（第 4、5 档不用），需要说明的写进 `supplied`。段落与小标题按 translate-task.md 的 `paraTitle`：子句带 `paragraph.heading` 时把小标题译成中文写进 `paraTitle`。briefing 带 `style` 时，在原文两种译法都成立处按个人风格表达（偏好级，不得违背档位的原则）。
-3. `submit_translation(range, translations)` 提交。
+3. `submit_translation(range, translations)` 提交。**一次只发一个 `submit_translation`，等它返回再发下一个**，不要在同一轮里并行提交多次（几处要改也合成一次整节重提，或者依次提交）：后一次提交的用词统一要对照前一次刚写入的译法；并行提交还会让接口整轮报错（INVALID_ARGUMENT），整步失败。
    - 有 `errors`：修正后整节重提。
    - 有 `consistency` 且该节没写入：统一为既有或术语表译法，或者在 rendering 的 `note` 写明理由，然后整节重提。第 4、5 档的 `consistency` 只是提示，节已写入，确认是有意换词即可。
-4. 本段新确定的专名（`locked`）与重要术语（`preferred`）用 `upsert_glossary` 写入。
+4. 本段新确定的专名（`locked`）与重要术语（`preferred`）用 `upsert_glossary` 写入；分批时每批写入后、取下一批 briefing 之前就写，后面几批照用。
 5. 把译文展示给用户，并列出：本次新增的术语、带 note 的用词偏离；开启争议时另列所有争议处（主译、其他译法与依据）。
 
 约束：

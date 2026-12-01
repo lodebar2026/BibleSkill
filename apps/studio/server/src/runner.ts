@@ -17,6 +17,7 @@ import {
   chunkProgress,
   formattedMarkup,
   loadDiagram,
+  modelName,
   parseClauseId,
   parseModelSpec,
   parseScriptureRange,
@@ -440,7 +441,7 @@ export class Runner {
         }
         chunk[task] = 'running';
         this.finishTurn(session, turn);
-        append(`\n=== ${tag ? `${tag} · ` : ''}${task}：${step.model} ===\n`);
+        append(`\n=== ${tag ? `${tag} · ` : ''}${task === 'analyze' ? '分析' : '翻译'} · ${modelName(step.model)} ===\n`);
         log({ kind: 'step', task, model: step.model, range: tag ? chunk.range : undefined, step: task });
         const start = turn.output.length;
         try {

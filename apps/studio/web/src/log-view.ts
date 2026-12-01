@@ -3,6 +3,7 @@
  * 每次工具调用的参数与结果（点开才渲染，太长的先显示前一段）、用量。跑着的那一轮实时追加。
  */
 import { renderMarkdown } from '@bs/core/markdown';
+import { modelName } from '@bs/core/model-name';
 import { toolArgsSummary, toolLabel, toolRawName, unwrapToolCall } from '@bs/core/tool-call';
 import { api } from './api.js';
 import { $, esc } from './dom.js';
@@ -69,13 +70,13 @@ function entryHtml(entry: LogEntry): string {
   const at = `<span class="at">${elapsed(entry.at)}</span>`;
   switch (entry.kind) {
     case 'step':
-      return `<h3 class="log-step">${at}${entry.range ? `${esc(entry.range)} ` : ''}${esc(STEP[entry.task] ?? entry.task)}${entry.model ? ` · ${esc(entry.model)}` : ''}</h3>`;
+      return `<h3 class="log-step">${at}${entry.range ? `${esc(entry.range)} ` : ''}${esc(STEP[entry.task] ?? entry.task)}${entry.model ? ` · ${esc(modelName(entry.model))}` : ''}</h3>`;
     case 'prompt': {
       const index = prompts.push(entry.text) - 1;
-      return `<details class="log-item log-prompt" data-lazy="${index}"><summary>${at}<b>输入</b> 发给 ${esc(entry.model)} 的提示词 · ${count(entry.text)}</summary><div class="body"></div></details>`;
+      return `<details class="log-item log-prompt" data-lazy="${index}"><summary>${at}<b>输入</b> 发给 ${esc(modelName(entry.model))} 的提示词 · ${count(entry.text)}</summary><div class="body"></div></details>`;
     }
     case 'init':
-      return `<details class="log-item"><summary>${at}开始${entry.model ? ` · ${esc(entry.model)}` : ''} · 可用工具 ${entry.tools?.length ?? 0} 个</summary><pre>${esc((entry.tools ?? []).join('\n'))}</pre></details>`;
+      return `<details class="log-item"><summary>${at}开始${entry.model ? ` · ${esc(modelName(entry.model))}` : ''} · 可用工具 ${entry.tools?.length ?? 0} 个</summary><pre>${esc((entry.tools ?? []).join('\n'))}</pre></details>`;
     case 'thinking':
       return `<div class="log-item log-thinking">${at}<span class="label">思考</span><div class="md" data-md>${renderMarkdown(entry.text)}</div></div>`;
     case 'text':

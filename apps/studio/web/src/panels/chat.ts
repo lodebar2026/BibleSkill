@@ -4,6 +4,7 @@
  * 结束后列出本轮改动（点一下定位到那一句），可撤销本轮。
  */
 import { renderMarkdown } from '@bs/core/markdown';
+import { modelName } from '@bs/core/model-name';
 import { mergeToolLines, toolCallLine, unwrapToolCall } from '@bs/core/tool-call';
 import { api, events } from '../api.js';
 import { $, $$, clauseLabel, esc, time, toast } from '../dom.js';
@@ -93,10 +94,10 @@ function turnHtml(turn: Turn): string {
     !live && turn.changes.length > 0 && !turn.undone ? '<button type="button" data-act="undo">撤销本轮</button>' : '',
     turn.status !== 'queued' ? '<button type="button" data-act="log" title="发给模型的提示词、模型输出、每次工具调用的参数与结果">完整记录</button>' : '',
   ].join('');
-  const output = `<details class="output"${live || turn.kind === 'chat' ? ' open' : ''}><summary>${turn.kind === 'job' ? '模型输出' : `${esc(turn.model ?? '')}${turn.tools.length ? ` · 调用 ${turn.tools.length} 次工具` : ''}`}</summary><div class="md" data-output>${outputHtml(turn.output)}</div></details>`;
+  const output = `<details class="output"${live || turn.kind === 'chat' ? ' open' : ''}><summary>${turn.kind === 'job' ? '模型输出' : `${esc(modelName(turn.model))}${turn.tools.length ? ` · 调用 ${turn.tools.length} 次工具` : ''}`}</summary><div class="md" data-output>${outputHtml(turn.output)}</div></details>`;
   const head = turn.kind === 'job'
     ? `<h4>译读：${esc(turn.request)} <span class="tag ${turn.status}">${STATUS[turn.status] ?? turn.status}</span></h4>
-       <ol class="steps">${(turn.steps ?? []).map((step) => `<li class="${step.status}"><b>${STEP[step.task]}</b> ${esc(step.model ?? '')} · ${STATUS[step.status] ?? step.status} ${seconds(step.startedAt, step.endedAt)}${step.usage ? `<span class="muted small"> · ${esc(usageText(step.usage))}</span>` : ''}${step.error ? `<span class="error small"> ${esc(step.error)}</span>` : ''}</li>`).join('')}</ol>${chunksHtml(turn)}`
+       <ol class="steps">${(turn.steps ?? []).map((step) => `<li class="${step.status}"><b>${STEP[step.task]}</b>${step.model ? ` ${esc(modelName(step.model))}` : ''} · ${STATUS[step.status] ?? step.status} ${seconds(step.startedAt, step.endedAt)}${step.usage ? `<span class="muted small"> · ${esc(usageText(step.usage))}</span>` : ''}${step.error ? `<span class="error small"> ${esc(step.error)}</span>` : ''}</li>`).join('')}</ol>${chunksHtml(turn)}`
     : `<div class="bubble user">${esc(turn.request)}${turn.focus ? `<span class="muted small"> · 针对 ${esc(clauseLabel(turn.focus))}</span>` : ''}</div>
        <p class="small"><span class="tag ${turn.status}">${STATUS[turn.status] ?? turn.status}</span> <span class="muted">${time(turn.startedAt)} ${seconds(turn.startedAt, turn.endedAt)}${turn.usage ? ` · ${esc(usageText(turn.usage))}` : ''}</span></p>`;
   return `<article class="turn" data-turn="${turn.id}">${head}${activityHtml(turn)}${output}${turn.error ? `<p class="error small">${esc(turn.error)}</p>` : ''}${changesHtml(turn)}<div class="actions left">${actions}</div></article>`;

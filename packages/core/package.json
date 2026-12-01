@@ -34,6 +34,10 @@
       "types": "./dist/tool-call.d.ts",
       "import": "./dist/tool-call.js"
     },
+    "./model-name": {
+      "types": "./dist/model-name.d.ts",
+      "import": "./dist/model-name.js"
+    },
     "./markdown": {
       "types": "./dist/markdown.d.ts",
       "import": "./dist/markdown.js"

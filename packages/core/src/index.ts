@@ -19,3 +19,4 @@ export * from './agent.js';
 export * from './tool-call.js';
 export * from './markdown.js';
 export * from './chunks.js';
+export * from './model-name.js';

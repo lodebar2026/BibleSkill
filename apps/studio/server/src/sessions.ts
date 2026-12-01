@@ -20,6 +20,12 @@ import type { Workspace } from './workspace.js';
 export type StepTask = 'analyze' | 'translate' | 'diagram';
 export type TurnStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
 
+/** 一块在某一步的状态；skipped = 勾了「跳过已做完的段」且这块这一步已经做过。 */
+export type ChunkStepStatus = TurnStatus | 'skipped';
+
+/** 长篇译读的一块（core/chunks.ts）：每块单独调一次模型，先分析再翻译。 */
+export type JobChunk = { range: string; verses: number; analyze?: ChunkStepStatus; translate?: ChunkStepStatus };
+
 export type JobStep = { task: StepTask; model?: string; status: TurnStatus; startedAt?: string; endedAt?: string; error?: string; output?: string; usage?: AgentUsage };
 
 /** 本轮的一处改动：子句或译文行。summary 是给人看的一行。 */
@@ -38,6 +44,10 @@ export type Turn = {
   steps?: JobStep[];
   /** 译读时标出异文与解经争议。 */
   disputes?: boolean;
+  /** 译读的分块（范围不长时只有一块）。 */
+  chunks?: JobChunk[];
+  /** 跳过已经分析 / 翻译过的块。 */
+  skipDone?: boolean;
   status: TurnStatus;
   output: string;
   tools: string[];

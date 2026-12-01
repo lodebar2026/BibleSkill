@@ -13,7 +13,7 @@ export type LogEntry = { at: string; step?: StepTask } & (
   /** 发给模型的提示词。 */
   | { kind: 'prompt'; text: string; model: string }
   /** 译读的一步开始。 */
-  | { kind: 'step'; task: StepTask; model?: string }
+  | { kind: 'step'; task: StepTask; model?: string; range?: string }
 );
 
 const SAVE_DELAY = 3000;

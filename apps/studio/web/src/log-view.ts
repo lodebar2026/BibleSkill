@@ -16,7 +16,7 @@ export type LogEntry = Base & (
   | { kind: 'tool-result'; id: string; output: string; error?: boolean; seconds?: number }
   | { kind: 'usage'; usage: Usage }
   | { kind: 'prompt'; text: string; model: string }
-  | { kind: 'step'; task: string; model?: string }
+  | { kind: 'step'; task: string; model?: string; range?: string }
 );
 type ToolResult = Extract<LogEntry, { kind: 'tool-result' }>;
 
@@ -69,7 +69,7 @@ function entryHtml(entry: LogEntry): string {
   const at = `<span class="at">${elapsed(entry.at)}</span>`;
   switch (entry.kind) {
     case 'step':
-      return `<h3 class="log-step">${at}${esc(STEP[entry.task] ?? entry.task)}${entry.model ? ` · ${esc(entry.model)}` : ''}</h3>`;
+      return `<h3 class="log-step">${at}${entry.range ? `${esc(entry.range)} ` : ''}${esc(STEP[entry.task] ?? entry.task)}${entry.model ? ` · ${esc(entry.model)}` : ''}</h3>`;
     case 'prompt': {
       const index = prompts.push(entry.text) - 1;
       return `<details class="log-item log-prompt" data-lazy="${index}"><summary>${at}<b>输入</b> 发给 ${esc(entry.model)} 的提示词 · ${count(entry.text)}</summary><div class="body"></div></details>`;

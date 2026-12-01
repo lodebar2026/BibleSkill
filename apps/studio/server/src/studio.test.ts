@@ -36,8 +36,8 @@ async function call(pathname: string, body?: unknown, token = TOKEN): Promise<{ 
   return { status: response.status, json: await response.json() };
 }
 
-async function waitTurn(sessionId: string, index: number): Promise<any> {
-  for (let i = 0; i < 100; i += 1) {
+async function waitTurn(sessionId: string, index: number, tries = 100): Promise<any> {
+  for (let i = 0; i < tries; i += 1) {
     const { json } = await call(`/api/sessions/${sessionId}`);
     const turn = json.turns[index];
     if (turn && !['queued', 'running'].includes(turn.status)) return turn;
@@ -55,6 +55,10 @@ before(async () => {
   writeFileSync(path.join(workdir, 'config.json'), JSON.stringify({ dataDb: DB }));
   writeFileSync(path.join(workdir, '.mcp.json'), JSON.stringify({ mcpServers: {} }));
   writeFileSync(path.join(workdir, BOOK, 'ch01', 'clauses.json'), JSON.stringify([row('起初')]));
+  for (const skill of ['bible-analyze', 'bible-translate']) {
+    mkdirSync(path.join(workdir, '.claude/skills', skill), { recursive: true });
+    writeFileSync(path.join(workdir, '.claude/skills', skill, 'SKILL.md'), `---\nname: ${skill}\n---\n${skill} 的说明`);
+  }
   // 假 claude：把 1:1a 改成「太初」，版本号加一（模拟模型经 MCP 写入）
   const bin = path.join(dir, 'bin');
   mkdirSync(bin);
@@ -161,4 +165,26 @@ test('上次关闭时还在跑的轮次：打开时标为中断，不一直显�
   assert.equal(json.turns[0].status, 'failed');
   assert.deepEqual(json.turns[0].steps.map((step: any) => step.status), ['done', 'failed', 'cancelled']);
   assert.equal(JSON.parse(readFileSync(path.join(sessions, 'old-1.json'), 'utf8')).turns[0].status, 'failed');
+});
+
+test('长的译读按段首分块，每块单独调一次模型，界面只打开第一块所在的章', { skip }, async () => {
+  const { status, json } = await call('/api/jobs', { range: '创 1-3', steps: ['translate'], models: { translate: 'claude:opus' } });
+  assert.equal(status, 200);
+  assert.equal(json.open, '创世记 1');
+  const turn = await waitTurn(json.sessionId, 0, 400);
+  assert.equal(turn.status, 'done', turn.error);
+  assert.ok(turn.chunks.length > 1);
+  assert.ok(turn.chunks.every((chunk: any) => chunk.translate === 'done'));
+  assert.equal(turn.chunks.reduce((sum: number, chunk: any) => sum + chunk.verses, 0), 31 + 25 + 24);
+  const log = (await call(`/api/sessions/${json.sessionId}/log/${turn.id}`)).json;
+  const prompts = log.filter((entry: any) => entry.kind === 'prompt');
+  assert.equal(prompts.length, turn.chunks.length);
+  assert.match(prompts[0].text, new RegExp(turn.chunks[0].range));
+});
+
+test('勾了跳过已做完的段：没有分析过的块照做', { skip }, async () => {
+  const { json } = await call('/api/jobs', { range: '创 1-3', steps: ['analyze'], skipDone: true, models: { analyze: 'claude:opus' } });
+  const turn = await waitTurn(json.sessionId, 0, 400);
+  // 假模型不写分析，所以每块都没分析过，都照做
+  assert.ok(turn.chunks.every((chunk: any) => chunk.analyze === 'done'));
 });

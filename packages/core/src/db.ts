@@ -220,6 +220,28 @@ export class BibleDb {
       .all(startBcv, endBcv) as ParagraphBreak[];
   }
 
+  /** 范围内各节的首词与末词后的标点（旧约 פ / ס 段落记号就在这里），按节序。 */
+  verseEdges(startBcv: number, endBcv: number): Array<{ bcv: number; firstId: string; lastAfter: string }> {
+    const rows = this.db.prepare('select bcv, id, after from token where bcv between ? and ? order by id').all(startBcv, endBcv) as Array<{ bcv: number; id: string; after: string }>;
+    const result: Array<{ bcv: number; firstId: string; lastAfter: string }> = [];
+    for (const row of rows) {
+      const last = result.at(-1);
+      if (last?.bcv === row.bcv) {
+        last.lastAfter = row.after;
+      } else {
+        result.push({ bcv: row.bcv, firstId: row.id, lastAfter: row.after });
+      }
+    }
+    return result;
+  }
+
+  /** 这卷书的最后一节（bcv）；数据库里没有这卷书为 undefined。 */
+  lastVerseOfBook(bookId: number): number | undefined {
+    const low = bookId * 1_000_000;
+    const row = this.db.prepare('select max(bcv) as bcv from token where bcv between ? and ?').get(low, low + 999_999) as { bcv: number | null };
+    return row.bcv ?? undefined;
+  }
+
   /** 这卷书有没有分段数据（构建时给了 --paragraphs，且文件含本书）。有才按它定段首，没有就由模型自拟。 */
   hasParagraphs(bookId: number): boolean {
     const low = bookId * 1_000_000;

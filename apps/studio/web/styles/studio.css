@@ -132,6 +132,12 @@ article.turn h4 { margin: 0 0 4px; }
 .steps li.running { color: var(--warn); }
 .steps li.done { color: var(--ok); }
 .steps li.failed { color: var(--err); }
+.chunks { margin: 2px 0 6px; }
+.chunks ol { margin: 4px 0; padding-left: 2em; max-height: 240px; overflow: auto; }
+.chunks .running { color: var(--warn); }
+.chunks .done { color: var(--ok); }
+.chunks .failed { color: var(--err); }
+.chunks .skipped, .chunks .cancelled { color: var(--muted); }
 details.output summary { cursor: pointer; font-size: 12px; color: var(--muted); }
 details.output .md { max-height: 320px; overflow: auto; background: var(--bg); padding: 6px 8px; border-radius: 6px; margin: 4px 0; font-size: 13px; }
 details.output .tool-line { font: 11px/1.5 ui-monospace, Menlo, monospace; color: var(--muted); white-space: pre-wrap; word-break: break-word; }

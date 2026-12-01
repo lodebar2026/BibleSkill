@@ -147,8 +147,8 @@ export function createStudio(options: StudioOptions): { server: Server; close():
         return sendJson(response, 200, await comparison.lookup(Number(query('bcv')), Number(query('call') ?? 0), query('refresh') === '1'));
       }
       case 'POST /api/jobs': {
-        const { session, turn } = need().runner.startJob(await readJson<JobRequest>(request));
-        return sendJson(response, 200, { sessionId: session.id, turnId: turn.id });
+        const { session, turn, open } = need().runner.startJob(await readJson<JobRequest>(request));
+        return sendJson(response, 200, { sessionId: session.id, turnId: turn.id, open });
       }
       case 'POST /api/chat': {
         const { session, turn } = need().runner.sendChat(await readJson<ChatRequest>(request));

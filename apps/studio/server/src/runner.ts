@@ -2,6 +2,8 @@
  * 译读与对话的执行：同一工作目录同时只跑一轮（排队），避免模型之间、模型与人工保存互相覆盖（人工保存另有乐观锁兜底）。
  *
  * - 译读：分析 → 翻译 → 结构图，各步模型取 config.json 的 models，可临时改；调用方式与 scripts/run-passage.mjs 同源（core/agent.ts）。
+ *   长的范围（可以是整卷）按段首切块（core/chunks.ts），每块单独调一次模型、先分析再翻译，免得一个会话里堆满 briefing；
+ *   勾了「跳过已做完的段」时，已分析 / 已翻译的块跳过，中断后再跑一次就是接着做。结构图跨章时每章一张。
  * - 对话：每轮把 chat-prompt.md 填上范围、选中的子句、会话前情与用户这句话交给 models.chat；claude 接着上一轮会话（--resume）。
  * 每轮写入前给涉及的各章拍快照，结束后得出本轮改动，可撤销。每轮的提示词、模型输出、工具调用与结果都记下来（transcript.ts）。
  */
@@ -11,11 +13,15 @@ import { fileURLToPath } from 'node:url';
 import {
   TASK_SKILLS,
   bcvToLabel,
+  chapterFromBcv,
+  chunkProgress,
   formattedMarkup,
   loadDiagram,
   parseClauseId,
   parseModelSpec,
   parseScriptureRange,
+  planChunks,
+  resolveRangeText,
   runAgent,
   skillPrompt,
   taskAsk,
@@ -23,6 +29,7 @@ import {
   toolLabel,
   type AgentOutput,
   type AgentUsage,
+  type Chunk,
   type ModelSpec,
   type SkillTask,
 } from '@bs/core';
@@ -35,6 +42,7 @@ import {
   sessionChapters,
   snapshot,
   undoTurn,
+  type JobChunk,
   type JobStep,
   type Session,
   type StepTask,
@@ -101,7 +109,7 @@ function interrupt(session: Session): boolean {
   return changed;
 }
 
-export type JobRequest = { range: string; steps: StepTask[]; models?: Partial<Record<SkillTask, string>>; disputes?: boolean };
+export type JobRequest = { range: string; steps: StepTask[]; models?: Partial<Record<SkillTask, string>>; disputes?: boolean; skipDone?: boolean };
 export type ChatRequest = { sessionId?: string; range: string; message: string; focus?: string; model?: string };
 
 export class Runner {
@@ -162,7 +170,8 @@ export class Runner {
     return session;
   }
 
-  startJob(request: JobRequest): { session: Session; turn: Turn } {
+  /** open：开始后界面打开的范围——分了块的（长篇、整卷）只开第一块所在的章。 */
+  startJob(request: JobRequest): { session: Session; turn: Turn; open: string } {
     const steps = (['analyze', 'translate', 'diagram'] as const).filter((task) => request.steps.includes(task));
     if (steps.length === 0) {
       throw new Error('至少选一步');
@@ -176,12 +185,29 @@ export class Runner {
       return { task, model: models[task], status: 'queued' };
     });
     const names = { analyze: '分析', translate: '翻译', diagram: '结构图' };
-    const describe = `${steps.map((task) => names[task]).join(' → ')}${request.disputes ? '（标出争议）' : ''}`;
-    const session = this.newSession(request.range, `译读 ${request.range.trim()}`);
-    const turn: Turn = { id: newId(), kind: 'job', request: describe, steps: jobSteps, disputes: request.disputes, status: 'queued', output: '', tools: [], changes: [] };
+    // 只写书名时是整卷
+    const range = resolveRangeText(this.ws.deps.db, request.range);
+    const modelTasks = steps.filter((task): task is SkillTask => task !== 'diagram');
+    const chunks: JobChunk[] | undefined = modelTasks.length === 0 ? undefined : planChunks(this.ws.deps.db, range).map((chunk) => ({
+      range: chunk.range,
+      verses: chunk.verses.length,
+      ...Object.fromEntries(modelTasks.map((task) => [task, 'queued'])),
+    }));
+    const extras = [
+      chunks && chunks.length > 1 ? `分 ${chunks.length} 块` : '',
+      request.skipDone ? '跳过已做完的段' : '',
+      request.disputes ? '标出争议' : '',
+    ].filter(Boolean);
+    const describe = `${steps.map((task) => names[task]).join(' → ')}${extras.length ? `（${extras.join('，')}）` : ''}`;
+    const session = this.newSession(range, `译读 ${range}`);
+    const turn: Turn = {
+      id: newId(), kind: 'job', request: describe, steps: jobSteps, disputes: request.disputes, skipDone: request.skipDone, chunks,
+      status: 'queued', output: '', tools: [], changes: [],
+    };
     session.turns.push(turn);
     this.enqueue(session, turn);
-    return { session, turn };
+    const open = chunks && chunks.length > 1 ? `${session.bookName} ${chapterFromBcv(parseScriptureRange(chunks[0].range).startBcv)}` : range;
+    return { session, turn, open };
   }
 
   sendChat(request: ChatRequest): { session: Session; turn: Turn } {
@@ -326,78 +352,185 @@ export class Runner {
   }
 
   private async runJob(session: Session, turn: Turn, signal: AbortSignal, append: (text: string) => void, log: Log): Promise<void> {
-    const disputes = Boolean(turn.disputes);
-    for (const step of turn.steps!) {
-      if (signal.aborted) {
-        step.status = 'cancelled';
-        continue;
-      }
-      step.status = 'running';
-      step.startedAt = new Date().toISOString();
+    const steps = turn.steps!;
+    const modelSteps = steps.filter((step) => step.task !== 'diagram');
+    if (modelSteps.length > 0 && !(await this.runChunks(session, turn, modelSteps, signal, append, log))) {
+      steps.filter((item) => item.status === 'queued').forEach((item) => { item.status = 'cancelled'; });
+      return;
+    }
+    const diagram = steps.find((step) => step.task === 'diagram');
+    if (!diagram) {
+      return;
+    }
+    if (signal.aborted) {
+      diagram.status = 'cancelled';
+      return;
+    }
+    diagram.status = 'running';
+    diagram.startedAt = new Date().toISOString();
+    this.finishTurn(session, turn);
+    append('\n=== 结构图 ===\n');
+    log({ kind: 'step', task: 'diagram', step: 'diagram' });
+    try {
+      const files = await this.writeDiagrams(session.range);
+      append(files.map((file) => `已写入 ${file}\n`).join(''));
+      diagram.status = 'done';
+    } catch (error) {
+      diagram.status = 'failed';
+      diagram.error = (error as Error).message;
+      turn.status = 'failed';
+      turn.error = `diagram：${diagram.error}`;
+    } finally {
+      diagram.endedAt = new Date().toISOString();
       this.finishTurn(session, turn);
-      append(`\n=== ${step.task}${step.model ? `：${step.model}` : ''} ===\n`);
-      log({ kind: 'step', task: step.task, model: step.model, step: step.task });
-      const start = turn.output.length;
-      try {
-        if (step.task === 'diagram') {
-          append(`已写入 ${await this.writeDiagram(session.range)}\n`);
-        } else {
-          const task = step.task;
-          const spec = parseModelSpec(step.model!);
-          const ask = taskAsk(task, session.range, disputes);
-          const prompt = skillPrompt(this.ws.workdir, TASK_SKILLS[task], ask);
-          const agyPrompt = `用 ${TASK_SKILLS[task]} skill ${ask}`;
-          log({ kind: 'prompt', text: spec.cli === 'agy' ? agyPrompt : prompt, model: step.model!, step: task });
-          const result = await runAgent({
-            workdir: this.ws.workdir,
-            spec,
-            prompt,
-            agyPrompt,
-            format: 'stream-json',
-            onOutput: this.onOutput(turn, append, log, step),
-            signal,
-            env: this.env,
-          });
-          if (result.sessionId && spec.cli === 'claude') {
-            session.claudeSessionId = result.sessionId;
-          }
-          if (result.error) {
-            throw new Error(result.error);
-          }
-        }
-        step.status = 'done';
-      } catch (error) {
-        step.status = signal.aborted ? 'cancelled' : 'failed';
-        step.error = (error as Error).message;
-        turn.status = step.status;
-        turn.error = `${step.task}：${step.error}`;
-      } finally {
-        step.endedAt = new Date().toISOString();
-        step.output = tail(turn.output.slice(start));
-        this.finishTurn(session, turn);
-      }
-      if (step.status !== 'done') {
-        turn.steps!.filter((item) => item.status === 'queued').forEach((item) => { item.status = 'cancelled'; });
-        return;
-      }
     }
   }
 
-  /** 结构图一步不调模型：写出与 pnpm view 一样的静态 HTML（<工作目录>/图示/<书名>/），界面里的图本来就是实时的。 */
-  private async writeDiagram(range: string): Promise<string> {
-    const parsed = parseScriptureRange(range);
-    const data = await loadDiagram(this.ws.deps.db, this.ws.deps.store, parsed);
-    if (data.clauses.length === 0) {
-      throw new Error(`${data.title} 还没有子句分析`);
+  /** 逐块分析、翻译。全部做完（或跳过）返回 true；有一块失败或被取消，记下状态、返回 false。 */
+  private async runChunks(session: Session, turn: Turn, steps: JobStep[], signal: AbortSignal, append: (text: string) => void, log: Log): Promise<boolean> {
+    const disputes = Boolean(turn.disputes);
+    // 旧会话（分块之前）没有 chunks：整个范围一块
+    const chunks = turn.chunks ??= [{ range: session.range, verses: 0, ...Object.fromEntries(steps.map((step) => [step.task, 'queued'])) }];
+    const plans = chunks.length > 1 ? planChunks(this.ws.deps.db, session.range) : undefined;
+    const now = () => new Date().toISOString();
+    for (const step of steps) {
+      step.status = 'running';
+      step.startedAt = now();
     }
+    this.finishTurn(session, turn);
+    const fail = (step: JobStep, chunk: JobChunk, error: Error) => {
+      const status = signal.aborted ? 'cancelled' : 'failed';
+      chunk[step.task as SkillTask] = status;
+      step.status = status;
+      step.error = chunks.length > 1 ? `${chunk.range}：${error.message}` : error.message;
+      turn.status = status;
+      turn.error = `${step.task}：${step.error}`;
+      for (const item of chunks) {
+        for (const other of steps) {
+          if (item[other.task as SkillTask] === 'queued') item[other.task as SkillTask] = 'cancelled';
+        }
+      }
+      for (const other of steps) {
+        if (other.status === 'running') {
+          other.status = 'cancelled';
+          other.endedAt = now();
+        }
+      }
+      step.endedAt = now();
+    };
+    for (const [index, chunk] of chunks.entries()) {
+      const tag = chunks.length > 1 ? `第 ${index + 1}/${chunks.length} 块 ${chunk.range}` : '';
+      for (const step of steps) {
+        const task = step.task as SkillTask;
+        if (signal.aborted) {
+          fail(step, chunk, new Error('已取消'));
+          this.finishTurn(session, turn);
+          return false;
+        }
+        if (turn.skipDone) {
+          const progress = await this.chunkProgress(session.bookName, plans?.[index], session.range);
+          if (task === 'analyze' ? progress.analyzed : progress.translated) {
+            chunk[task] = 'skipped';
+            append(`\n跳过${tag ? ` ${tag}` : ''} ${task === 'analyze' ? '分析' : '翻译'}：已做过\n`);
+            this.finishTurn(session, turn);
+            continue;
+          }
+        }
+        chunk[task] = 'running';
+        this.finishTurn(session, turn);
+        append(`\n=== ${tag ? `${tag} · ` : ''}${task}：${step.model} ===\n`);
+        log({ kind: 'step', task, model: step.model, range: tag ? chunk.range : undefined, step: task });
+        const start = turn.output.length;
+        try {
+          await this.runSkill(session, turn, step, chunk.range, disputes, signal, append, log);
+          chunk[task] = 'done';
+        } catch (error) {
+          fail(step, chunk, error as Error);
+          return false;
+        } finally {
+          step.output = tail(turn.output.slice(start));
+          this.finishTurn(session, turn);
+        }
+      }
+    }
+    for (const step of steps) {
+      step.status = 'done';
+      step.endedAt = now();
+    }
+    this.finishTurn(session, turn);
+    return true;
+  }
+
+  private async runSkill(session: Session, turn: Turn, step: JobStep, range: string, disputes: boolean, signal: AbortSignal, append: (text: string) => void, log: Log): Promise<void> {
+    const task = step.task as SkillTask;
+    const spec = parseModelSpec(step.model!);
+    const ask = taskAsk(task, range, disputes);
+    const prompt = skillPrompt(this.ws.workdir, TASK_SKILLS[task], ask);
+    const agyPrompt = `用 ${TASK_SKILLS[task]} skill ${ask}`;
+    log({ kind: 'prompt', text: spec.cli === 'agy' ? agyPrompt : prompt, model: step.model!, step: task });
+    const result = await runAgent({
+      workdir: this.ws.workdir,
+      spec,
+      prompt,
+      agyPrompt,
+      format: 'stream-json',
+      onOutput: this.onOutput(turn, append, log, step),
+      signal,
+      env: this.env,
+    });
+    if (result.sessionId && spec.cli === 'claude') {
+      session.claudeSessionId = result.sessionId;
+    }
+    if (result.error) {
+      throw new Error(result.error);
+    }
+  }
+
+  /** 一块做到哪一步（盘上的分析与译文）。plan 缺省时按整个范围算。 */
+  private async chunkProgress(bookName: string, plan: Chunk | undefined, range: string) {
+    const chunk = plan ?? planChunks(this.ws.deps.db, range, { max: Number.MAX_SAFE_INTEGER })[0];
+    const clauses = [];
+    const texts = [];
+    for (let chapter = chapterFromBcv(chunk.startBcv); chapter <= chapterFromBcv(chunk.endBcv); chapter += 1) {
+      clauses.push(...await this.ws.deps.store.readClauseEntities(bookName, chapter));
+      texts.push(...await this.ws.deps.store.readClauseTexts(bookName, chapter));
+    }
+    return chunkProgress(chunk, clauses, texts);
+  }
+
+  /**
+   * 结构图一步不调模型：写出与 pnpm view 一样的静态 HTML（<工作目录>/图示/<书名>/），界面里的图本来就是实时的。
+   * 范围跨章时每章一张（<书名><章>.html），没有分析的章不画。
+   */
+  private async writeDiagrams(range: string): Promise<string[]> {
+    const parsed = parseScriptureRange(range);
+    const chapters = sessionChapters({ range });
+    const pages = chapters.length === 1
+      ? [{ range: parsed, name: range.replace(/\s+/g, '').replace(/:/g, '_') }]
+      : chapters.map((chapter) => ({
+        range: { ...parsed, startBcv: Math.max(parsed.startBcv, parsed.bookId * 1_000_000 + chapter * 1000), endBcv: Math.min(parsed.endBcv, parsed.bookId * 1_000_000 + chapter * 1000 + 999) },
+        name: `${parsed.bookName}${chapter}`,
+      }));
     const dir = path.join(this.ws.workdir, '图示', parsed.bookName);
-    mkdirSync(dir, { recursive: true });
-    const file = path.join(dir, `${range.replace(/\s+/g, '').replace(/:/g, '_')}.html`);
-    writeFileSync(file, renderDiagramPage(data, `结构以子句分析为准 · ${this.ws.workdir}`));
+    const files: string[] = [];
+    for (const page of pages) {
+      const data = await loadDiagram(this.ws.deps.db, this.ws.deps.store, page.range);
+      if (data.clauses.length === 0) {
+        if (pages.length === 1) throw new Error(`${data.title} 还没有子句分析`);
+        continue;
+      }
+      mkdirSync(dir, { recursive: true });
+      const file = path.join(dir, `${page.name}.html`);
+      writeFileSync(file, renderDiagramPage(data, `结构以子句分析为准 · ${this.ws.workdir}`));
+      files.push(file);
+    }
+    if (files.length === 0) {
+      throw new Error(`${range} 还没有子句分析`);
+    }
     for (const [name, content] of Object.entries(DIAGRAM_ASSETS)) {
       writeFileSync(path.join(dir, name), content);
     }
-    return file;
+    return files;
   }
 
   private async runChat(session: Session, turn: Turn, signal: AbortSignal, append: (text: string) => void, log: Log): Promise<void> {

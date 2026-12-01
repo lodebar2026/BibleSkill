@@ -34,6 +34,11 @@ test('toolCallLine：读 skill 只写文件名，agy 的工具说明与长输出
   assert.equal(toolCallLine('Read', { file_path: '/w/.claude/skills/bible-translate/SKILL.md', offset: 1, limit: 50 }, '/w'), '读 skill bible-translate：SKILL.md（第 1–50 行）');
   assert.equal(toolCallLine('view_file', { Path: `${home}/mcp/bibleskill/build_analysis_briefing.json` }), '查工具说明：取分析资料');
   assert.equal(toolCallLine('view_file', { Path: `${home}/brain/f3fe/x/output.txt`, StartLine: 1, EndLine: 800 }), '读工具输出：第 1–800 行');
+  const steps = (id: string) => (id === '12' ? '取翻译资料：尼 2:1-10' : undefined);
+  const output = `${home}/brain/7ebf/.system_generated/steps/12/output.txt`;
+  assert.equal(toolCallLine('read_file', { Path: output, StartLine: 1, EndLine: 800 }, undefined, steps), '读工具输出：取翻译资料「尼 2:1-10」');
+  assert.equal(toolCallLine('read_file', { Path: output, ByteOffset: 46080, StartLine: 1, EndLine: 800 }, undefined, steps), '读工具输出：取翻译资料「尼 2:1-10」（续，45 KB 起）');
+  assert.equal(toolCallLine('read_file', { Path: output.replace('/12/', '/19/') }), '读工具输出：第 19 步');
   assert.equal(toolCallLine('view_file', { Path: '/w/创世记/ch01/clauses.json' }, '/w'), '读文件：创世记/ch01/clauses.json');
   assert.equal(toolCallLine('mcp__bibleskill__build_analysis_briefing', { range: '尼希米记 1:1-11' }), '取分析资料：尼希米记 1:1-11');
   assert.equal(toolCallLine('mcp__bibleskill__submit_translation', { bookName: '创世记', translations: [{}, {}] }), '提交译文 bookName=创世记 translations=[2 项]');

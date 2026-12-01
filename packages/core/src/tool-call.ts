@@ -93,7 +93,7 @@ export function toolArgsSummary(input: unknown, workdir?: string, max = 200): st
 }
 
 /** 读文件类工具的路径与行号参数（agy：Path / AbsolutePath、StartLine / EndLine；claude：file_path、offset / limit）。 */
-function readFileArgs(input: unknown): { path: string; lines?: string } | null {
+function readFileArgs(input: unknown): { path: string; lines?: string; byteOffset?: number } | null {
   if (!input || typeof input !== 'object') return null;
   const args = input as Record<string, unknown>;
   const path = [args.Path, args.AbsolutePath, args.file_path, args.path].find((item): item is string => typeof item === 'string');
@@ -102,7 +102,8 @@ function readFileArgs(input: unknown): { path: string; lines?: string } | null {
   const start = num(args.StartLine) ?? num(args.offset);
   const end = num(args.EndLine) ?? (start !== undefined && num(args.limit) !== undefined ? start + num(args.limit)! - 1 : undefined);
   const lines = start === undefined ? undefined : end === undefined ? `第 ${start} 行起` : `第 ${start}–${end} 行`;
-  return { path, lines };
+  const byteOffset = num(args.ByteOffset);
+  return { path, lines, byteOffset: byteOffset ? byteOffset : undefined };
 }
 
 const READ_TOOLS = new Set(['read_file', 'view_file', 'Read']);
@@ -111,10 +112,12 @@ const READ_TOOLS = new Set(['read_file', 'view_file', 'Read']);
  * 对话输出里的一行工具调用（⚙ 后面那段）：「动作：对象」。前端把相邻、冒号前相同的几行合成一行（mergeToolLines）。
  * - 读 skill 文件只写文件名：「读 skill bible-analyze：SKILL.md」
  * - agy 读 MCP 工具的定义（antigravity-cli/mcp/<服务器>/<工具>.json）：「查工具说明：取分析资料」
- * - agy 读存起来的长输出（antigravity-cli/brain/…）：「读工具输出：第 1–800 行」
+ * - agy 把太长的工具返回存成 brain/<会话>/.system_generated/steps/<步号>/output.txt，让模型分次读；步号就是那次工具调用的 id。
+ *   给了 stepTool（id → 那次调用的「动作：对象」）时写成「读工具输出：取翻译资料「尼 2:1-10」」，ByteOffset 不为 0 是续读，标「续，45 KB 起」；
+ *   查不到时写「读工具输出：第 12 步」
  * - 其他读文件写相对工作目录的路径；只有一个参数的工具只写参数值；多个参数照 toolArgsSummary。
  */
-export function toolCallLine(name: string, input: unknown, workdir?: string): string {
+export function toolCallLine(name: string, input: unknown, workdir?: string, stepTool?: (id: string) => string | undefined): string {
   const label = toolLabel(name);
   const tool = name.replace(/^mcp__.+?__/, '');
   const file = READ_TOOLS.has(tool) ? readFileArgs(input) : null;
@@ -122,7 +125,13 @@ export function toolCallLine(name: string, input: unknown, workdir?: string): st
     const range = file.lines ? `（${file.lines}）` : '';
     const schema = /\/\.gemini\/antigravity-cli\/mcp\/([^/]+)\/([^/]+)\.json$/.exec(file.path);
     if (schema) return `查工具说明：${toolLabel(`mcp__${schema[1]}__${schema[2]}`)}`;
-    if (/\/\.gemini\/antigravity-cli\/brain\//.test(file.path)) return `读工具输出：${file.lines ?? '全部'}`;
+    const brain = /\/\.gemini\/antigravity-cli\/brain\/.*?(?:\/steps\/(\d+)\/output\.txt)?$/.exec(file.path);
+    if (brain) {
+      const source = brain[1] ? stepTool?.(brain[1]) : undefined;
+      const what = source ? source.replace(/：(.+)$/, '「$1」') : brain[1] ? `第 ${brain[1]} 步` : '';
+      const more = file.byteOffset ? `（续，${Math.round(file.byteOffset / 1024)} KB 起）` : '';
+      return `读工具输出：${what || file.lines || '全部'}${more}`;
+    }
     const skill = /(?:^|\/)\.(?:agents|claude)\/skills\/([^/]+)\/(.+)$/.exec(file.path);
     if (skill) return `读 skill ${skill[1]}：${skill[2].split('/').at(-1)}${range}`;
     const relative = workdir && file.path.startsWith(`${workdir}/`) ? file.path.slice(workdir.length + 1) : file.path;

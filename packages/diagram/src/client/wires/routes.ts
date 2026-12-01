@@ -30,6 +30,8 @@ const startsCoordinated = (clause: Clause) => {
   return Boolean(first && first.role === 'conj' && COORD.test(words[first.wordIds[0]].strong));
 };
 const trunks = new Map<string, string>();
+/** 重新挂图时清掉按上一张图算的主干分组。 */
+export const resetTrunks = () => trunks.clear();
 function trunkKey(clause: Clause): string {
   if (trunks.size === 0) {
     const groups = new Map<string, Clause[]>();

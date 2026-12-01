@@ -2,7 +2,7 @@
  * 复制选中的词：只取原文（不带词法、词义那几行），同一子句里以空格相连（语素、maqqef 相连处不加），不同子句另起一行。
  * 只选了框头的译文时复制译文：补词加 [ ]，「（合译）」等说明去掉，各框之间换行。
  */
-import { $$ } from './dom.js';
+import { $$, signal } from './dom.js';
 
 function copyGists(selection: Selection, clipboard: DataTransfer): boolean {
   const gists = $$('#canvas .gist').filter((gist) => selection.containsNode(gist, true));
@@ -49,5 +49,5 @@ export function setupCopy(): void {
     }).join('');
     event.clipboardData.setData('text/plain', text);
     event.preventDefault();
-  });
+  }, { signal });
 }

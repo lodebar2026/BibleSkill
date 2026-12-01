@@ -189,7 +189,7 @@ AGY_MODEL="Gemini 3.8 Flash (Medium)" AGY_PROMPT_FILE=/tmp/p.txt AGY_IDLE=120 AG
 
 macOS 桌面应用，`scripts/install.sh` 在装了 Rust（cargo）时构建并装到 `~/Applications/原文读经.app`，双击打开，不用命令行。它是一个 Tauri 外壳：用登录 shell 的 PATH 启动仓库里的 Node 服务 `apps/studio/server`，窗口打开它的页面；界面与逻辑改了重新 `pnpm build` 即可，外壳（`apps/studio/src-tauri`）没改过 install.sh 不会重建。没有 Rust 时也可以 `node apps/studio/server/dist/main.js`，在浏览器里打开它打印的地址。
 
-- **布局**：左栏书卷与章，中间结构图，右侧面板（子句 / 译文 / 复核 / 对照 / 对话）。两侧都可收起，让结构图占满：左栏用顶栏左端「书卷」按钮或 ⌘⇧\，右侧面板用右端「面板」按钮或 ⌘\（焦点在结构图里也行）；点「待复核」、右键菜单等要用到右侧面板时自动展开，收起状态下次打开仍保留。
+- **布局**：左栏书卷与章，中间结构图，右侧面板（子句 / 译文 / 复核 / 对照 / 对话）。结构图与 `pnpm view` 生成的静态图用同一份脚本与样式，直接挂在中间区（不套 iframe），数据变了原地重画、滚动位置不变。两侧都可收起，让结构图占满：左栏用顶栏左端「书卷」按钮或 ⌘⇧\，右侧面板用右端「面板」按钮或 ⌘\；点「待复核」、右键菜单等要用到右侧面板时自动展开，收起状态下次打开仍保留。
 - **已有数据**：左栏列出工作目录里分析、翻译过的章（待复核数在章号旁），点一章打开结构图；也可在顶栏输入任意范围（`徒 13:38-41`）。「未做的章…」直接带入译读。
 - **编辑结构图**：右键词——在此切分子句、换行、设主语 / 谓语范围；右键框——与下一句合并、改挂（点母句里被修饰的词）、改为顶层、逻辑关系、复核通过。「子句」页改句型、状态、主线、alone、说明、seedDiff 与逻辑关系（点选关联的子句或一段）。
 - **改译文**：「译文」页改一行译文（补词用 `[ ]`）、整句说明、补词说明、段落标题、用词对照，合并 / 拆分译文行，看这一行的改动记录。
@@ -389,7 +389,7 @@ pnpm verify:passage            # 用真实 MCP client 在临时目录走一遍�
 |---|---|
 | `packages/core` | 经文引用、词 id、schema、工作文件存储、数据库读取、结构图编辑操作（`edit-ops.ts`）、调模型（`agent.ts`，`pnpm passage` 与编辑器共用） |
 | `packages/data-build` | 开放数据 → sqlite |
-| `packages/diagram` | 结构图页面：`src/assets/` 样式与页面模板，`src/client/` 页面脚本（构建时用 esbuild 打包成一个 diagram.js） |
+| `packages/diagram` | 结构图页面：`src/assets/` 样式（限定在 `.bs-diagram` 里，构建时压平嵌套）与页面模板，`src/client/` 页面脚本（构建时用 esbuild 打包成一个 diagram.js；`mount.ts` 也以 `@bs/diagram/client` 供编辑器直接挂图） |
 | `packages/mcp-server` | MCP 工具与提交校验；编辑器的人工保存（`edit.ts`）、调扩展 MCP 工具（`ext-client.ts`） |
 | `packages/viewer` | 命令行：生成结构图（`--diagram`）、导入修改历史、迁移译文分段 |
 | `apps/studio` | 结构图编辑器：`server/` Node 服务（接口、译读与对话的排队执行、会话与撤销），`web/` 前端，`src-tauri/` macOS 外壳 |

@@ -21,7 +21,7 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
   return payload as T;
 }
 
-/** 带 token 的地址（结构图页面、SSE 不能设请求头）。 */
+/** 带 token 的地址（SSE 不能设请求头）。 */
 export const withToken = (path: string) => `${path}${path.includes('?') ? '&' : '?'}t=${encodeURIComponent(token)}`;
 
 export function events(path: string, handlers: Record<string, (data: any) => void>): EventSource {

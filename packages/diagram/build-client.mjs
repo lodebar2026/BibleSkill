@@ -1,4 +1,7 @@
-/** 把页面脚本（src/client）打包成 dist/assets/diagram.js，并把样式、页面模板拷到 dist/assets/。 */
+/**
+ * 把页面脚本（src/client）打包成 dist/assets/diagram.js，页面模板拷到 dist/assets/；
+ * 样式（限定在 .bs-diagram 里的嵌套写法）压平成普通选择器再写出，旧浏览器打开静态图也正常。
+ */
 import { cpSync } from 'node:fs';
 import { build } from 'esbuild';
 
@@ -12,3 +15,10 @@ await build({
   logLevel: 'warning',
 });
 cpSync('src/assets', 'dist/assets', { recursive: true });
+await build({
+  entryPoints: ['src/assets/diagram.css'],
+  outfile: 'dist/assets/diagram.css',
+  target: ['chrome100', 'safari15', 'firefox100'],
+  allowOverwrite: true,
+  logLevel: 'warning',
+});

@@ -11,29 +11,29 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
 body { font: 14px/1.5 -apple-system, "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif; background: var(--bg); color: var(--text); display: flex; flex-direction: column; }
-button, input, select, textarea { font: inherit; color: inherit; }
-button { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
-button:hover { border-color: var(--accent); }
-button:disabled { opacity: .5; cursor: default; }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-button.ghost { border-color: transparent; background: none; font-weight: 600; }
-button.link { border: none; background: none; padding: 0; color: var(--accent); }
-input, select, textarea { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
-textarea { width: 100%; resize: vertical; }
-code { font-size: 12px; background: var(--accent-bg); padding: 0 3px; border-radius: 3px; }
-.muted { color: var(--muted); }
-.small { font-size: 12px; }
-.error { color: var(--err); }
-.o { font-family: var(--o-font); font-size: 1.1em; }
-.spacer { flex: 1; }
-.row { display: flex; align-items: center; gap: 6px; }
+button:where(:not(.bs-diagram *)), input:where(:not(.bs-diagram *)), select:where(:not(.bs-diagram *)), textarea:where(:not(.bs-diagram *)) { font: inherit; color: inherit; }
+button:where(:not(.bs-diagram *)) { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+button:hover:where(:not(.bs-diagram *)) { border-color: var(--accent); }
+button:disabled:where(:not(.bs-diagram *)) { opacity: .5; cursor: default; }
+button.primary:where(:not(.bs-diagram *)) { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.ghost:where(:not(.bs-diagram *)) { border-color: transparent; background: none; font-weight: 600; }
+button.link:where(:not(.bs-diagram *)) { border: none; background: none; padding: 0; color: var(--accent); }
+input:where(:not(.bs-diagram *)), select:where(:not(.bs-diagram *)), textarea:where(:not(.bs-diagram *)) { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+textarea:where(:not(.bs-diagram *)) { width: 100%; resize: vertical; }
+code:where(:not(.bs-diagram *)) { font-size: 12px; background: var(--accent-bg); padding: 0 3px; border-radius: 3px; }
+.muted:where(:not(.bs-diagram *)) { color: var(--muted); }
+.small:where(:not(.bs-diagram *)) { font-size: 12px; }
+.error:where(:not(.bs-diagram *)) { color: var(--err); }
+.o:where(:not(.bs-diagram *)) { font-family: var(--o-font); font-size: 1.1em; }
+.spacer:where(:not(.bs-diagram *)) { flex: 1; }
+.row:where(:not(.bs-diagram *)) { display: flex; align-items: center; gap: 6px; }
 
 #top { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
 #top .range { display: flex; gap: 4px; }
 #top .range input { width: 220px; }
 #top .title { color: var(--muted); }
 
-#layout { --lib: 180px; --side: 420px; flex: 1; display: grid; grid-template-columns: var(--lib) minmax(0, 1fr) var(--side); grid-template-areas: "lib main side"; min-height: 0; }
+#layout { --lib: 180px; --side: 420px; flex: 1; display: grid; grid-template-columns: var(--lib) minmax(0, 1fr) var(--side); grid-template-rows: minmax(0, 1fr); grid-template-areas: "lib main side"; min-height: 0; }
 #library { grid-area: lib; }
 #stage { grid-area: main; }
 #side { grid-area: side; }
@@ -54,8 +54,15 @@ body.side-collapsed #side { display: none; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .chips button { padding: 1px 6px; font-size: 12px; }
 
-#stage { position: relative; min-width: 0; display: flex; flex-direction: column; }
-#diagram { flex: 1; border: none; width: 100%; background: var(--bg); }
+#stage { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+/* 结构图直接挂在这里（@bs/diagram/client），自己滚动；图的样式限定在 .bs-diagram 里 */
+#diagram { flex: 1; min-height: 0; overflow: auto; width: 100%; }
+#diagram.bs-diagram > header { display: none; }
+#diagram .box.bs-sel { outline: 2px solid #2f6fde; outline-offset: 3px; }
+#diagram.bs-pick-clause .box:hover { outline: 2px dashed #e08a00; outline-offset: 3px; cursor: crosshair; }
+#diagram.bs-pick-word #canvas [data-id]:hover { background: #ffd98a; cursor: crosshair; }
+#diagram .st.needs-review { cursor: pointer; }
+.diagram-note { font-size: 14px; color: var(--muted); padding: 2em; }
 .empty { margin: auto; color: var(--muted); text-align: center; padding: 2em; }
 .empty button { margin-top: 1em; display: block; margin-inline: auto; }
 .pick-bar { display: flex; gap: 10px; align-items: center; padding: 6px 12px; background: #fff3d6; color: #6b4a00; border-bottom: 1px solid #f0d58a; }
@@ -81,11 +88,11 @@ body.side-collapsed #side { display: none; }
 .fields.row label { flex: 1; }
 .actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; align-items: center; }
 .actions.left { justify-content: flex-start; }
-.tag { font-size: 11px; padding: 0 5px; border-radius: 4px; background: var(--accent-bg); color: var(--accent); font-weight: normal; }
-.tag.needs-review, .tag.running, .tag.queued { background: #fff1d6; color: var(--warn); }
-.tag.ambiguous { background: #f3e6fb; color: #7a3fa0; }
-.tag.failed { background: var(--del); color: var(--err); }
-.tag.done, .tag.accepted, .tag.human { background: var(--ins); color: var(--ok); }
+.tag:where(:not(.bs-diagram *)) { font-size: 11px; padding: 0 5px; border-radius: 4px; background: var(--accent-bg); color: var(--accent); font-weight: normal; }
+.tag.needs-review:where(:not(.bs-diagram *)), .tag.running:where(:not(.bs-diagram *)), .tag.queued:where(:not(.bs-diagram *)) { background: #fff1d6; color: var(--warn); }
+.tag.ambiguous:where(:not(.bs-diagram *)) { background: #f3e6fb; color: #7a3fa0; }
+.tag.failed:where(:not(.bs-diagram *)) { background: var(--del); color: var(--err); }
+.tag.done:where(:not(.bs-diagram *)), .tag.accepted:where(:not(.bs-diagram *)), .tag.human:where(:not(.bs-diagram *)) { background: var(--ins); color: var(--ok); }
 .verse { background: var(--bg); padding: 6px 8px; border-radius: 6px; }
 .verse .cur { background: var(--accent-bg); border-radius: 3px; }
 .renderings { width: 100%; border-collapse: collapse; font-size: 13px; }

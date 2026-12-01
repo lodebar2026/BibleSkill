@@ -21,6 +21,7 @@ let multiChapter = false;
 
 export function initModel(data: DiagramData): void {
   D = data;
+  kids.clear();
   words = D.words;
   byId = new Map(D.clauses.map((clause) => [clause.id, clause]));
   for (const clause of D.clauses) {

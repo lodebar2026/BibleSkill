@@ -1,7 +1,7 @@
 /** 结构图上的右键菜单：词上（切分、换行、主语 / 谓语范围）与框上（合并、改挂、逻辑关系、复核、问 AI）。 */
 import { $, esc, toast } from './dom.js';
 import { edit } from './edit.js';
-import { pick } from './frame.js';
+import { pick } from './diagram.js';
 import { showReview } from './panels/review.js';
 import { state } from './state.js';
 import { showTab } from './tabs.js';

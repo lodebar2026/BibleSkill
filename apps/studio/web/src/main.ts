@@ -3,7 +3,7 @@
  */
 import { api, events } from './api.js';
 import { $, toast } from './dom.js';
-import { reloadDiagram, setupFrame, showRange } from './frame.js';
+import { reloadDiagram, setupDiagram, showRange } from './diagram.js';
 import { setupJobs } from './jobs.js';
 import { setupLogView } from './log-view.js';
 import { loadLibrary, markCurrent, setupLibrary } from './library.js';
@@ -95,7 +95,7 @@ function setup(): void {
   setupPanes();
   setupTabs();
   setupMenu();
-  setupFrame();
+  setupDiagram();
   setupLogView();
   setupClausePanel();
   setupTranslationPanel();

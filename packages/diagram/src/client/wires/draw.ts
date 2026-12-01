@@ -30,6 +30,7 @@ function drawWires(): void {
 }
 
 let frame = 0;
+export const cancelRedraw = () => cancelAnimationFrame(frame);
 export const redraw = () => {
   cancelAnimationFrame(frame);
   frame = requestAnimationFrame(() => {

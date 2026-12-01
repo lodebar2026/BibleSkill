@@ -8,6 +8,12 @@ import { hidePop } from './pop.js';
 import { redraw } from './wires/draw.js';
 
 const folded = new Set<string>();
+/** 重新挂图时清掉上一张图收起的分支。 */
+export function resetFolds(): void {
+  folded.clear();
+  clearTimeout(branchTimer);
+  hoverBranch = null;
+}
 let branchTimer = 0;
 /** 鼠标正停在哪一支的连线上；重画连线后要重新加亮它。 */
 export let hoverBranch: string | null = null;

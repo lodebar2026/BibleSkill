@@ -1,43 +1,8 @@
-/** 结构图的页面脚本（打包成 diagram.js）：读页面里内嵌的数据，生成页面骨架、原文与译文、结构图和连线。 */
+/** 静态结构图页的脚本（打包成 diagram.js）：读页面里内嵌的数据，把图挂在 body 上。 */
 import type { DiagramData } from '@bs/core';
-import { layoutChips } from './chips.js';
-import { setupCopy } from './copy.js';
-import { $, $$ } from './dom.js';
-import { setupFolds } from './folds.js';
-import { renderForest } from './forest.js';
-import { initModel } from './model.js';
-import { setupPop } from './pop.js';
-import { renderSkeleton } from './skeleton.js';
-import { renderText } from './text.js';
-import { setOpen, setupToolbar } from './toolbar.js';
-import { redraw } from './wires/draw.js';
+import { mountDiagram } from './mount.js';
 
-function main(data: DiagramData, subtitle: string): void {
-  initModel(data);
-  renderSkeleton(subtitle);
-  renderText();
-  renderForest();
-  setupFolds();
-  setupToolbar();
-  new ResizeObserver(redraw).observe($('#forest'));
-  addEventListener('resize', () => {
-    layoutChips();
-    redraw();
-  });
-  layoutChips();
-  void document.fonts?.ready.then(() => {
-    layoutChips();
-    redraw();
-  });
-  setupPop();
-  setupCopy();
-  if (location.hash === '#open') {
-    $$('.box').forEach((box) => setOpen(box, true));
-  }
-  if (location.hash === '#roots') {
-    $('#foldAll').click();
-  }
-}
-
-const data = document.getElementById('data')!;
-main(JSON.parse(data.textContent!), data.dataset.subtitle ?? '');
+const el = document.getElementById('data')!;
+const data = JSON.parse(el.textContent!) as DiagramData;
+document.title = `${data.title} 结构图`;
+mountDiagram(document.body, data, { subtitle: el.dataset.subtitle ?? '', hash: location.hash });

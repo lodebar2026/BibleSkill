@@ -7,7 +7,7 @@ import { renderMarkdown } from '@bs/core/markdown';
 import { toolLabel, unwrapToolCall } from '@bs/core/tool-call';
 import { api, events } from '../api.js';
 import { $, $$, clauseLabel, esc, time, toast } from '../dom.js';
-import { reloadDiagram } from '../frame.js';
+import { reloadDiagram } from '../diagram.js';
 import { closeLog, isLogOpen, openLog, pushLog, setLogStatus, usageText, type LogEntry, type Usage } from '../log-view.js';
 import { modelOptions } from '../models.js';
 import { state } from '../state.js';

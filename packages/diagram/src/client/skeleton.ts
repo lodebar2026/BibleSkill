@@ -1,5 +1,5 @@
 /** 页面骨架：各图共用这份脚本，只有数据各自内嵌。骨架在 skeleton.html，旧约、新约各自的按钮与图例用 data-if 标出。 */
-import { $, $$, esc } from './dom.js';
+import { $, $$, esc, scope } from './dom.js';
 import { D } from './model.js';
 import skeleton from './skeleton.html';
 
@@ -10,9 +10,10 @@ function holds(condition: string): boolean {
 }
 
 export function renderSkeleton(subtitle: string): void {
-  document.title = `${D.title} 结构图`;
   const values: Record<string, string> = { title: esc(D.title), subtitle: esc(subtitle || '结构以子句分析为准') };
-  document.body.insertAdjacentHTML('afterbegin', skeleton.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key]));
+  const host = scope as HTMLElement;
+  host.classList.add('bs-diagram');
+  host.insertAdjacentHTML('afterbegin', skeleton.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key]));
   for (const el of $$('[data-if]')) {
     if (holds(el.dataset.if!)) {
       el.removeAttribute('data-if');
@@ -23,5 +24,5 @@ export function renderSkeleton(subtitle: string): void {
   if (D.isOT) {
     $('#canvas').dir = 'rtl';
   }
-  document.body.classList.toggle('ot', D.isOT);
+  host.classList.toggle('ot', D.isOT);
 }

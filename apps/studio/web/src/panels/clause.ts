@@ -3,7 +3,7 @@ import { LOGIC_LABELS, LOGIC_RELATIONS } from '@bs/core/logic';
 import type { ClauseEntity } from '@bs/core';
 import { $, clauseLabel, esc } from '../dom.js';
 import { edit } from '../edit.js';
-import { pick } from '../frame.js';
+import { pick } from '../diagram.js';
 import { state } from '../state.js';
 
 const panel = () => $('[data-panel="clause"]');

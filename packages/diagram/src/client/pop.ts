@@ -1,5 +1,5 @@
 /** 悬停高亮同一个词（原文行与结构图里），悬停或点击弹出词卡。 */
-import { $, $$, esc, orig } from './dom.js';
+import { $, $$, esc, orig, signal } from './dom.js';
 import { D, words } from './model.js';
 
 const mark = (id: string, cls: string) => $$(`[data-id="${id}"]`).forEach((el) => el.classList.add(cls));
@@ -7,6 +7,13 @@ const clear = (cls: string) => $$(`.${cls}`).forEach((el) => el.classList.remove
 let popId: string | null = null;
 let popAnchor: HTMLElement | null = null;
 let popTimer = 0;
+
+/** 拆图时：停掉计时器、忘掉词卡锚点。 */
+export function resetPop(): void {
+  clearTimeout(popTimer);
+  popId = null;
+  popAnchor = null;
+}
 
 export function hidePop(): void {
   clearTimeout(popTimer);
@@ -136,12 +143,12 @@ export function setupPop(): void {
     if (!pop.contains(event.target as Node)) {
       hidePop();
     }
-  }, true);
-  addEventListener('resize', placePop);
-  document.addEventListener('click', hidePop);
+  }, { capture: true, signal });
+  addEventListener('resize', placePop, { signal });
+  document.addEventListener('click', hidePop, { signal });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
       hidePop();
     }
-  });
+  }, { signal });
 }

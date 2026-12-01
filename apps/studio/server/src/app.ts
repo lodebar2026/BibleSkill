@@ -1,6 +1,6 @@
 /**
- * studio 的 HTTP 服务（只监听 127.0.0.1）：页面、结构图、编辑 / 复核 / 对照 / 译读 / 对话接口。
- * 接口要求 token（X-BS-Token 头，SSE 与结构图页面用 ?t=），防止别的网页跨站读写工作目录。
+ * studio 的 HTTP 服务（只监听 127.0.0.1）：页面、结构图数据与样式、编辑 / 复核 / 对照 / 译读 / 对话接口。
+ * 接口要求 token（X-BS-Token 头，SSE 用 ?t=），防止别的网页跨站读写工作目录。
  */
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { loadDiagram, parseScriptureRange, type ScriptureRange } from '@bs/core';
-import { DIAGRAM_ASSETS, renderDiagramPage } from '@bs/diagram';
+import { DIAGRAM_ASSETS } from '@bs/diagram';
 import { Comparison } from './compare.js';
 import { acceptReview, applyEdit, type EditRequest } from './edit.js';
 import { HttpError, openSse, readJson, sendJson, sendText } from './http.js';
@@ -122,6 +122,12 @@ export function createStudio(options: StudioOptions): { server: Server; close():
         const words = ws.deps.db.tokensInRange(range.startBcv, range.endBcv).map((token) => ({ id: token.id, bcv: token.bcv, text: token.surface, after: token.after, gloss: token.glossZh ?? token.glossEn }));
         return sendJson(response, 200, { bookName: range.bookName, isOT: range.isOT, startBcv: range.startBcv, endBcv: range.endBcv, chapters, words });
       }
+      case 'GET /api/diagram': {
+        // 结构图数据：前端直接挂图（@bs/diagram/client），子句为空时前端提示先译读
+        const { ws } = need();
+        const data = await loadDiagram(ws.deps.db, ws.deps.store, rangeOf(query('range')));
+        return sendJson(response, 200, { data, subtitle: `结构以子句分析为准 · ${ws.workdir}` });
+      }
       case 'GET /api/history': {
         const { ws } = need();
         const key = query('key') ?? '';
@@ -192,17 +198,6 @@ export function createStudio(options: StudioOptions): { server: Server; close():
   }
 
   async function page(response: ServerResponse, url: URL): Promise<boolean> {
-    if (url.pathname === '/diagram') {
-      const { ws } = need();
-      const range = rangeOf(url.searchParams.get('range'));
-      const data = await loadDiagram(ws.deps.db, ws.deps.store, range);
-      if (data.clauses.length === 0) {
-        sendText(response, 200, `<!doctype html><meta charset="utf-8"><body style="font:14px system-ui;color:#888;padding:2em">${data.title} 还没有子句分析：点上方「译读」开始。</body>`, STATIC['.html']);
-        return true;
-      }
-      sendText(response, 200, renderDiagramPage(data, `结构以子句分析为准 · ${ws.workdir}`), STATIC['.html']);
-      return true;
-    }
     const asset = Object.hasOwn(DIAGRAM_ASSETS, url.pathname.slice(1)) ? DIAGRAM_ASSETS[url.pathname.slice(1)] : undefined;
     if (asset !== undefined) {
       sendText(response, 200, asset, STATIC[path.extname(url.pathname)]);
@@ -235,9 +230,6 @@ export function createStudio(options: StudioOptions): { server: Server; close():
         }
         await api(request, response, url);
         return;
-      }
-      if (url.pathname === '/diagram' && url.searchParams.get('t') !== options.token) {
-        throw new HttpError(403, 'token 不对：请从应用里打开');
       }
       if (!(await page(response, url))) {
         throw new HttpError(404, '没有这个地址');

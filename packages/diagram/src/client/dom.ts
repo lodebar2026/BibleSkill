@@ -1,7 +1,16 @@
 /** 页面脚本共用的 DOM 小工具。 */
 
-export const $ = <T extends Element = HTMLElement>(selector: string, root: ParentNode = document) => root.querySelector(selector) as T;
-export const $$ = <T extends Element = HTMLElement>(selector: string, root: ParentNode = document) => [...root.querySelectorAll(selector)] as T[];
+/** 图挂在哪个元素里（静态页是 body，编辑器里是中间区的 div）；`$` / `$$` 默认只在这里面找。 */
+export let scope: ParentNode = document;
+/** 挂在 window / document 上的监听都带这个 signal，拆图时一起撤掉。 */
+export let signal: AbortSignal | undefined;
+export function setScope(root: ParentNode, abort?: AbortSignal): void {
+  scope = root;
+  signal = abort;
+}
+
+export const $ = <T extends Element = HTMLElement>(selector: string, root: ParentNode = scope) => root.querySelector(selector) as T;
+export const $$ = <T extends Element = HTMLElement>(selector: string, root: ParentNode = scope) => [...root.querySelectorAll(selector)] as T[];
 export const esc = (value: unknown) => String(value ?? '').replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]!);
 /** 文字里的希腊文、希伯来文换原文字体。 */
 export const orig = (value: string) => esc(value).replace(/[Ͱ-Ͽἀ-῿֐-׿][Ͱ-Ͽἀ-῿֐-׿̀-ͯʼ’᾽ ]*/g, (run) => `<span class="o">${run}</span>`);

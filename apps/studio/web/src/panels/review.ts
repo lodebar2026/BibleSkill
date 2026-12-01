@@ -5,7 +5,7 @@
  */
 import { api } from '../api.js';
 import { $, $$, clauseLabel, esc, toast } from '../dom.js';
-import { reloadDiagram } from '../frame.js';
+import { reloadDiagram } from '../diagram.js';
 import { state } from '../state.js';
 import { showTab } from '../tabs.js';
 

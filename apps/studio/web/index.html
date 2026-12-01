@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>原文读经</title>
+<link rel="stylesheet" href="diagram.css">
 <link rel="stylesheet" href="styles/studio.css">
 </head>
 <body>
@@ -23,7 +24,7 @@
   <nav id="library" aria-label="书卷与章"></nav>
   <main id="stage">
     <div id="pickBar" class="pick-bar" hidden><span id="pickText"></span><button type="button" id="pickCancel">取消</button></div>
-    <iframe id="diagram" title="结构图"></iframe>
+    <div id="diagram" role="region" aria-label="结构图" tabindex="-1" hidden></div>
     <div id="empty" class="empty">从左边选一章，或在上方输入经文范围。</div>
     <section id="logView" class="log-view" hidden aria-label="完整记录">
       <header><b id="logTitle"></b> <span id="logStatus" class="muted small"></span><span class="spacer"></span>

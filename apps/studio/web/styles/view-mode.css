@@ -11,6 +11,8 @@ body.mode-read #diagramCard { display: none; }
 #textCard > h2 { display: none; }
 /* 「结构图」标题字不要，只留工具栏按钮（标题是 h2 里的文字，按钮各自定了字号） */
 #diagramCard > h2 { font-size: 0; justify-content: flex-start; }
+/* 译文末尾的直译程度说明（「（第 3 档「平衡」）」）不要 */
+#textCard .trans > .para.hint { display: none; }
 body.mode-diagram #textCard { display: none; }
 
 /* 逐节上下对照：只显示 #rows，限制行宽便于阅读 */

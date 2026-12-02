@@ -236,7 +236,7 @@ install_personal "${STYLE_FILE}" style.md
 install_personal "${TERMS_FILE}" terms.yaml
 
 # 结构图编辑器（原文读经.app）：Tauri 外壳只负责启动仓库里的 Node 服务（apps/studio/server），界面、逻辑改了不用重建；
-# 外壳（apps/studio/src-tauri）比已装的应用新、或还没装时才重建
+# 外壳（apps/studio/src-tauri 与打包进去的启动页 apps/studio/shell）比已装的应用新、或还没装时才重建
 install_app() {
   local app_dir="${HOME}/Applications" name="原文读经.app"
   local studio="${REPO_ROOT}/apps/studio"
@@ -246,7 +246,7 @@ install_app() {
     echo "跳过结构图编辑器：没有 Rust（cargo）。装好 Rust 后重跑本脚本，或在浏览器里用：node ${studio}/server/dist/main.js"
     return 0
   fi
-  if [ -d "${app_dir}/${name}" ] && [ -z "$(find "${studio}/src-tauri" -path '*/target' -prune -o -path '*/gen' -prune -o -type f -newer "${app_dir}/${name}/Contents/Info.plist" -print -quit)" ]; then
+  if [ -d "${app_dir}/${name}" ] && [ -z "$(find "${studio}/src-tauri" "${studio}/shell" -path '*/target' -prune -o -path '*/gen' -prune -o -type f -newer "${app_dir}/${name}/Contents/Info.plist" -print -quit)" ]; then
     echo "结构图编辑器已是最新：${app_dir}/${name}"
     return 0
   fi

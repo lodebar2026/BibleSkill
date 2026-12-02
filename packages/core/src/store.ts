@@ -11,6 +11,7 @@ import { Document, isMap, isNode, isScalar, isSeq, parseDocument } from 'yaml';
 import { z } from 'zod';
 import { MORPH_OVERRIDES_FILE, MorphOverrideFile } from './morph-overrides.js';
 import { parseClauseId } from './ref.js';
+import { PoetryFileSchema, emptyPoetry, type PoetryContent, type PoetryFile } from './poetry-schema.js';
 import {
   ClauseEntitySchema,
   ClauseTextSchema,
@@ -42,6 +43,7 @@ const FILE_NAMES = {
   clause_entities: 'clause_entities.json',
   clauses: 'clauses.json',
   history: 'history.jsonl',
+  poetry: 'poetry.json',
 } as const;
 
 type ChapterFile = keyof typeof FILE_NAMES;
@@ -183,6 +185,34 @@ export class WorkFileStore {
 
   readClauseTexts(bookName: string, chapter: number): Promise<ClauseText[]> {
     return readJsonArray(this.chapterFile(bookName, chapter, 'clauses'), ClauseTextSchema);
+  }
+
+  /** 本章的诗行与修辞结构（poetry.json）；没有时为空。 */
+  async readPoetry(bookName: string, chapter: number): Promise<PoetryFile> {
+    const filePath = this.chapterFile(bookName, chapter, 'poetry');
+    const raw = await readOptional(filePath);
+    if (raw === null) {
+      return emptyPoetry();
+    }
+    const result = PoetryFileSchema.safeParse(JSON.parse(raw));
+    if (!result.success) {
+      throw new Error(`${filePath} 格式不对: ${z.prettifyError(result.error)}`);
+    }
+    return result.data;
+  }
+
+  /** 整体写入本章的 poetry.json；expectedVersion 给出时做乐观锁。内容不变时 version 不动。 */
+  async writePoetry(bookName: string, chapter: number, content: PoetryContent, expectedVersion?: number): Promise<PoetryFile> {
+    const filePath = this.chapterFile(bookName, chapter, 'poetry');
+    const previous = await this.readPoetry(bookName, chapter);
+    if (expectedVersion !== undefined && expectedVersion !== previous.version) {
+      throw new ConflictError(`版本冲突: poetry 期望 ${expectedVersion}，实际 ${previous.version}`, ['poetry']);
+    }
+    const next = PoetryFileSchema.parse({ ...content, version: previous.version });
+    const exists = (await readOptional(filePath)) !== null;
+    next.version = exists ? nextVersion(previous, next) : 0;
+    await atomicWrite(filePath, next);
+    return next;
   }
 
   /** 用 incoming 整体替换 verses 中各节的子句（整节为单位，不做节内合并）。 */

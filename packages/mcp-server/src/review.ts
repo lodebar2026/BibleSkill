@@ -27,10 +27,10 @@ import { collectDisputes } from './disputes.js';
 import { checkTranslations } from './validate.js';
 
 /**
- * structure 译文与当前子句分析对不上 / dispute 有未处理的争议 / glossary 违反当前术语表。
- * 三者都要整节改译。
+ * structure 译文与当前子句分析对不上 / dispute 有未处理的争议 / glossary 违反当前术语表 /
+ * poetry 诗行数与译文行数对不上、合并了平行的诗行（1–3 档）。都要整节改译。
  */
-export type ReviewIssue = { kind: 'structure' | 'dispute' | 'glossary'; bcv: number; message: string };
+export type ReviewIssue = { kind: 'structure' | 'dispute' | 'glossary' | 'poetry'; bcv: number; message: string };
 
 /** 子句分析里标为 needs-review / ambiguous 的子句，交人工复核。 */
 export type HumanReviewItem = { clauseId: string; status: 'needs-review' | 'ambiguous'; detail: string };

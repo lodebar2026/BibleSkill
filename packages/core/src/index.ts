@@ -20,3 +20,6 @@ export * from './tool-call.js';
 export * from './markdown.js';
 export * from './chunks.js';
 export * from './model-name.js';
+export * from './poetry-schema.js';
+export * from './poetry.js';
+export * from './poetry-pattern.js';

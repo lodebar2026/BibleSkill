@@ -34,7 +34,7 @@ let deps: Deps | undefined;
 function getDeps(): Deps {
   if (!deps) {
     const config = resolveConfig();
-    deps = createDeps(new BibleDb(config.dataDb), new WorkFileStore(config.workdir), config.criticalText, config.models);
+    deps = createDeps(new BibleDb(config.dataDb), new WorkFileStore(config.workdir), config.criticalText, config.models, config.lxx);
   }
   return deps;
 }
@@ -99,9 +99,12 @@ server.registerTool('submit_clause_analysis', {
   description:
     '提交子句切分。clauses 为 JSON 数组，每项 {id, firstWordId, lastWordId, type（仅旧约）, parentId, modifies, '
     + 'subjectRange?, verbRange?, verbPerson?, verbStem?, br?, alone?, status?, alternatives?, logic?, mainline?, seedDiff?, sources?, note?}。'
-    + '按节校验，通过的节写入 clause_entities.json，未通过的节在 errors 返回。',
-  inputSchema: loose({ range, clauses: z.any().optional() }),
-}, async (args) => json(await submitClauseAnalysis(getDeps(), resolveRange(args), resolveArray(args, ['clauses', 'clauseEntities', 'items']))));
+    + '按节校验，通过的节写入 clause_entities.json，未通过的节在 errors 返回。'
+    + '可选 poetry（JSON 对象）：{spans, breaks, strophes, stanzas, devices, chiasms, quotes}，诗的范围、诗行断点与修辞结构，给了就整体替换本 range 内原有的；只改 poetry 时 clauses 可给空数组。',
+  inputSchema: loose({ range, clauses: z.any().optional(), poetry: z.any().optional() }),
+}, async (args) => json(await submitClauseAnalysis(getDeps(), resolveRange(args), resolveArray(args, ['clauses', 'clauseEntities', 'items']), {
+  poetry: (args as Record<string, unknown>).poetry ?? undefined,
+})));
 
 server.registerTool('build_translation_briefing', {
   description: `翻译任务简报：翻译档位（approach）、子句与实词、每个实词义项的术语表条目与既有译法、前文译文。${DISPUTES_HINT}`,

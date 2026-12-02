@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chunkLabel, chunkProgress, planChunkBounds, resolveRangeText, type VerseBoundary } from './chunks.js';
+import { chunkLabel, chunkProgress, planChunks, planChunkBounds, resolveRangeText, type VerseBoundary } from './chunks.js';
 
 const verses = (strengths: number[]): VerseBoundary[] => strengths.map((strength, index) => ({ bcv: 1001001 + index, strength }));
 
@@ -63,4 +63,19 @@ test('只写书名是整卷；其余原样', () => {
   assert.equal(resolveRangeText(db, ' 创世记 '), '创世记 1-50');
   assert.equal(resolveRangeText(db, '创 1:1-5'), '创 1:1-5');
   assert.throws(() => resolveRangeText(db, '出埃及记'), /没有出埃及记/);
+});
+
+test('块不跨诗与散文：创 48–49 在 49:2（雅各的祝福）处切开，诗篇标题与诗同块', () => {
+  const verses = (book: number, chapters: Array<[number, number]>, from = 1) => chapters.flatMap(([chapter, count]) =>
+    Array.from({ length: count - from + 1 }, (_, i) => book * 1_000_000 + chapter * 1000 + i + from));
+  const fake = (bcvs: number[]) => ({
+    verseEdges: () => bcvs.map((bcv) => ({ bcv, firstId: `x${bcv}`, lastAfter: ' ' })),
+    hasParagraphs: () => false,
+    paragraphsInRange: () => [],
+  });
+  const genesis = planChunks(fake(verses(1, [[48, 22], [49, 33]])) as never, '创 48-49');
+  assert.ok(genesis.some((chunk) => chunk.startBcv === 1049002), genesis.map((chunk) => chunk.range).join(' / '));
+  assert.equal(genesis.find((chunk) => chunk.startBcv === 1049002)?.genre, 'poetry');
+  const psalms = planChunks(fake(verses(19, [[3, 8], [4, 8], [5, 12]], 0)) as never, '诗 3-5');
+  assert.ok(psalms.every((chunk) => chunk.genre === 'poetry'));
 });

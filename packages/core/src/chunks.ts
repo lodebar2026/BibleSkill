@@ -9,11 +9,21 @@ import type { BibleDb } from './db.js';
 import { bcvOfTokenId } from './ids.js';
 import { bookById, chapterFromBcv, findBookByName, parseClauseId, parseScriptureRange, type ScriptureRange } from './ref.js';
 import type { ClauseEntity, ClauseText } from './schemas.js';
+import { isPsalmTitle, poetryGenre } from './poetry.js';
 
-/** 一节作为块起点的合适程度：4 带小标题的段首，3 段首（分段数据、MT פ），2 次一级（MT ס、没有分段数据时的章首），1 句末、节中分段或（有分段数据时的）章首，0 只是节界。 */
+/** 一节作为块起点的合适程度：5 体裁交界（诗与散文之间，块不跨体裁），4 带小标题的段首，3 段首（分段数据、MT פ），2 次一级（MT ס、没有分段数据时的章首），1 句末、节中分段或（有分段数据时的）章首，0 只是节界。 */
 export type VerseBoundary = { bcv: number; strength: number };
 
-export type Chunk = { range: string; startBcv: number; endBcv: number; verses: number[] };
+/** genre：块内是诗（poetry）、散文（prose），还是先知书等要模型判断的（check）；混在一起时为 mixed。 */
+export type Chunk = { range: string; startBcv: number; endBcv: number; verses: number[]; genre: 'poetry' | 'prose' | 'check' | 'mixed' };
+
+/** 体裁交界的强度：高于一切分段，块尽量不跨诗与散文。 */
+const GENRE_EDGE = 5;
+
+function genreOf(bcv: number): 'poetry' | 'prose' | 'check' {
+  // 诗篇标题与诗同块
+  return isPsalmTitle(bcv) ? 'poetry' : poetryGenre(bcv) ?? 'prose';
+}
 
 export type ChunkOptions = { target?: number; min?: number; max?: number; stretch?: number };
 
@@ -53,7 +63,8 @@ export function verseBoundaries(db: Pick<BibleDb, 'verseEdges' | 'hasParagraphs'
     } else {
       strength = chapterStart ? 2 : /[.;]\s*$/.test(previous?.lastAfter ?? '') ? 1 : 0;
     }
-    return { bcv: edge.bcv, strength };
+    const genreEdge = !!previous && (genreOf(previous.bcv) === 'poetry') !== (genreOf(edge.bcv) === 'poetry');
+    return { bcv: edge.bcv, strength: genreEdge ? Math.max(strength, GENRE_EDGE) : strength };
   });
 }
 
@@ -107,7 +118,9 @@ export function planChunks(db: Pick<BibleDb, 'verseEdges' | 'hasParagraphs' | 'p
     const bcvs = verses.slice(start, end).map((verse) => verse.bcv);
     const startBcv = bcvs[0];
     const endBcv = bcvs.at(-1)!;
-    return { range: bounds.length === 1 ? rangeText.trim() : chunkLabel(bookName, startBcv, endBcv), startBcv, endBcv, verses: bcvs };
+    const genres = new Set(bcvs.map(genreOf));
+    const genre = genres.size === 1 ? [...genres][0] : 'mixed';
+    return { range: bounds.length === 1 ? rangeText.trim() : chunkLabel(bookName, startBcv, endBcv), startBcv, endBcv, verses: bcvs, genre };
   });
 }
 

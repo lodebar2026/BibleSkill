@@ -108,7 +108,8 @@ export class Layout {
 
   /**
    * 方框里画箭头的一层：方框的第一个子元素，按绘制顺序在底色、成分块之上，在文字（position: relative，排在后面）之下。
-   * 坐标仍用画布坐标：把这层挪回画布原点。
+   * 坐标仍用画布坐标：把这层挪回画布原点。挪多少按放进去后实际量到的位置算，不用 clientLeft / clientTop 推边框宽度：
+   * 那两个只给整数，方框边框是 1.5px、2.5px，WebKit（原文读经.app）照小数画，框内一段就比框外一段偏半个像素，跨框处看着错位。
    */
   readonly inner = (box: HTMLElement): SVGSVGElement => {
     let layer = box.querySelector<SVGSVGElement>(':scope > svg.inner');
@@ -117,10 +118,12 @@ export class Layout {
       layer.setAttribute('class', 'inner');
       layer.setAttribute('width', '1');
       layer.setAttribute('height', '1');
-      const r = box.getBoundingClientRect();
-      layer.style.left = `${this.base.left - r.left - box.clientLeft}px`;
-      layer.style.top = `${this.base.top - r.top - box.clientTop}px`;
+      layer.style.left = '0px';
+      layer.style.top = '0px';
       box.prepend(layer);
+      const at = layer.getBoundingClientRect();
+      layer.style.left = `${this.base.left - at.left}px`;
+      layer.style.top = `${this.base.top - at.top}px`;
     }
     return layer;
   };

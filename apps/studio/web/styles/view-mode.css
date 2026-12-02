@@ -35,10 +35,10 @@ body.mode-read.read-cols .col-split { display: block; position: absolute; width:
 #rows .vrow { cursor: pointer; }
 
 /* 对照阅读的字号与行距：同样的字号下汉字看着比希腊文、希伯来文大一圈（拉丁字母只有 x 高那么高），
-   原来的译文 16px 又比原文 22px 小得多，看着偏小。按视觉大小配：原文 22px（旧约 26px）配中文 19px（旧约 20px），
+   原来的译文 16px 又比原文 22px 小得多，看着偏小。按视觉大小配：原文 22px（旧约 26px），中文新旧约一律 20px，
    两边用同一个行高，节号同样大小，左右两栏的行距看着一致 */
-body.mode-read #textCard { --o-size: 22px; --zh-size: 19px; --line: 36px; }
-body.mode-read .bs-diagram.ot #textCard { --o-size: 26px; --zh-size: 20px; --line: 42px; }
+body.mode-read #textCard { --o-size: 22px; --zh-size: 20px; --line: 36px; }
+body.mode-read .bs-diagram.ot #textCard { --o-size: 26px; --line: 42px; }
 body.mode-read #textCard .text-line { font-size: var(--o-size); line-height: var(--line); }
 body.mode-read #textCard .trans { font-size: var(--zh-size); line-height: var(--line); }
 body.mode-read #textCard .vn { font-size: 12px; line-height: 0; }  /* 上标不撑高所在的行 */

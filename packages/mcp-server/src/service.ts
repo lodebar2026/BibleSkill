@@ -25,6 +25,7 @@ import {
   segmentsText,
   suppliedNotes,
   parseClauseId,
+  parseTokenRange,
   paragraphStarts,
   strongMatches,
   type BibleDb,
@@ -455,6 +456,16 @@ export async function submitClauseAnalysis(deps: Deps, range: ScriptureRange, ra
 
 // ---------------------------------------------------------------- translate
 
+/** modifies（词 id 或 `首-末`）→ 原文词形，如「ἐδίδασκον」；没有或找不到时为 undefined。 */
+function modifiedText(modifies: string | null, tokens: Token[]): string | undefined {
+  if (!modifies) {
+    return undefined;
+  }
+  const [first, last] = parseTokenRange(modifies);
+  const words = tokens.filter((token) => token.id >= first && token.id <= last).map((token) => token.surface);
+  return words.length > 0 ? words.join(' ') : undefined;
+}
+
 export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange, options: { disputes?: boolean } = {}) {
   const verses = rangeTokens(deps, range);
   const withDisputes = await disputesEnabled(deps, options.disputes);
@@ -490,6 +501,8 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
     return {
       id: clause.id,
       parentId: clause.parentId,
+      // 子句修饰父句里的哪个词：名词 → 定语，动词 → 状语。嵌入处 ⟨⟩ 只标位置，不说明修饰谁
+      modifies: modifiedText(clause.modifies, allTokens),
       type: clause.type,
       status: clause.status === 'accepted' || (!withDisputes && clause.status === 'ambiguous') ? undefined : clause.status,
       alternatives: withDisputes && clause.alternatives.length > 0 ? clause.alternatives : undefined,

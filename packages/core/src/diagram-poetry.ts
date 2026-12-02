@@ -97,6 +97,9 @@ export function colonLabel(id: string): string {
   return parsed ? `${parsed.bcv % 1000}.${parsed.index}` : id;
 }
 
+/** 能被后一行承前省略的成分：谓语、主语、宾语、表语（状语、连词、呼格不算）。 */
+const GAPPABLE = new Set(['v', 's', 'o', 'o2', 'io', 'p']);
+
 function compareClauseIds(a: string, b: string): number {
   const [x, y] = [parseClauseId(a), parseClauseId(b)];
   return x.bcv - y.bcv || x.sub.length - y.sub.length || x.sub.localeCompare(y.sub);
@@ -169,11 +172,18 @@ export function buildPoetryView(input: PoetryViewInput): DiagramPoetry | undefin
   const stropheOf = new Map<string, [number, number]>();
   const viewStrophes: DiagramStrophe[] = strophes.map((strophe, index) => {
     const unit = parseColonId(strophe.members[0]) ? 'colon' as const : 'clause' as const;
-    const members = strophe.members.map((id) => ({
-      id,
-      words: memberWords(id),
-      constituents: unit === 'colon' ? (colonChips.get(id) ?? []).filter((chip) => chip.role !== 'conj').map((chip) => chip.wordIds) : undefined,
-    }));
+    const members = strophe.members.map((id) => {
+      const chips = unit === 'colon' ? (colonChips.get(id) ?? []).filter((chip) => chip.role !== 'conj') : [];
+      return {
+        id,
+        words: memberWords(id),
+        ...(unit === 'colon' ? {
+          constituents: chips.map((chip) => chip.wordIds),
+          ownPredicate: chips.some((chip) => chip.role === 'v'),
+          gappable: chips.map((chip) => GAPPABLE.has(chip.role ?? '')),
+        } : {}),
+      };
+    });
     members.forEach((member, k) => stropheOf.set(member.id, [index, k]));
     const pattern = strophePattern(members, strophe.links);
     const antonymChains = new Set(pattern.chains.filter((chain) => chain.kinds.includes('antonym')).map((chain) => chain.index));
@@ -228,11 +238,11 @@ export function buildPoetryView(input: PoetryViewInput): DiagramPoetry | undefin
         return;
       }
       const lines = textLines(textByKey.get(group[0])!);
-      const parts = lines.length === lineIds.length ? lines : [lines.flatMap((line, k) => (k > 0 ? [{ text: ' ' }, ...line] : line))];
+      const parts = lines.length === lineIds.length ? lines : [lines.flat()];
       parts.forEach((part, k) => {
         const id = lineIds[Math.min(k, lineIds.length - 1)];
         const current = zhOf.get(id) ?? [];
-        zhOf.set(id, current.length > 0 ? [...current, { text: ' ' }, ...part] : part);
+        zhOf.set(id, current.length > 0 ? [...current, ...part] : part);
       });
     });
   }

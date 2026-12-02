@@ -2,8 +2,8 @@
  * 从成分对应（links）推出一个联的格局：同序、交错、部分交错，以及后一行承前省略了哪些成分。
  *
  * 字母按首行的成分排：a b c；第二行对应的成分标 a′ b′ c′，第三行 a″…。
- * 给了每行的成分（结构图的 chips）时，首行没有对应的实词成分在后一行算省略（abc // b′c′ 的 a）；
- * 没给成分时只看对应的几段。
+ * 给了每行的成分（结构图的 chips）时，首行没有对应、能省略的成分（谓语、主语、宾语等）在后一行算省略（abc // b′c′ 的 a），
+ * 后一行自己有谓语时不算；没给成分时只看对应的几段。首行没对应也没被省略的成分不标字母。
  */
 import { parseTokenRange } from './ids.js';
 import { WORD_PAIR_KINDS, type PoetryLink, type WordPairKind } from './poetry-schema.js';
@@ -14,6 +14,10 @@ export type PatternMember = {
   words: string[];
   /** 可选：这一行的成分（每项是一段词 id），按先后排；连词等虚成分不要放进来。 */
   constituents?: string[][];
+  /** 可选：这一行有自己的谓语（限定动词）。有的话它不算承前省略首行的成分（诗 1:1 三行各有动词）。 */
+  ownPredicate?: boolean;
+  /** 可选（首行用）：与 constituents 一一对应，这个成分能不能被后一行省略（谓语、主语、宾语、表语能；连词、状语、呼格不算）。 */
+  gappable?: boolean[];
 };
 
 export type PatternOrder = 'parallel' | 'chiastic' | 'partial-chiastic';
@@ -115,17 +119,40 @@ export function strophePattern(members: PatternMember[], links: PoetryLink[]): S
     : segments.filter((segment) => segment.member === 0).map((segment) => ({ words: segment.words, chain: segment.chain }));
   headUnits.sort((a, b) => position(a.words, head) - position(b.words, head));
 
+  // 各行承前省略的首行成分（下标）：这一行与首行有对应、自己没有谓语时，首行能省略的成分在这一行没有对应的就是省略
+  const unitGappable = head.constituents
+    ? headUnits.map((unit) => head.gappable?.[head.constituents!.indexOf(unit.words)] ?? true)
+    : [];
+  const gapUnits: number[][] = [[]];
+  for (let index = 1; index < members.length; index += 1) {
+    const member = members[index];
+    const present = new Set(segments.filter((segment) => segment.member === index).map((segment) => segment.chain));
+    const related = headUnits.some((unit) => unit.chain !== null && present.has(unit.chain));
+    gapUnits.push(head.constituents && related && !member.ownPredicate
+      ? headUnits.flatMap((unit, i) => (unitGappable[i] && (unit.chain === null || !present.has(unit.chain)) ? [i] : []))
+      : []);
+  }
+  const gapped = new Set(gapUnits.flat());
+
+  // 字母只给有对应或被省略的成分（首行其余的成分不标，免得像有对应）
   const letterOfChain = new Map<number, string>();
-  const headLetters: string[] = [];
+  const headLetters: Array<string | null> = [];
+  let next = 0;
   headUnits.forEach((unit, index) => {
-    const letter = LETTERS[index] ?? `x${index}`;
+    if (unit.chain === null && !gapped.has(index)) {
+      headLetters.push(null);
+      return;
+    }
+    const letter = unit.chain !== null && letterOfChain.has(unit.chain) ? letterOfChain.get(unit.chain)! : LETTERS[next] ?? `x${next}`;
+    if (!(unit.chain !== null && letterOfChain.has(unit.chain))) {
+      next += 1;
+    }
     headLetters.push(letter);
-    if (unit.chain !== null && !letterOfChain.has(unit.chain)) {
+    if (unit.chain !== null) {
       letterOfChain.set(unit.chain, letter);
     }
   });
   // 首行之外才出现的对应链（如只在二、三行之间对应）接着排字母
-  let next = headUnits.length;
   for (const member of members.keys()) {
     const own = segments.filter((segment) => segment.member === member).sort((a, b) => position(a.words, members[member]) - position(b.words, members[member]));
     for (const segment of own) {
@@ -164,10 +191,7 @@ export function strophePattern(members: PatternMember[], links: PoetryLink[]): S
       .map((slot) => headOrder.get(slot.chain!)!)
       .filter((value, i, all) => all.indexOf(value) === i);
     orders.push(orderOf(sequence));
-    const present = new Set(slots.filter((slot) => slot.member === index && slot.chain !== null).map((slot) => slot.chain));
-    gaps.push(head.constituents && sequence.length > 0
-      ? headUnits.flatMap((unit, i) => (unit.chain === null || !present.has(unit.chain) ? [headLetters[i]] : []))
-      : []);
+    gaps.push(gapUnits[index].map((i) => headLetters[i]!));
   }
 
   const chains: PatternChain[] = [...letterOfChain].map(([chain, letter]) => ({

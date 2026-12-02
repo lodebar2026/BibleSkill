@@ -398,18 +398,27 @@ export function poetryReview(content: PoetryContent, texts: ClauseText[], ctx: P
     }
   }
   const zh = renderedZh(texts, ctx.verses);
-  const zhOf = (range: string) => {
+  const tokensOf = (range: string) => {
     const [first, last] = parseTokenRange(range);
-    return [...new Set([...ctx.verses.values()].flat().filter((token) => token.id >= first && token.id <= last).map((token) => zh.get(token.id)).filter(Boolean))].join('');
+    return [...ctx.verses.values()].flat().filter((token) => token.id >= first && token.id <= last);
   };
+  const zhOf = (range: string) => [...new Set(tokensOf(range).map((token) => zh.get(token.id)).filter(Boolean))].join('');
   for (const strophe of content.strophes) {
     for (const link of strophe.links) {
       const [a, b] = [zhOf(link.a), zhOf(link.b)];
       if (!a || !b) {
         continue;
       }
-      if (link.kind === 'repetition' && a !== b) {
-        review.hints.push(`${link.a} / ${link.b} 是重复的词，译法却不同（“${a}” / “${b}”）`);
+      if (link.kind === 'repetition') {
+        // 只比两段里同一个词（lemma 相同）的译法：בְּתוֹרַת יְהוָה // בְּתוֹרָתוֹ 比的是两处「律法」，不连「耶和华」
+        const [left, right] = [tokensOf(link.a), tokensOf(link.b)];
+        for (const lemma of new Set(left.map((token) => token.lemma))) {
+          const zhFor = (tokens: typeof left) => [...new Set(tokens.filter((token) => token.lemma === lemma).map((token) => zh.get(token.id)).filter(Boolean))].join('');
+          const [x, y] = [zhFor(left), zhFor(right)];
+          if (x && y && x !== y) {
+            review.hints.push(`${link.a} / ${link.b} 是重复的词，${left.find((token) => token.lemma === lemma)!.surface} 的译法却不同（“${x}” / “${y}”）`);
+          }
+        }
       } else if (link.kind === 'synonym' && a === b) {
         review.hints.push(`${link.a} / ${link.b} 是同义词对（两个不同的词），却都译“${a}”`);
       }

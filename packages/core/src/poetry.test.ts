@@ -131,3 +131,20 @@ test('部分交错与三行联：第三行接着排撇号', () => {
   assert.deepEqual(pattern.slots.filter((slot) => slot.member === 2).map((slot) => slot.label), ['a″', 'b″']);
   assert.deepEqual(pattern.chains.find((chain) => chain.letter === 'a')?.kinds, ['synonym', 'repetition']);
 });
+
+test('格局：后一行有自己的谓语不算省略；首行没对应、也没被省略的成分不标字母', () => {
+  // 诗 1:1b–c（简化）：לֹא הָלַךְ בַּעֲצַת רְשָׁעִים // וּבְדֶרֶךְ חַטָּאִים לֹא עָמָד
+  const pattern = strophePattern([
+    { id: 'A', words: ['w1', 'w2', 'w3'], constituents: [['w1'], ['w2'], ['w3']], ownPredicate: true, gappable: [false, true, false] },
+    { id: 'B', words: ['w4', 'w5', 'w6'], constituents: [['w4'], ['w5'], ['w6']], ownPredicate: true },
+  ], [{ a: 'w2', b: 'w6', kind: 'correlative' }, { a: 'w3', b: 'w4', kind: 'correlative' }]);
+  assert.deepEqual(pattern.gaps, [[], []]);
+  assert.deepEqual(pattern.slots.filter((slot) => slot.member === 0).map((slot) => slot.label), [null, 'a', 'b']);
+  assert.equal(pattern.orders[1], 'chiastic');
+  // 后一行没有谓语：首行的谓语算省略，状语不算
+  const gapped = strophePattern([
+    { id: 'A', words: ['w1', 'w2', 'w3'], constituents: [['w1'], ['w2'], ['w3']], gappable: [false, true, true] },
+    { id: 'B', words: ['w4', 'w5'], constituents: [['w4'], ['w5']], ownPredicate: false },
+  ], [{ a: 'w3', b: 'w5', kind: 'synonym' }]);
+  assert.deepEqual(gapped.gaps[1], ['a']);
+});

@@ -45,26 +45,43 @@ function ghostEl(letter: string, member: number): HTMLElement {
   return el;
 }
 
-/** 一行的成分块按格局字母分格：连词并进后面那一格；没有字母的新成分排在后面。 */
-function cells(colon: Colon): Array<{ letter: string | null; chips: Chip[] }> {
+/**
+ * 一行的成分块按格局字母分格。按列对齐时，没有字母的成分（连词、没有对应的状语等）并进后面那个有字母的格子，
+ * 行尾的并进前一格，原文语序不变；不对齐时只有连词并进后一格。
+ */
+function cells(colon: Colon, grid = false): Array<{ letter: string | null; chips: Chip[] }> {
   const result: Array<{ letter: string | null; chips: Chip[] }> = [];
   let pending: Chip[] = [];
   for (const chip of colon.chips) {
-    if (chip.role === 'conj' && !chip.label) {
+    if (!chip.label && (grid || chip.role === 'conj')) {
       pending.push(chip);
       continue;
     }
-    result.push({ letter: base(chip.label), chips: [...pending, chip] });
+    const letter = base(chip.label);
+    const last = result.at(-1);
+    // 一段对应跨两个成分块（תֻכּוּ עוֹד）：同字母的紧挨着时并在一格
+    if (letter && last?.letter === letter && pending.length === 0) {
+      last.chips.push(chip);
+      continue;
+    }
+    result.push({ letter, chips: [...pending, chip] });
     pending = [];
   }
   if (pending.length > 0) {
-    result.push({ letter: null, chips: pending });
+    const last = result.at(-1);
+    if (grid && last) {
+      last.chips.push(...pending);
+    } else {
+      result.push({ letter: null, chips: pending });
+    }
   }
   return result;
 }
 
+/** 按列对齐：成员是诗行、有对应、各行与首行都不交错。 */
 function aligned(strophe: DiagramStrophe): boolean {
-  return strophe.unit === 'colon' && strophe.members.length > 1 && strophe.orders.slice(1).every((order) => order !== '交错' && order !== '部分交错');
+  return strophe.unit === 'colon' && strophe.members.length > 1 && strophe.chains.length > 0
+    && strophe.orders.slice(1).every((order) => order !== '交错' && order !== '部分交错');
 }
 
 function colonRow(colon: Colon, strophe: DiagramStrophe | null, grid: { columns: string[] } | null): HTMLElement[] {
@@ -81,7 +98,7 @@ function colonRow(colon: Colon, strophe: DiagramStrophe | null, grid: { columns:
     row.push(head);
     const used = new Set<number>();
     let extra = grid.columns.length;
-    for (const cell of cells(colon)) {
+    for (const cell of cells(colon, true)) {
       const at = cell.letter ? grid.columns.indexOf(cell.letter) : -1;
       const column = at >= 0 && !used.has(at) ? at : extra++;
       used.add(column);

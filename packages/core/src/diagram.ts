@@ -15,6 +15,10 @@ import { paraTitleText } from './paragraphs.js';
 import { LITERALNESS_LEVELS, type ClauseEntity, type ClauseText } from './schemas.js';
 import { ADDED_STYLE, clauseNote, parseFormatted, type Segment } from './segments.js';
 import type { WorkFileStore } from './store.js';
+import { buildPoetryView, type DiagramPoetry } from './diagram-poetry.js';
+import { emptyPoetry, type PoetryContent } from './poetry-schema.js';
+import { formattedMarkup } from './schemas.js';
+import { parseScriptureRange } from './ref.js';
 
 export type DiagramWord = {
   id: string;
@@ -406,6 +410,8 @@ export type DiagramData = {
   words: Record<string, DiagramWord>;
   clauses: DiagramClause[];
   lexicon: Record<string, DiagramLexiconEntry[]>;
+  /** 诗行与修辞结构（poetry.json）；没有时不给。 */
+  poetry?: DiagramPoetry;
 };
 
 export type DiagramInput = {
@@ -1349,12 +1355,17 @@ export async function loadDiagram(db: BibleDb, store: WorkFileStore, range: Scri
   db.setMorphOverrides(() => store.morphOverrides.current());
   const clauses: ClauseEntity[] = [];
   const texts: ClauseText[] = [];
+  const poetry: PoetryContent = emptyPoetry();
   for (let chapter = chapterFromBcv(range.startBcv); chapter <= chapterFromBcv(range.endBcv); chapter += 1) {
     const startBcv = Math.max(toBcv(range.bookId, chapter, 0), range.startBcv);
     const endBcv = Math.min(toBcv(range.bookId, chapter, 999), range.endBcv);
     const inRange = (bcv: number) => bcv >= startBcv && bcv <= endBcv;
     clauses.push(...(await store.readClauseEntities(range.bookName, chapter)).filter((clause) => inRange(parseClauseId(clause.id).bcv)));
     texts.push(...(await store.readClauseTexts(range.bookName, chapter)).filter((text) => inRange(text.bcv)));
+    const file = await store.readPoetry(range.bookName, chapter);
+    for (const key of ['spans', 'breaks', 'strophes', 'stanzas', 'devices', 'chiasms', 'quotes'] as const) {
+      (poetry[key] as unknown[]).push(...(file[key] as unknown[]));
+    }
   }
   const tokens = db.tokensInRange(range.startBcv, range.endBcv);
   // 全卷常见的说明：读全卷各章的译文，按 noteKey 计数
@@ -1381,6 +1392,11 @@ export async function loadDiagram(db: BibleDb, store: WorkFileStore, range: Scri
     variants: db.variantsInRange(range.startBcv, range.endBcv),
     morphExpansion: (code) => db.morphExpansion(code),
   });
+  const quoteTranslations = new Map<string, string[]>();
+  for (const quote of poetry.quotes) {
+    quoteTranslations.set(quote.ot, await otTranslation(store, quote.ot));
+  }
+  const poetryView = buildPoetryView({ poetry, tokens, clauses, texts, diagramClauses: data.clauses, quoteTranslations });
   const lexicon: Record<string, DiagramLexiconEntry[]> = {};
   for (const strong of new Set(tokens.map((token) => token.strong))) {
     const entries = db.lookupLexicon(strong);
@@ -1396,5 +1412,22 @@ export async function loadDiagram(db: BibleDb, store: WorkFileStore, range: Scri
     }
     lexicon[strong] = [...bySource.values()];
   }
-  return { ...data, lexicon };
+  return { ...data, lexicon, ...(poetryView ? { poetry: poetryView } : {}) };
+}
+
+/** 工作目录里某段旧约的译文（按节，诗行用换行）；新约引用旧约时悬停显示。 */
+async function otTranslation(store: WorkFileStore, ref: string): Promise<string[]> {
+  try {
+    const ot = parseScriptureRange(ref);
+    const lines: string[] = [];
+    for (let chapter = chapterFromBcv(ot.startBcv); chapter <= chapterFromBcv(ot.endBcv); chapter += 1) {
+      const texts = (await store.readClauseTexts(ot.bookName, chapter)).filter((text) => text.bcv >= ot.startBcv && text.bcv <= ot.endBcv && text.translationSpan > 0);
+      const byVerse = new Map<number, string[]>();
+      texts.forEach((text) => byVerse.set(text.bcv, [...(byVerse.get(text.bcv) ?? []), formattedMarkup(text.formatted)]));
+      byVerse.forEach((parts, bcv) => lines.push(`${chapter}:${bcv % 1000} ${parts.join('\n')}`));
+    }
+    return lines;
+  } catch {
+    return [];
+  }
 }

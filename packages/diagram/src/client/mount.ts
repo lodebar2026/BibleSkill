@@ -8,8 +8,9 @@ import { setupCopy } from './copy.js';
 import { $, $$, setScope } from './dom.js';
 import { resetFolds, setupFolds } from './folds.js';
 import { renderForest } from './forest.js';
-import { initModel } from './model.js';
-import { resetPop, setupPop } from './pop.js';
+import { initModel, poemMode, setPoemMode } from './model.js';
+import { renderMarks, resetMarks } from './poetry/marks.js';
+import { bindWords, resetPop, setupPop } from './pop.js';
 import { renderSkeleton } from './skeleton.js';
 import { renderText } from './text.js';
 import { setOpen, setupToolbar } from './toolbar.js';
@@ -25,12 +26,26 @@ export function mountDiagram(host: HTMLElement, data: DiagramData, options: Moun
   resetFolds();
   resetTrunks();
   resetPop();
+  resetMarks();
   initModel(data);
   renderSkeleton(options.subtitle ?? '');
   renderText();
   renderForest();
+  renderMarks();
   setupFolds();
   setupToolbar();
+  // 诗行视图与子句树切换：整个重画结构图（收起的分支不保留）
+  $('#poemView')?.addEventListener('click', (event) => {
+    setPoemMode(!poemMode);
+    (event.currentTarget as HTMLElement).setAttribute('aria-pressed', String(poemMode));
+    resetFolds();
+    $('#forest').replaceChildren();
+    renderForest();
+    renderMarks();
+    bindWords($('#forest'));
+    layoutChips();
+    redraw();
+  });
   const resized = new ResizeObserver(redraw);
   resized.observe($('#forest'));
   addEventListener('resize', () => {

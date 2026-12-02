@@ -1,4 +1,5 @@
 @import url('https://fonts.googleapis.com/css2?family=Gentium+Book+Plus:wght@400;700&family=Noto+Serif+Hebrew:wght@400;600&display=swap');
+@import './poetry.css';
 /* 结构图挂在 .bs-diagram 里（静态页是 body，编辑器里是中间区的 div），样式都限定在里面 */
 .bs-diagram {
   --bg: #f7f5f0; --panel: #ffffff; --ink: #1f1d1a; --muted: #6b665d; --line: #dcd6ca; --soft: #efebe2;

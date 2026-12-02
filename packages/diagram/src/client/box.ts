@@ -46,7 +46,7 @@ function stemMark(stem: (typeof words)[string]['stem']): string {
   return stem ? `<sup class="vc stem${stem.passive ? ' pass-stem' : ''}" data-stem="${stem.family}" title="${esc(stem.name)}">${esc(STEM_TAG[stem.name] ?? stem.name.slice(0, 3))}</sup>` : '';
 }
 
-function wordEl(clause: Clause, chip: Clause['chips'][number], id: string, index: number): HTMLElement {
+export function wordEl(clause: Clause, chip: Pick<Clause['chips'][number], 'wordIds' | 'indents' | 'pauses'>, id: string, index: number): HTMLElement {
   const word = words[id];
   const w = document.createElement('span');
   // 与下一个语素相连（同一词、maqqef）且下一个在同一块里时才去掉间距；跨块的（וַ 是连词、动词在下一块）照常留边

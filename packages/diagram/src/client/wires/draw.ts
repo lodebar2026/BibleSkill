@@ -3,6 +3,7 @@
  * 先画句法连线（标签、同位语双线、叙事主线随后），最后画逻辑虚线；排版变了（收起分支、字体载入、窗口变宽）就整个重画。
  */
 import { highlightBranch, hoverBranch } from '../folds.js';
+import { drawPoemLinks } from '../poetry/links.js';
 import { drawAppositions } from './appos.js';
 import { placeArgumentLabels } from './labels.js';
 import { Layout } from './layout.js';
@@ -35,6 +36,7 @@ export const redraw = () => {
   cancelAnimationFrame(frame);
   frame = requestAnimationFrame(() => {
     drawWires();
+    drawPoemLinks();
     // 重画会清掉感应区，正在悬停的那一支重新加亮
     if (hoverBranch) {
       highlightBranch(hoverBranch);

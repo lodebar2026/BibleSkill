@@ -1,0 +1,56 @@
+/* 诗行视图（poetry/view.ts）与子句树上的修辞标记（poetry/marks.ts）。由 diagram.css 引入，打包时并进去 */
+.bs-diagram {
+  --p0: #b45309; --p1: #1d4ed8; --p2: #047857; --p3: #9333ea; --p4: #be185d; --p5: #0e7490; --p6: #a16207; --p7: #4d7c0f;
+  --anti: #dc2626;
+
+  .poem { display: flex; flex-direction: column; gap: 14px; align-self: stretch; }
+  .poem .stanza { font-size: 13px; font-weight: 600; color: var(--accent); border-bottom: 1px solid var(--line); padding: 6px 0 2px; }
+  .poem .stanza:empty { height: 0; padding: 0; }
+  .strophe { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 6px 10px; border-inline-start: 3px solid var(--line); }
+  .strophe[data-strophe] { border-inline-start-color: var(--accent); }
+  .strophe > svg.plinks { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+  .strophe > svg.plinks path { fill: none; stroke-width: 1.5; stroke-dasharray: 3 3; opacity: .7; }
+  .strophe.aligned { display: grid; grid-auto-columns: max-content; column-gap: 6px; row-gap: 6px; align-items: start; }
+  .strophe.aligned > .stag { grid-row: 1; grid-column: 1 / -1; }
+  .strophe > .stag { align-self: flex-start; }
+  .stag { font-size: 11px; color: var(--muted); direction: ltr; unicode-bidi: isolate; }
+  .stag .sn { color: var(--accent); }
+  .colon { display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
+  .colon.later { margin-inline-start: 28px; }
+  .cn { font-size: 11px; color: var(--muted); min-width: 34px; padding-top: 4px; direction: ltr; unicode-bidi: isolate; }
+  .cn .acr { margin-inline-start: 4px; font-size: 14px; color: var(--accent); }
+  .cn .gd { margin-inline-start: 4px; }
+  .cchips, .ccell { display: flex; gap: 4px; align-items: flex-start; }
+  .ctail { display: flex; flex-direction: column; gap: 2px; padding-top: 4px; max-width: 360px; direction: ltr; unicode-bidi: isolate; }
+  .czh { font-size: 14px; color: var(--ink); }
+  .cnote { font-size: 11px; color: var(--muted); }
+  .chip.paired { border-color: var(--pc); border-top-color: var(--c); box-shadow: inset 0 -3px 0 var(--pc); }
+  .chip.anti { outline: 2px solid var(--anti); outline-offset: 1px; }
+  .chip.ghost { border-style: dashed; background: transparent; color: var(--muted); min-width: 34px; align-items: center; }
+  .chip.ghost > .ws { padding: 4px; }
+  .pl { font-size: 11px; font-weight: 700; color: var(--pc, var(--accent)); margin-inline-start: 3px; font-style: italic; }
+  .chi { font-size: 11px; font-weight: 700; color: var(--accent); border: 1px solid var(--accent); border-radius: 4px; padding: 0 3px; margin-inline-start: 4px; direction: ltr; }
+  .pair-lit { background: color-mix(in srgb, var(--pc, var(--accent)) 22%, var(--panel)) !important; }
+  /* 子句树上的对应：词底下一道同色粗线 */
+  .w.pw { box-shadow: inset 0 -3px 0 var(--pc); }
+  .w.pw.anti { box-shadow: inset 0 -3px 0 var(--anti); }
+  .w.dv { text-decoration: underline dotted var(--accent); }
+  .bh .mk.rh { border-color: var(--accent); }
+  .bh .mk.qt { border-style: solid; border-color: var(--logic); color: var(--logic); }
+  .anti-key { outline: 2px solid var(--anti); padding: 0 3px; border-radius: 3px; }
+  /* 「对应」关掉：去掉颜色、字母与连线，诗行照排 */
+  .hide-pairs .pl, .hide-pairs .chi, .hide-pairs svg.plinks, .hide-pairs .stag { display: none; }
+  .hide-pairs .chip.paired { border-color: var(--line); border-top-color: var(--c); box-shadow: none; }
+  .hide-pairs .chip.anti { outline: none; }
+  .hide-pairs .w.pw { box-shadow: none; }
+  /* 页首的诗：后几行缩进 */
+  .text-line .cl.later, .trans .cl.later { display: inline-block; width: 2em; }
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .bs-diagram {
+    --p0: #f59e0b; --p1: #7aa2ff; --p2: #34d399; --p3: #c084fc; --p4: #f472b6; --p5: #22d3ee; --p6: #facc15; --p7: #a3e635; --anti: #f87171;
+  }
+}
+:root[data-theme="dark"] .bs-diagram {
+  --p0: #f59e0b; --p1: #7aa2ff; --p2: #34d399; --p3: #c084fc; --p4: #f472b6; --p5: #22d3ee; --p6: #facc15; --p7: #a3e635; --anti: #f87171;
+}

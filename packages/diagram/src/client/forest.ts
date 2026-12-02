@@ -1,7 +1,8 @@
 /** 结构图：每个子句一行，按原文先后排，缩进 = 从属层级；引语框架、过渡句引出的从句排在母句那一行的行尾。 */
 import { renderBox } from './box.js';
 import { $, esc } from './dom.js';
-import { type Clause, D, byId, firstWord, formOf, kids, lastWord, mainline, words } from './model.js';
+import { type Clause, D, byId, firstWord, formOf, kids, lastWord, mainline, poemMode, poemWords, words } from './model.js';
+import { renderPoem } from './poetry/view.js';
 
 // 词数：旧约一个词可能由几个语素组成（לֵ־אמֹר），语素之间 after 为空
 const wordCount = (ids: string[]) => ids.filter((id, i) => i === ids.length - 1 || words[id].after !== '').length;
@@ -53,9 +54,28 @@ export function renderForest(): void {
     return between.every((item) => lastWord(parent).localeCompare(firstWord(item)) > 0
       || $(`[data-box="${item.id}"]`)?.parentElement === parentBox.parentElement && parentBox.parentElement!.classList.contains('row'));
   };
+  // 诗行视图：首词在诗行里的子句不单画方框，诗行按原文先后整块排在散文方框之间
+  const colons = poemMode ? [...D.poetry!.colons] : [];
+  const flush = (before: string | null) => {
+    let count = 0;
+    while (count < colons.length && (before === null || colons[count].wordIds[0].localeCompare(before) < 0)) {
+      count += 1;
+    }
+    if (count > 0) {
+      renderPoem(colons.splice(0, count), forest);
+    }
+  };
   let lastVerse = '';
   for (const clause of ordered) {
     const verse = clause.id.replace(/[a-z]+$/, '');
+    if (poemMode && poemWords.has(firstWord(clause))) {
+      if (clause.paragraph?.title) {
+        flush(firstWord(clause));
+        forest.insertAdjacentHTML('beforeend', `<div class="ptitle">${esc(clause.paragraph.title)}</div>`);
+      }
+      continue;
+    }
+    flush(firstWord(clause));
     const parentBox = isSide(clause) || besideMarker(clause) ? $(`[data-box="${clause.parentId}"]`) : null;
     if (parentBox && follows(clause, parentBox)) {
       let row = parentBox.parentElement!;
@@ -80,6 +100,7 @@ export function renderForest(): void {
     }
     lastVerse = verse;
   }
+  flush(null);
   // 带标签的从句紧挨在母句上方时（徒 10:15b ἃ ὁ θεὸς ἐκαθάρισεν 是 15c κοίνου 的宾语），连线从上面直下进母句框：
   // 母句框（或它所在的那一行）上方多留空隙，标签放在框外那段竖线上。中间隔着别的框时连线走沟槽，竖线够长，不用留（徒 7:35a → 35d）
   for (const clause of ordered) {

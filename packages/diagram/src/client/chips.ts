@@ -15,8 +15,9 @@ export function layoutChips(scope: ParentNode = document): void {
     if (items.length < 2 || !items[0].dataset.pause) {
       continue;
     }
-    const box = ws.closest<HTMLElement>('.box')!;
-    const depth = Number(box.style.getPropertyValue('--depth') || 0);
+    // 诗行视图里的成分块不在方框里，没有层级
+    const box = ws.closest<HTMLElement>('.box');
+    const depth = Number(box?.style.getPropertyValue('--depth') || 0);
     const max = Math.max(160, Math.min(LINE_MAX, forestWidth - depth * 40 - 140));
     const widths = items.map((item) => item.getBoundingClientRect().width);
     const pauses = items.map((item) => Number(item.dataset.pause));

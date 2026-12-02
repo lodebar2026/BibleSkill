@@ -11,6 +11,8 @@
   <section class="card">
     <h2>结构图
       <span class="toolbar">
+        <button type="button" data-if="poem" id="poemView" aria-pressed="true" title="诗行视图：每行一排成分块，对应的成分同色、标 a b c // a′ b′ c′；关掉回到子句树">诗行</button>
+        <button type="button" data-if="rhetoric" data-toggle="pairs" aria-pressed="true" title="平行、交错里对应的成分同色并标字母">对应</button>
         <button type="button" id="openAll">展开详情</button>
         <button type="button" id="closeAll">收起详情</button>
         <button type="button" id="foldAll" title="把所有分支收到主句，只看主线">只看主句</button>
@@ -39,6 +41,9 @@
     <div class="legend">
       <span style="--c: var(--r-v)">谓语</span><span style="--c: var(--r-s)">主语</span><span style="--c: var(--r-s)">同位语（虚线框，双线连到所配的成分）</span><span style="--c: var(--r-conj)">连词</span><span style="--c: var(--muted)">宾语、间接宾语、状语、表语等（照 Macula）</span>
       <span>· 实线 = 句法从属，指到被修饰的词（下划线） · <b style="color:var(--logic)">虚线</b> = 逻辑关系（与句法不同时标出） · <span class="vb">异</span> = 有异文 · 词下的 ∅ = 这个词有意不译出（说明里写作「不译」）</span>
+    </div>
+    <div class="forms-legend" data-if="rhetoric">
+      <span>诗行与修辞：同色、同字母的成分互相对应（a // a′），<span class="anti-key">红框</span> = 反义对照，∅ = 后一行承前省略的成分，侧注写格局（同序、交错、部分交错、省略）· 悬停一个成分，加亮与它对应的</span>
     </div>
     <div class="case-legend" data-if="ot">
       <span>动词字色 = 动词形式（与新约时态按「体」对应）：</span><span class="vx" style="--t:var(--t-aor)">wayyiqtol</span><span class="vx" style="--t:var(--t-perf)">qatal</span>

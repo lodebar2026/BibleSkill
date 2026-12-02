@@ -3,9 +3,9 @@ import { $, $$, esc, scope } from './dom.js';
 import { D } from './model.js';
 import skeleton from './skeleton.html';
 
-/** data-if 里的条件都成立才留下：ot、nt、narrative，前加 ! 取反。 */
+/** data-if 里的条件都成立才留下：ot、nt、narrative、poem（有诗行）、rhetoric（有联），前加 ! 取反。 */
 function holds(condition: string): boolean {
-  const flags: Record<string, boolean> = { ot: D.isOT, nt: !D.isOT, narrative: Boolean(D.narrative) };
+  const flags: Record<string, boolean> = { ot: D.isOT, nt: !D.isOT, narrative: Boolean(D.narrative), poem: (D.poetry?.colons.length ?? 0) > 0, rhetoric: (D.poetry?.strophes.length ?? 0) > 0 };
   return condition.split(/\s+/).every((flag) => (flag.startsWith('!') ? !flags[flag.slice(1)] : flags[flag]));
 }
 

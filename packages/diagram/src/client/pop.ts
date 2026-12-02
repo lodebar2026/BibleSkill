@@ -104,12 +104,14 @@ function placePop(): void {
   }
 }
 
-export function setupPop(): void {
-  for (const el of $$('[data-id]')) {
+/** 词的悬停与词卡；结构图重画（切换诗行视图）后对新画的词再挂一次。 */
+export function bindWords(root?: ParentNode): void {
+  for (const el of $$('[data-id]', root)) {
     el.addEventListener('mouseenter', () => mark(el.dataset.id!, 'hl'));
     el.addEventListener('mouseleave', () => clear('hl'));
-  }
-  for (const el of $$('#canvas [data-id]')) {
+    if (!el.closest('#canvas')) {
+      continue;
+    }
     el.addEventListener('mouseenter', () => {
       clearTimeout(popTimer);
       popTimer = window.setTimeout(() => showPop(el.dataset.id!, el), 120);
@@ -121,6 +123,10 @@ export function setupPop(): void {
       showPop(el.dataset.id!, el);
     });
   }
+}
+
+export function setupPop(): void {
+  bindWords();
   for (const el of $$('#trans [data-note]')) {
     el.addEventListener('mouseenter', () => {
       clearTimeout(popTimer);

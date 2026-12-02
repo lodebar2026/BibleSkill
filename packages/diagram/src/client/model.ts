@@ -18,9 +18,18 @@ export let logicBoxes: Set<string>;
 export const hasLine = (clause: Clause): clause is Clause & { logic: NonNullable<Clause['logic']> } =>
   Boolean(clause.logic && clause.logic.targetIds.length > 0 && clause.logic.line !== false);
 let multiChapter = false;
+/** 诗行视图：有旧约诗行时默认打开，工具栏可切回子句树。 */
+export let poemMode = false;
+/** 诗行里的词（这些词所在的子句在诗行视图里不单画方框）。 */
+export let poemWords = new Set<string>();
+export const setPoemMode = (on: boolean) => {
+  poemMode = on;
+};
 
 export function initModel(data: DiagramData): void {
   D = data;
+  poemWords = new Set((D.poetry?.colons ?? []).flatMap((colon) => colon.wordIds));
+  poemMode = poemWords.size > 0;
   kids.clear();
   words = D.words;
   byId = new Map(D.clauses.map((clause) => [clause.id, clause]));

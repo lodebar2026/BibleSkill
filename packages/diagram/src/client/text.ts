@@ -1,5 +1,5 @@
 /** 页首的原文与译文：按段落分成 <p>，段前有小标题时译文里加标题；段首可在节中。 */
-import { $, esc, zh } from './dom.js';
+import { $, esc, qereMarks, zh } from './dom.js';
 import { D, words } from './model.js';
 
 /** 往容器里依次加段落：没有段首数据（旧图、没有分段）时整个是一段。 */
@@ -70,10 +70,14 @@ export function renderText(): void {
       }
       const word = words[id];
       const span = document.createElement('span');
-      span.className = `tok${word.variant ? ' var' : ''}`;
+      span.className = `tok${word.variant ? ' var' : ''}${word.qere ? ' qr' : ''}`;
       span.dataset.id = id;
       span.textContent = word.text;
-      source.el.append(span, document.createTextNode(word.after));
+      source.el.append(span);
+      if (word.qere || word.ketiv) {
+        source.el.insertAdjacentHTML('beforeend', qereMarks(word));
+      }
+      source.el.append(document.createTextNode(word.after));
     });
     if (verse.translation.length === 0) {
       continue;

@@ -1,5 +1,5 @@
 /** 一个子句的方框：框头（编号、时态或句型、标记）、成分块、详情。 */
-import { $, $$, esc, orig, punct, zh } from './dom.js';
+import { $, $$, esc, orig, punct, qereMarks, zh } from './dom.js';
 import { toggleKids } from './folds.js';
 import {
   type Clause, D, FORM_ZH, chapterOf, MOOD_ZH, ROLE_ZH, STEM_TAG, TENSE_ZH, byId, clauseNo, depthOf, formOf, hasParent, kids, offline, offlineTitle, targets, words,
@@ -67,7 +67,7 @@ export function wordEl(clause: Clause, chip: Pick<Clause['chips'][number], 'word
   if (chip.indents) {
     w.dataset.indent = String(chip.indents[chip.wordIds.indexOf(id)]);
   }
-  w.innerHTML = `<span class="g o">${esc(lead + word.text)}${word.voice ? `<sup class="vc ${word.voice}">${VOICE_MARK[word.voice]}</sup>` : ''}${stemMark(word.stem)}${esc(punct(word.after))}${word.variant ? '<span class="vb">异</span>' : ''}</span>`
+  w.innerHTML = `<span class="g o${word.qere ? ' qr' : ''}">${esc(lead + word.text)}${word.voice ? `<sup class="vc ${word.voice}">${VOICE_MARK[word.voice]}</sup>` : ''}${stemMark(word.stem)}${esc(punct(word.after))}${word.variant ? '<span class="vb">异</span>' : ''}${qereMarks(word)}</span>`
     + `<span class="m">${esc(word.morph)}</span><span class="z"${word.renderingNote || word.rendering === '∅' ? ` title="${esc([word.rendering === '∅' ? '∅ = 这个词有意不译出' : '', word.renderingNote ? `译注：${word.renderingNote}` : ''].filter(Boolean).join('\n'))}"` : ''}>${esc(word.rendering ?? word.glossZh ?? '—')}</span><span class="e">${esc(word.glossEn)}</span>`;
   if (chip.pauses) {
     w.dataset.pause = String(chip.pauses[chip.wordIds.indexOf(id)]);

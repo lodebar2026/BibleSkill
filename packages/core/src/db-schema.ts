@@ -2,7 +2,7 @@
  * data/bible.sqlite 的表结构。构建端（data-build）建表写入，读取端（core/db.ts）只读打开。
  * 改表结构要同时改 SCHEMA_VERSION，读取端会拒绝打开版本不符的库。
  */
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 export const SCHEMA_SQL = `
 create table meta (key text primary key, value text not null);
@@ -27,6 +27,8 @@ create table token (
   variant_note text,            -- 拼写/意义异文说明
   significant integer not null,  -- 1 = 有影响翻译的异文（STEPBible 大写标记）
   na_bracket integer not null,   -- 1 = 在 NA28 双括号 [[ ]] 内（编者判为后加、但印在正文中）
+  qere integer not null default 0, -- 1 = 旧约读型（Qere），主干按读型读
+  ketiv text,                   -- 旧约写型（Ketiv）原文，记在读型词（或有写无读处前一个词）的末语素上
   -- 以下三列只在构建时给了 NA28 原文（--critical-text）时有，见 data-build/na-punctuation.ts
   speech_start integer not null default 0, -- 1 = 引语从这个词开始（NA28 在说话动词后用上点 ·）
   na_signs text,                -- NA28 校勘符号，… 代表这个词，如「⸀…」「⸂…」「…⸃」

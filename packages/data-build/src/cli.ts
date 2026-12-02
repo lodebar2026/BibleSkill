@@ -4,13 +4,14 @@
  *
  *   pnpm data:build --step <STEPBible-Data> --macula-hebrew <macula-hebrew> \
  *     --macula-greek <macula-greek> --ubs <ubs-open-license> [--out data/bible.sqlite] [--critical-text <na28.json>]
- *     [--paragraphs <paragraphs.json> …]
+ *     [--paragraphs <paragraphs.json> …] [--uxlc <Tanach.xml/Books>]
  *
  * 四个数据目录都必须显式给出；构建产物不进仓库、不分发。
  * --critical-text：NA28 原文（scripts/fetch-critical-text.mjs 用扩展工具取来），新约主干按它挑 TAGNT 的词行（见 critical-text.ts），
  *     标点、校勘符号与引语开头也按它（见 na-punctuation.ts）；
  * 不给时照 TAGNT 版本列。
  * --paragraphs：分段与小标题（格式见 paragraphs.ts），可给多个（如新约 UBS5、旧约 ESV 各一个）；不给时 paragraph 表为空，分段由模型自拟。
+ * --uxlc：tanach.us 的 UXLC（Books 目录），旧约词形改以它为准（见 uxlc.ts）；分段文件里没有的旧约书卷按 UXLC 的 פ / ס 分段。
  */
 import { existsSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
@@ -23,6 +24,7 @@ import { loadCriticalText } from './critical-text.js';
 import { applyNaPunctuation, markSpeechStarts } from './na-punctuation.js';
 import { loadParagraphs, locateParagraphs } from './paragraphs.js';
 import { fillMissingLemmas, parseTagnt, parseTahot, type Report, type TokenRow, type VariantRow } from './stepbible.js';
+import { applyUxlc, loadUxlc, uxlcParagraphBreaks } from './uxlc.js';
 
 const { values } = parseArgs({
   options: {
@@ -33,6 +35,7 @@ const { values } = parseArgs({
     out: { type: 'string', default: 'data/bible.sqlite' },
     'critical-text': { type: 'string' },
     paragraphs: { type: 'string', multiple: true },
+    uxlc: { type: 'string' },
   },
 });
 
@@ -48,6 +51,7 @@ const stepDir = requireDir('step');
 const maculaHebrewDir = requireDir('macula-hebrew');
 const maculaGreekDir = requireDir('macula-greek');
 const ubsDir = requireDir('ubs');
+const uxlcDir = values.uxlc ? requireDir('uxlc') : undefined;
 const outPath = path.resolve(values.out ?? 'data/bible.sqlite');
 const criticalTextPath = values['critical-text'] ? path.resolve(values['critical-text']) : undefined;
 if (criticalTextPath && !existsSync(criticalTextPath)) {
@@ -80,7 +84,7 @@ function log(message: string): void {
   process.stderr.write(`${message}\n`);
 }
 
-const otTokens: TokenRow[] = [];
+let otTokens: TokenRow[] = [];
 const ntTokens: TokenRow[] = [];
 const variants: VariantRow[] = [];
 
@@ -93,7 +97,21 @@ for (const file of amalgamatedFiles('TAGNT')) {
   parseTagnt(file, report, (row) => ntTokens.push(row), (row) => variants.push(row), criticalText);
 }
 fillMissingLemmas(ntTokens, report);
+const uxlc = uxlcDir ? loadUxlc(uxlcDir) : undefined;
+let uxlcStats: ReturnType<typeof applyUxlc>['stats'] | undefined;
+if (uxlc) {
+  log('旧约词形改按 UXLC…');
+  ({ tokens: otTokens, stats: uxlcStats } = applyUxlc(otTokens, uxlc, report, (row) => variants.push(row)));
+}
 const paragraphSources = paragraphsPaths.map((file) => loadParagraphs(file));
+if (uxlc) {
+  // 分段文件里没有的旧约书卷，用 UXLC 的 פ / ס
+  const covered = new Set(paragraphSources.flatMap((item) => item.breaks.map((row) => row.book)));
+  const breaks = uxlcParagraphBreaks(uxlc).filter((row) => !covered.has(row.book));
+  if (breaks.length > 0) {
+    paragraphSources.push({ source: 'UXLC פ/ס', breaks });
+  }
+}
 const paragraphSource = paragraphSources.length > 0
   ? { source: paragraphSources.map((item) => item.source).join(' + '), breaks: paragraphSources.flatMap((item) => item.breaks) }
   : undefined;
@@ -139,7 +157,7 @@ db.exec('begin');
 const insertMeta = db.prepare('insert into meta (key, value) values (?, ?)');
 insertMeta.run('schema_version', String(SCHEMA_VERSION));
 insertMeta.run('built_at', new Date().toISOString());
-insertMeta.run('sources', JSON.stringify({ stepDir, maculaHebrewDir, maculaGreekDir, ubsDir, criticalText: criticalTextPath ?? null, paragraphs: paragraphsPaths.length > 0 ? paragraphsPaths : null }));
+insertMeta.run('sources', JSON.stringify({ stepDir, maculaHebrewDir, maculaGreekDir, ubsDir, criticalText: criticalTextPath ?? null, uxlc: uxlcDir ?? null, paragraphs: paragraphsPaths.length > 0 ? paragraphsPaths : null }));
 if (paragraphSource) {
   insertMeta.run('paragraph_source', paragraphSource.source);
 }
@@ -147,12 +165,12 @@ insertMeta.run('punctuation_source', punctuation ? 'NA28' : 'THGNT');
 
 const insertToken = db.prepare(`insert into token
   (id, ref, bcv, ord, surface, after, translit, lemma, strong, morph, gloss_en, gloss_zh, sense, editions, text_type, variant_note, significant, na_bracket,
-   speech_start, na_signs, alt_punct)
-  values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+   qere, ketiv, speech_start, na_signs, alt_punct)
+  values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
 for (const row of [...otTokens, ...ntTokens]) {
   insertToken.run(row.id, row.ref, row.bcv, row.ord, row.surface, row.after, row.translit, row.lemma, row.strong, row.morph,
     row.glossEn, row.glossZh, row.sense, row.editions, row.textType, row.variantNote, row.significant ? 1 : 0, row.naBracket ? 1 : 0,
-    row.speechStart ? 1 : 0, row.naSigns, row.altPunct);
+    row.qere ? 1 : 0, row.ketiv, row.speechStart ? 1 : 0, row.naSigns, row.altPunct);
 }
 
 const insertVariant = db.prepare(`insert into variant_token
@@ -214,6 +232,9 @@ for (const [kind] of reportRows) {
   kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
 }
 log('');
+if (uxlcStats) {
+  log(`旧约词形按 UXLC：${uxlcStats.verses} 节，换了 ${uxlcStats.changedTokens} 个语素；人工核过的 ${uxlcStats.reviewed} 个词；保留 TAHOT 的 ${uxlcStats.unmatchedWords} 个词`);
+}
 log(`旧约主干 ${otTokens.length} 语素，映射 Macula ${percent(ot.stats.mappedTokens, ot.stats.baseTokens)}；Macula 词覆盖 ${percent(ot.stats.mappedWords, ot.stats.maculaWords)}；子句种子 ${ot.seeds.length}`);
 log(`新约主干 ${ntTokens.length} 词（含 SBL ${nt.stats.baseTokens}），映射 Macula ${percent(nt.stats.mappedTokens, nt.stats.baseTokens)}；Macula 词覆盖 ${percent(nt.stats.mappedWords, nt.stats.maculaWords)}；子句种子 ${nt.seeds.length}`);
 log(`短语树结点 旧约 ${ot.syntaxNodes.length}、新约 ${nt.syntaxNodes.length}；挂上短语树的主干词 旧约 ${percent(ot.tokenSyntax.length, otTokens.length)}、新约 ${percent(nt.tokenSyntax.length, ntTokens.length)}`);

@@ -30,3 +30,9 @@ function zhPart(part: ZhPart): string {
 export const zh = (value: string | ZhPart[]) => typeof value === 'string' ? esc(value) : value.map(zhPart).join('');
 export const punct = (after: string) => after.trim();
 export const SVG = 'http://www.w3.org/2000/svg';
+
+/** 读型：小字「读」；写型：词后灰字「写 …」（不加元音，是抄本的写法）。页首原文、结构图、诗行视图共用。 */
+export function qereMarks(word: { qere?: true | 'end'; ketiv?: string }): string {
+  return `${word.qere === 'end' ? '<span class="qb" title="读型（Qere）：按马所拉的读法读">读</span>' : ''}`
+    + `${word.ketiv ? `<span class="kt" title="写型（Ketiv）：抄本的写法${word.qere ? '' : '，写而不读'}"><span class="qb">写</span>${esc(word.ketiv)}</span>` : ''}`;
+}

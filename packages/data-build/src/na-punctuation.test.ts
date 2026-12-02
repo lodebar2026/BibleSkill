@@ -5,7 +5,7 @@ import type { TokenRow } from './stepbible.js';
 
 const token = (bcv: number, ord: number, surface: string, after: string, lemma = 'x'): TokenRow => ({
   id: `n${bcv}${String(ord).padStart(3, '0')}`, ref: `Act.${ord}`, bcv, ord, surface, after, translit: '', lemma, strong: '', morph: '',
-  glossEn: '', glossZh: null, sense: null, editions: null, textType: 'NKO', variantNote: null, significant: false, naBracket: false,
+  glossEn: '', glossZh: null, sense: null, editions: null, textType: 'NKO', variantNote: null, significant: false, naBracket: false, qere: false, ketiv: null,
   maculaBcv: bcv, rowEditions: null, speechStart: false, naSigns: null, altPunct: null,
 } as TokenRow);
 

@@ -81,6 +81,10 @@ export type TokenRow = {
   significant: boolean;
   /** 是否在 NA28 双括号 [[ ]] 内（编者判为后加、但印在正文中的经文）。 */
   naBracket: boolean;
+  /** 旧约读型（Qere）：主干按读型读的词。 */
+  qere: boolean;
+  /** 旧约写型（Ketiv）原文，记在读型词（或有写无读处前一个词）的末语素上；没有为 null。 */
+  ketiv: string | null;
   /** 以下三项由 na-punctuation.ts 按 NA28 原文填（构建时给了 --critical-text）。 */
   speechStart: boolean;
   naSigns: string | null;
@@ -122,6 +126,19 @@ function significantVariantWord(type: string): boolean {
 /** 四位词号 1401 = 插在第 14 词之后。 */
 function anchorWord(word: number): number {
   return word > 999 ? Math.floor(word / 100) : word;
+}
+
+/**
+ * TAHOT 读型词的写型：异文列里的 `K= 'o.ho.Lo/h (אָהֳלֹ/ה\׃) "tent/ his" …` 或 `K= הוֹצֵא`，去掉语素分隔与标点。
+ */
+export function ketivOf(...notes: (string | undefined)[]): string | null {
+  for (const note of notes) {
+    const match = note?.match(/K= (?:[^\s(]+ \(([^)]+)\)|([\u0590-\u05FF/\\]+))/u);
+    if (match) {
+      return (match[1] ?? match[2]).replace(/\\.*$/u, '').replace(/[/]/gu, '').trim() || null;
+    }
+  }
+  return null;
 }
 
 function joinNotes(...notes: (string | undefined)[]): string | null {
@@ -281,6 +298,8 @@ export function parseTahot(filePath: string, report: Report, onToken: (row: Toke
         variantNote,
         significant: significantType(ref.type),
         naBracket: false,
+        qere: ref.type.startsWith('Q'),
+        ketiv: ref.type.startsWith('Q') && isLast ? ketivOf(meaningVar, spellingVar) : null,
         speechStart: false,
         naSigns: null,
         altPunct: null,
@@ -475,6 +494,8 @@ export function parseTagnt(filePath: string, report: Report, onToken: (row: Toke
       variantNote: joinNotes(alternative?.note ?? meaningVar, spellingVar),
       significant: significantType(ref.type) || /\(T=/.test(meaningVar ?? ''),
       naBracket,
+      qere: false,
+      ketiv: null,
       speechStart: false,
       naSigns: null,
       altPunct: null,

@@ -40,8 +40,12 @@ export type DiagramWord = {
   rendering: string | null;
   /** 译法的说明（rendering 的 note）；没有时不给。 */
   renderingNote?: string;
-  /** 异文、读型、NA28 双括号等提示。 */
+  /** 异文、NA28 双括号等提示。 */
   variant: string | null;
+  /** 旧约读型（Qere）：主干按读型读，界面上与一般原文区分；'end' = 读型词的末语素（在这里标「读」）。 */
+  qere?: true | 'end';
+  /** 旧约写型（Ketiv）原文，跟在这个词后面另外标出。 */
+  ketiv?: string;
   /** 新约：名词性词的格；动词的时态、语气、语态（着色用；主动语态为 null，不标）。旧约动词的 tense 是动词形式、mood 是语气（见 hebrewVerb）。 */
   gcase: GreekCase | null;
   tense: GreekTense | HebrewForm | null;
@@ -461,10 +465,11 @@ function idsInRange(range: string | null, words: Token[]): Set<string> {
 /** 影响翻译的异文：STEPBible 的异文说明（只取大写标记的有意义异文，拼写差异不算）；新约另看哪些版本没有这个词。 */
 function variantOf(token: Token, isOT: boolean): string | null {
   const parts: string[] = [];
-  if (isOT && token.textType !== 'L') {
+  // 读型、写型另有标记（qere、ketiv），这里不再当作异文
+  if (isOT && token.textType !== 'L' && !token.textType.startsWith('Q')) {
     parts.push(`文本类型 ${token.textType}`);
   }
-  if (token.significant && token.variantNote) {
+  if (token.significant && token.variantNote && !(isOT && token.qere && /^K=/.test(token.variantNote))) {
     parts.push(token.variantNote);
   } else if (!isOT) {
     const editions = editionNames(token.editions);
@@ -919,17 +924,20 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
   }
 
   const words: Record<string, DiagramWord> = {};
-  for (const token of tokens) {
+  tokens.forEach((token, index) => {
+    const next = tokens[index + 1];
+    const qereEnd = token.qere && (token.after !== '' || !next?.qere || next.bcv !== token.bcv);
     words[token.id] = {
       id: token.id, bcv: token.bcv, text: token.surface, after: token.after, lemma: token.lemma, translit: token.translit,
       strong: token.strong, morph: token.morph, morphExp: input.morphExpansion(token.morph), glossEn: token.glossEn,
       ...(token.morphOriginal ? { morphOriginal: token.morphOriginal, morphNote: token.morphNote ?? '' } : {}),
       glossZh: token.glossZh, sense: token.sense, rendering: renderings.get(token.id) ?? null, variant: variantOf(token, isOT),
+      ...(token.qere ? { qere: qereEnd ? 'end' as const : true as const } : {}), ...(token.ketiv ? { ketiv: token.ketiv } : {}),
       ...(renderingNotes.has(token.id) ? { renderingNote: renderingNotes.get(token.id)! } : {}),
       ...(isOT ? { gcase: null, ...hebrewVerb(token.morph), voice: null } : greekMorph(token.morph)),
       stem: isOT ? hebrewStem(token.morph) : null,
     };
-  }
+  });
   const covered = input.syntax ? nodeWords(input.syntax) : undefined;
 
   const clauseIds = new Set(input.clauses.map((clause) => clause.id));

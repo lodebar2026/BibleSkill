@@ -26,6 +26,10 @@ export type Token = {
   significant: boolean;
   /** 在 NA28 双括号内。 */
   naBracket: boolean;
+  /** 旧约读型（Qere）。 */
+  qere: boolean;
+  /** 旧约写型（Ketiv）原文，跟在这个词后面展示；没有为 null。 */
+  ketiv: string | null;
   /** 引语从这个词开始（NA28 标点：说话动词后的上点 ·）。 */
   speechStart: boolean;
   /** NA28 校勘符号，… 代表这个词（如「⸀…」）；没有为 null。 */
@@ -95,12 +99,12 @@ export type ParagraphBreak = { tokenId: string; bcv: number; heading: string | n
 
 const TOKEN_COLUMNS = `id, ref, bcv, ord, surface, after, translit, lemma, strong, morph,
   gloss_en as glossEn, gloss_zh as glossZh, sense, editions, text_type as textType, variant_note as variantNote, significant,
-  na_bracket as naBracket, speech_start as speechStart, na_signs as naSigns, alt_punct as altPunct`;
+  na_bracket as naBracket, qere, ketiv, speech_start as speechStart, na_signs as naSigns, alt_punct as altPunct`;
 
 /** sqlite 布尔列是 0/1。 */
 function toToken(row: unknown): Token {
-  const record = row as Omit<Token, 'significant' | 'naBracket' | 'speechStart'> & { significant: number; naBracket: number; speechStart: number };
-  return { ...record, significant: record.significant === 1, naBracket: record.naBracket === 1, speechStart: record.speechStart === 1 };
+  const record = row as Omit<Token, 'significant' | 'naBracket' | 'qere' | 'speechStart'> & { significant: number; naBracket: number; qere: number; speechStart: number };
+  return { ...record, significant: record.significant === 1, naBracket: record.naBracket === 1, qere: record.qere === 1, speechStart: record.speechStart === 1 };
 }
 
 export class BibleDb {

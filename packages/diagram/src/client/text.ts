@@ -70,7 +70,7 @@ export function renderText(): void {
       }
       const word = words[id];
       const span = document.createElement('span');
-      span.className = `tok${word.variant ? ' var' : ''}${word.qere ? ' qr' : ''}`;
+      span.className = `tok${word.qere ? ' qr' : ''}`;
       span.dataset.id = id;
       span.textContent = word.text;
       source.el.append(span);

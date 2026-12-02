@@ -45,16 +45,9 @@ export function collectDisputes(
       textual: [],
     });
   }
-  const bracketed = new Set<string>();
+  // 新约只用校勘本正文，不列异文（双括号经文照常翻译，译文用 〚 〛 标出）
   for (const token of tokens) {
-    if (token.naBracket) {
-      const clause = clauseOfWord(token.id, byVerse.get(token.bcv) ?? []);
-      if (clause && !bracketed.has(clause.id)) {
-        bracketed.add(clause.id);
-        result.get(clause.id)!.textual.push('本句在 NA28/UBS5 的双括号 [[ ]] 内：编者判为后加的经文，但印在正文中');
-      }
-    }
-    if (!token.significant) {
+    if (!token.significant || !token.id.startsWith('o')) {
       continue;
     }
     const clause = clauseOfWord(token.id, byVerse.get(token.bcv) ?? []);
@@ -62,13 +55,13 @@ export function collectDisputes(
       result.get(clause.id)!.textual.push(`${token.surface}（${token.textType}）：${truncate(token.variantNote ?? '其他抄本此处不同')}`);
     }
   }
-  for (const group of groupVariants(variants.filter((variant) => variant.significant))) {
+  for (const group of groupVariants(variants.filter((variant) => variant.significant && variant.posId.startsWith('o')))) {
     const verseClauses = byVerse.get(group[0].bcv) ?? [];
     const clause = clauseOfWord(group[0].posId, verseClauses) ?? verseClauses.find((item) => group[0].posId <= item.lastWordId) ?? verseClauses.at(-1);
     if (clause) {
       const words = group.map((variant) => variant.surface).join(' ');
       const gloss = group.map((variant) => variant.glossEn).join(' ');
-      result.get(clause.id)!.textual.push(truncate(`主干（NA28/列宁格勒抄本）无而 ${group[0].editions ?? group[0].textType} 有：${words}（${gloss}）`));
+      result.get(clause.id)!.textual.push(truncate(`主干（列宁格勒抄本）无而 ${group[0].editions ?? group[0].textType} 有：${words}（${gloss}）`));
     }
   }
   return result;

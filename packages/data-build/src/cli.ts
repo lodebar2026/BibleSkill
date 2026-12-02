@@ -3,13 +3,13 @@
  * 从本地开放数据构建 data/bible.sqlite。
  *
  *   pnpm data:build --step <STEPBible-Data> --macula-hebrew <macula-hebrew> \
- *     --macula-greek <macula-greek> --ubs <ubs-open-license> [--out data/bible.sqlite] [--critical-text <na28.json>]
+ *     --macula-greek <macula-greek> --ubs <ubs-open-license> [--out data/bible.sqlite] [--critical-text <ubs5.json|na28.json> …]
  *     [--paragraphs <paragraphs.json> …] [--uxlc <Tanach.xml/Books>]
  *
  * 四个数据目录都必须显式给出；构建产物不进仓库、不分发。
- * --critical-text：NA28 原文（scripts/fetch-critical-text.mjs 用扩展工具取来），新约主干按它挑 TAGNT 的词行（见 critical-text.ts），
- *     标点、校勘符号与引语开头也按它（见 na-punctuation.ts）；
- * 不给时照 TAGNT 版本列。
+ * --critical-text：校勘本原文（UBS5 / NA28，scripts/fetch-critical-text.mjs 用扩展工具取来），可给多份，逐节取优先的一份
+ *     （UBS5 先于 NA28）；新约主干按它挑 TAGNT 的词行（见 critical-text.ts），标点与引语开头也按它（见 critical-punctuation.ts）；
+ * 不给时照 TAGNT 版本列（TAGNT 中 NA28 的词），标点照 THGNT。
  * --paragraphs：分段与小标题（格式见 paragraphs.ts），可给多个（如新约 UBS5、旧约 ESV 各一个）；不给时 paragraph 表为空，分段由模型自拟。
  * --uxlc：tanach.us 的 UXLC（Books 目录），旧约词形改以它为准（见 uxlc.ts）；分段文件里没有的旧约书卷按 UXLC 的 פ / ס 分段。
  */
@@ -20,8 +20,8 @@ import { parseArgs } from 'node:util';
 import { SCHEMA_SQL, SCHEMA_VERSION } from '@bs/core';
 import { readMorphCodes, readStepLexicon, readUbsLexicon } from './lexicon.js';
 import { processMacula } from './macula.js';
-import { loadCriticalText } from './critical-text.js';
-import { applyNaPunctuation, markSpeechStarts } from './na-punctuation.js';
+import { loadCriticalText, mergeCriticalTexts } from './critical-text.js';
+import { applyCriticalPunctuation, markSpeechStarts } from './critical-punctuation.js';
 import { loadParagraphs, locateParagraphs } from './paragraphs.js';
 import { fillMissingLemmas, parseTagnt, parseTahot, type Report, type TokenRow, type VariantRow } from './stepbible.js';
 import { applyUxlc, loadUxlc, uxlcParagraphBreaks } from './uxlc.js';
@@ -33,7 +33,7 @@ const { values } = parseArgs({
     'macula-greek': { type: 'string' },
     ubs: { type: 'string' },
     out: { type: 'string', default: 'data/bible.sqlite' },
-    'critical-text': { type: 'string' },
+    'critical-text': { type: 'string', multiple: true },
     paragraphs: { type: 'string', multiple: true },
     uxlc: { type: 'string' },
   },
@@ -53,11 +53,16 @@ const maculaGreekDir = requireDir('macula-greek');
 const ubsDir = requireDir('ubs');
 const uxlcDir = values.uxlc ? requireDir('uxlc') : undefined;
 const outPath = path.resolve(values.out ?? 'data/bible.sqlite');
-const criticalTextPath = values['critical-text'] ? path.resolve(values['critical-text']) : undefined;
-if (criticalTextPath && !existsSync(criticalTextPath)) {
-  throw new Error(`找不到 --critical-text 文件: ${criticalTextPath}`);
+const criticalTextPaths = (values['critical-text'] ?? []).map((file) => path.resolve(file));
+for (const file of criticalTextPaths) {
+  if (!existsSync(file)) {
+    throw new Error(`找不到 --critical-text 文件: ${file}`);
+  }
 }
-const criticalText = criticalTextPath ? loadCriticalText(criticalTextPath) : undefined;
+const criticalTexts = criticalTextPaths.map((file) => loadCriticalText(file));
+const criticalText = criticalTexts.length > 0 ? mergeCriticalTexts(criticalTexts) : undefined;
+/** 实际用上的校勘本来源（按优先级），记进 meta 的 punctuation_source。 */
+const criticalSources = criticalText ? [...new Set([...criticalText.values()].map((verse) => verse.source))] : [];
 const paragraphsPaths = (values.paragraphs ?? []).map((file) => path.resolve(file));
 for (const file of paragraphsPaths) {
   if (!existsSync(file)) {
@@ -136,9 +141,10 @@ const nt = processMacula('NT', path.join(maculaGreekDir, 'SBLGNT/lowfat'), ntTok
 
 let punctuation: { changed: number; speech: number } | undefined;
 if (criticalText) {
-  log('按 NA28 改新约标点…');
+  log(`按 ${criticalSources.join(' + ')} 改新约标点…`);
   // 在对齐 Macula 之后改：词形里的问号挪到词后，不影响上面的对齐
-  punctuation = { changed: applyNaPunctuation(ntTokens, criticalText, report), speech: markSpeechStarts(ntTokens) };
+  const { changed, capitals } = applyCriticalPunctuation(ntTokens, criticalText, report);
+  punctuation = { changed, speech: markSpeechStarts(ntTokens, (bcv) => criticalText.get(bcv)?.source, capitals) };
 }
 
 log('读取词典…');
@@ -157,20 +163,20 @@ db.exec('begin');
 const insertMeta = db.prepare('insert into meta (key, value) values (?, ?)');
 insertMeta.run('schema_version', String(SCHEMA_VERSION));
 insertMeta.run('built_at', new Date().toISOString());
-insertMeta.run('sources', JSON.stringify({ stepDir, maculaHebrewDir, maculaGreekDir, ubsDir, criticalText: criticalTextPath ?? null, uxlc: uxlcDir ?? null, paragraphs: paragraphsPaths.length > 0 ? paragraphsPaths : null }));
+insertMeta.run('sources', JSON.stringify({ stepDir, maculaHebrewDir, maculaGreekDir, ubsDir, criticalText: criticalTextPaths.length > 0 ? criticalTextPaths : null, uxlc: uxlcDir ?? null, paragraphs: paragraphsPaths.length > 0 ? paragraphsPaths : null }));
 if (paragraphSource) {
   insertMeta.run('paragraph_source', paragraphSource.source);
 }
-insertMeta.run('punctuation_source', punctuation ? 'NA28' : 'THGNT');
+insertMeta.run('punctuation_source', punctuation ? criticalSources.join('+') : 'THGNT');
 
 const insertToken = db.prepare(`insert into token
   (id, ref, bcv, ord, surface, after, translit, lemma, strong, morph, gloss_en, gloss_zh, sense, editions, text_type, variant_note, significant, na_bracket,
-   qere, ketiv, speech_start, na_signs, alt_punct)
-  values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+   qere, ketiv, speech_start)
+  values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
 for (const row of [...otTokens, ...ntTokens]) {
   insertToken.run(row.id, row.ref, row.bcv, row.ord, row.surface, row.after, row.translit, row.lemma, row.strong, row.morph,
     row.glossEn, row.glossZh, row.sense, row.editions, row.textType, row.variantNote, row.significant ? 1 : 0, row.naBracket ? 1 : 0,
-    row.qere ? 1 : 0, row.ketiv, row.speechStart ? 1 : 0, row.naSigns, row.altPunct);
+    row.qere ? 1 : 0, row.ketiv, row.speechStart ? 1 : 0);
 }
 
 const insertVariant = db.prepare(`insert into variant_token
@@ -242,7 +248,7 @@ if (paragraphSource) {
   log(`分段（${paragraphSource.source}）${paragraphs.length}/${paragraphSource.breaks.length}，带小标题 ${paragraphs.filter((row) => row.heading).length}`);
 }
 if (punctuation) {
-  log(`新约标点按 NA28：改了 ${punctuation.changed} 个词后的标点，标出引语开头 ${punctuation.speech} 处`);
+  log(`新约标点按 ${criticalSources.join(' + ')}：改了 ${punctuation.changed} 个词后的标点，标出引语开头 ${punctuation.speech} 处`);
 }
 log(`异文词 ${variants.length}；词典条目 ${lexicon.length}；词法代码 ${morphCodes.length}`);
 log(`build_report: ${[...kinds].map(([kind, count]) => `${kind}=${count}`).join(', ')}`);

@@ -12,7 +12,7 @@
 
 结果用脚本画成原文结构图（单文件交互 HTML）：主句、从句与修饰关系，附译文。
 
-> **English summary.** BibleSkill is an open-source AI workflow for translating the Hebrew Bible (Old Testament) and the Greek New Testament into Chinese. It ships agent skills (`bible-analyze`, `bible-translate`, `bible-consistency`, `bible-review`, `bible-learn`) and a Model Context Protocol (MCP) server built only from openly licensed data: STEPBible TAHOT/TAGNT, Clear Bible's Macula Hebrew/Greek syntax trees, and the UBS Chinese Hebrew and Greek dictionaries. The model first segments each passage into clauses, then translates clause by clause at one of five literalness levels (word-for-word, literal, balanced, dynamic equivalence, paraphrase), records a rendering for every content word, enforces a shared glossary, and, on request (off by default to save tokens), flags textual variants (NA28/UBS base text for the New Testament, Leningrad Codex with Qere for the Old Testament) and interpretive disputes with alternative renderings. The same skills run in Claude Code, Gemini CLI, Google Antigravity CLI (agy), and OpenAI Codex. Results are rendered by a script as an interactive source-text structure diagram (standalone HTML). MIT licensed.
+> **English summary.** BibleSkill is an open-source AI workflow for translating the Hebrew Bible (Old Testament) and the Greek New Testament into Chinese. It ships agent skills (`bible-analyze`, `bible-translate`, `bible-consistency`, `bible-review`, `bible-learn`) and a Model Context Protocol (MCP) server built only from openly licensed data: STEPBible TAHOT/TAGNT, Clear Bible's Macula Hebrew/Greek syntax trees, and the UBS Chinese Hebrew and Greek dictionaries. The model first segments each passage into clauses, then translates clause by clause at one of five literalness levels (word-for-word, literal, balanced, dynamic equivalence, paraphrase), records a rendering for every content word, enforces a shared glossary, and, on request (off by default to save tokens), flags textual variants for the Old Testament (Leningrad Codex with Qere; the New Testament follows the UBS5/NA28 text without variants) and interpretive disputes with alternative renderings. The same skills run in Claude Code, Gemini CLI, Google Antigravity CLI (agy), and OpenAI Codex. Results are rendered by a script as an interactive source-text structure diagram (standalone HTML). MIT licensed.
 
 ## 数据来源
 
@@ -29,7 +29,7 @@
 
 ### 主干选择
 
-- **新约**：以最新的 NA/UBS 为主要参考，主干是 TAGNT 中版本列含 NA28 的词，共 137,954 词（UBS5 正文与 NA28 相同）；词行本身不属 NA28、NA28 的读法只记在异文列的 64 处（如徒 8:31 ὁδηγήσῃ），取 NA28 读法顶替进主干，词行本身的读法进异文表。NA28 双括号 `[[ ]]` 内的经文（可 16:8 短结尾和 16:9-20 长结尾、路 22:43-44、路 23:34a、约 7:53–8:11）在主干内，并带有标记；译文用 `〚 〛` 标出，开启争议时另列为异文争议。数据里的标点来自 THGNT；构建时给了 NA28 原文（`--critical-text`）就改用 NA28 的标点，并标出直接引语的开头（见“扩展 MCP”）。断句、分段都已写在数据里，模型照 briefing 做，不另取原文。
+- **新约**：默认用 TAGNT 的 NA 文本：主干是 TAGNT 中版本列含 NA28 的词，共 137,954 词；词行本身不属 NA28、NA28 的读法只记在异文列的 64 处（如徒 8:31 ὁδηγήσῃ），取 NA28 读法顶替进主干。用户自己有 UBS5 或 NA28 原文时，构建时给 `--critical-text`，按它挑词行、定标点，逐节 UBS5 优先于 NA28（见“扩展 MCP”）。双括号 `〚 〛` 内的经文（可 16:8 短结尾和 16:9-20 长结尾、路 22:43-44、路 23:34a、约 7:53–8:11）在主干内，并带有标记，译文用 `〚 〛` 标出。新约只按校勘本正文，结构图与 briefing 都不列异文。数据里的标点默认来自 THGNT。断句、分段都已写在数据里，模型照 briefing 做，不另取原文。
 - **旧约**：列宁格勒抄本，按读型（Qere）读。词序、语素切分、词法、Strong 来自 TAHOT（L 列宁格勒抄本、Q 读型、R 恢复文本）；LXX 补入文本（X）以及插入的补文进异文表。构建时给了 UXLC（`--uxlc`）就以它为准：UXLC 逐字照抄本（含抄本的笔误），TAHOT 改正过一部分、没有逐处注明。逐节把 UXLC 的字母与 TAHOT 的语素对齐，词形、maqaf、sof pasuq 换成 UXLC 的，词法照旧（约 2,900 个语素的词形与 TAHOT 不同，多为元音、重音，以及连写、分写）。辅音不同的 66 个词（多为抄本只写写型而 TAHOT 按读型，如创 9:21 אָהֳלֹה / אָהֳלוֹ，或 TAHOT 校改了抄本，如王下 10:2 כְּבֹא / בְּבֹא）逐个人工核过，见 [uxlc-reviewed.ts](packages/data-build/src/uxlc-reviewed.ts)：主干照 UXLC，TAHOT 的形式记在词的说明里；撒下 15:21 TAHOT 多出的 אִם 移进异文表。读型、写型按 UXLC 的 `<q>`、`<k>` 标出（没有 UXLC 时按 TAHOT 的 Q 类型与写型说明），结构图里读型加虚下划线和小字「读」，写型以灰字跟在读型后。两份文本的差异可以用 `node scripts/compare-uxlc.mjs --uxlc <Tanach.xml/Books>` 列出。
 - **分段**（可选）：新约可以按 UBS5 等原文版本、旧约可以按 ESV 等译本分段、加小标题；旧约没有分段文件时可以用 UXLC 的 פ/ס，见下文“分段与小标题”。没有分段数据的书卷，分段与小标题由模型自拟。
 - **节号**：用英文（NRSV）节号体系，与和合本基本一致。原文节号保留在 `ref` 列，用于对齐 Macula。
@@ -154,7 +154,7 @@ pnpm clause-review 徒 13 --refresh --workdir ~/圣经翻译               # 给
 - **主线**：框头标出句型（旧约）或谓语的时态与语气（新约），用中性色。旧约叙事与新约叙事书卷（福音书、使徒行传、启示录）的顶层主句用最外侧的竖线串起来（竖线与接进各句的短横线线宽、颜色同修饰连线），不是主线形式的（旧约不用 wayyiqtol，新约不用不定过去式直说语气）标「离线」，不接到主线竖线上；同一说话动词下的各句汇成一条主干，是会话序列。书信暂不画主线。
 - **诗行与修辞**：分析标了诗行与联（每章 `poetry.json`）时，旧约诗默认按诗行排（工具栏「诗行」可切回子句树）：每个联一块，每行一排成分块，行尾是这一行的中文（子句译文按换行切出），后几行缩进。成分对应按 a b c // a′ b′ c′ 标字母、同色（反义对照加红框），同序的联按列对齐，交错的不对齐、用虚线连起对应的成分，承前省略的成分画虚线 ∅ 占位；联的侧注写格局（同序、交错、部分交错、省略 b）与语义标签，悬停一个成分加亮与它对应的。诗行不画树线，从句与逻辑关系写在行尾的小字里。交错造成的前置不涂强调底色。诗节有分隔线与小标题，长段交错标 A B … B′ A′，离合字母、整行同性的名词（♂ ♀）标在行号旁。新约与散文里的修辞结构（成员是子句的联）叠在子句树上：对应的词下加同色粗线并标字母，框头写格局；新约引用旧约的子句框头标出处，悬停看工作目录里的旧约译文。页首的诗也按诗行分行。「对应」开关可隐去颜色、字母与连线。
 - **读型与写型**：旧约读型（Qere）加虚下划线，读型词末标小字「读」；写型（Ketiv）是抄本的写法，不加元音，以灰字跟在读型后，标小字「写」（有写无读的跟在前一个词后）。页首原文、结构图、诗行视图都这样标，词卡里另有说明；复制原文时不带写型。
-- **交互**：点框头展开逐词词义与“分析与翻译记录”（分析备注、另一种分析、译注、补词说明、用词说明、合并说明、其他译法、异文，自动列出）；点词弹出词卡（词法、本处译法与它的说明、UBS 中文词典、STEPBible 简明词典）；可切换词法、英文、成分名（只留色条）、明暗。
+- **交互**：点框头展开逐词词义与“分析与翻译记录”（分析备注、另一种分析、译注、补词说明、用词说明、合并说明、其他译法、旧约异文，自动列出；原文上不另加异文标记）；点词弹出词卡（词法、本处译法与它的说明、UBS 中文词典、STEPBible 简明词典）；可切换词法、英文、成分名（只留色条）、明暗。
 - **译注**：译文里的 note 都看得到。整句的说明（译注）、补词的说明（补词，悬停补词也能看）与实词译法的说明（用词，renderings 的 note）列进详情；有这些说明的子句框头标「注 N」，点一下展开、再点收起详情（与「详情」按钮同步，展开时实心）；有用词说明的词，下面的中文译法带「注」角标，悬停看说明，词卡里列在“译注”一栏。常见的用词说明只在详情里列为「用词（常规）」，不计数、不标：过渡用的 וַיְהִי / וְהָיָה 译作 ∅；同一个词同样译法反复写说明的——全卷 5 处以上（年龄的 בֶּן、בֵּין…וּבֵין 只译一处“之间”）或本图里 3 处以上（创 37 的“哥哥们”）。页首译文的说明弹框标题写原文词与译法。译作 ∅（有意不译出的词）在说明里写成「（不译）」，词卡写“不译”，图例也有说明。几句合译时整句的 note 是提交时要求写的合并理由（如“嵌入子句 41:25d 译作前置定语”），只在详情里列为「合并说明」，不算译注，框头不计数、页首译文不标（有其他译法时它是主译的取舍理由，照常算译注）。页首的译文段落里，有说明的译法加细实线下划线（补词仍是点状下划线），整句的说明和落不到文字上的译法说明（译作 ∅ 的词）合成一个上标「注」放在该子句末尾（句末标点前），悬停或点击弹出说明；复制译文时不带注标。
 
 子句功能按挂接关系取默认值：顶层为“主句”、修饰名词的为“定语从句”，连线标“修饰“…””，框头的大意取该子句的译文。
@@ -329,7 +329,7 @@ morph-overrides.json               词法覆盖 [{token, morph, note}]（pnpm mo
 开启后，争议尽量标出，主译之外并列其他译法，各自写依据（规则见 [prompts/disputes.md](prompts/disputes.md)）：
 
 - **系统已知的争议**会出现在 briefing 的 `disputes` 里，必须处理：
-  - 影响翻译的经文异文：STEPBible 用大写标出，如 TAGNT 的 `T=` 异文、TAHOT 中意义不同的 Ketiv/Qere，以及只见于其他版本的整段（如约一 5:7）。处理方式是给出 `kind: textual` 的其他译法，或在 note 里说明为何不影响译文。
+  - 旧约影响翻译的经文异文：STEPBible 用大写标出，如 TAHOT 中意义不同的 Ketiv/Qere、LXX 补入的文本。处理方式是给出 `kind: textual` 的其他译法，或在 note 里说明为何不影响译文。新约只按校勘本正文，不列异文。
   - 子句分析里标为 `ambiguous` 的结构争议：必须给出其他译法，并在 note 里写明主译为什么这样取舍。
 - **其他争议由模型主动标出**，分为断句、句法、词义几类，规则文档里给了常见例子。
 - **主语检查**：以 Macula 句法树的主语标注为证据，漏标主语、把表语当成主语、把主语切到别的子句里，都会被拒绝。模型可以写理由推翻 Macula 的判断，但该子句会被标为 `needs-review`，交人工复核（`pnpm clause-review`，见上文）。
@@ -339,11 +339,11 @@ morph-overrides.json               词法覆盖 [{token, morph, note}]（pnpm mo
 
 skill 不依赖任何私有数据。私有扩展用 `install.sh --ext <ext.json>` 安装（不传时自动读取 `~/.config/bibleskill/ext.json`），格式同 `.mcp.json`。每个扩展分到隔离目录 `<workdir>/.ext/<名字>/`，配置里的 `${EXT_DIR}` 会替换成这个目录：如果扩展自带写工作文件的工具，就让它写到这里。
 
-新约断句以 NA28/UBS 为准。ext.json 里可以用顶层字段 `"criticalText": {"server", "tool", "args"}` 声明哪个扩展工具能取 NA28 原文。声明后，新约 briefing 会点名让模型调用这个工具，按 NA28 断句；开启争议时还把校勘符号（`⸀ ⸂⸃ ⸋⸌ ˸` 等）当作争议线索。没有扩展的用户不受影响：模型按自己对 NA28/UBS 断句的了解判断。
+新约断句以 UBS5/NA28 为准。ext.json 里可以用顶层字段 `"criticalText"` 声明哪些扩展工具能取校勘本原文：一个 `{"server", "tool", "args", "source"}`，或按优先级排的数组（如 `[{…, "source": "UBS5"}, {…, "source": "NA28"}]`，没写 `source` 的当作 NA28）。工具按 `{range: "<书名> <章>", ...args}` 调用，返回 `bcv,经文` 的 CSV（NA 节号）。没有扩展的用户不受影响：数据库照 TAGNT，模型按自己对 UBS5/NA28 断句的了解判断。
 
-声明了 `criticalText` 时，数据库的新约正文也可以按 NA28 挑词。TAGNT 版本列里的“NA28”并不总是 NA28：马可福音、使徒行传等卷跟的是 ECM（徒 9:8 οὐδένα、可 1:2 ἐγώ），NA28 单括号里的词也常不算（徒 9:12 [ἐν ὁράματι]）。先用 `node scripts/fetch-critical-text.mjs` 逐章取 NA28 原文，存到 `data/critical-text.json`（受版权保护，已在 .gitignore 里，只留在本机），再在 `pnpm data:build` 后面加 `--critical-text data/critical-text.json`。构建时逐节拿 NA28 对 TAGNT 的词行（本行读法或异文列里的读法），改挑对得上的行进主干；NA28 原文本身不写进数据库。本节有词对不上，或者 NA28 把八个版本都有的词算在邻节（分节不同）时，这一节照 TAGNT。改了哪些节记在 `build_report`（`nt-critical-text`、`nt-critical-unmatched`）。
+有校勘本原文时，数据库的新约正文按它挑词。TAGNT 版本列里的“NA28”并不总是 NA28：马可福音、使徒行传等卷跟的是 ECM（徒 9:8 οὐδένα、可 1:2 ἐγώ），NA28 单括号里的词也常不算（徒 9:12 [ἐν ὁράματι]）；UBS5 与 NA28 也偶有不同（徒 8:31 UBS5 作 ὁδηγήσει）。先用 `node scripts/fetch-critical-text.mjs` 逐章取原文，每个来源存一个文件 `data/critical-text-<来源>.json`（受版权保护，已在 .gitignore 里，只留在本机；也可以自备同格式的文件：`{"source": "UBS5", "verses": {"<bcv>": "<一节经文>"}}`，旧的 `{"<bcv>": …}` 当作 NA28），再在 `pnpm data:build` 后面加 `--critical-text`（可给多次，如 `--critical-text data/critical-text-ubs5.json --critical-text data/critical-text-na28.json`）。构建时逐节取优先的一份（UBS5 先于 NA28），拿它对 TAGNT 的词行（本行读法或异文列里的读法），改挑对得上的行进主干；原文本身不写进数据库。本节有词对不上，或者校勘本把八个版本都有的词算在邻节（分节不同）时，这一节照 TAGNT。改了哪些节记在 `build_report`（`nt-critical-text`、`nt-critical-unmatched`）。
 
-同一份 NA28 原文还用来定新约的标点（`na-punctuation.ts`）：逐节与主干词对齐，词后标点改成 NA28 的（约 5,300 个词与 THGNT 不同，THGNT 的另记一列，开启争议时作为另一种断句列在 briefing 的 `punctuationVariants`）；NA28 的校勘符号记在词上，开启争议时写在 briefing 的原文里；NA28 不用引号，引语开头也不大写，而是在说话动词后加上点 `·`，据此标出直接引语的开头（约 1,900 处），briefing 原文里写成词前的 `“`。这样模型不用再取 NA28 原文自己核对，briefing 也不再提示它去取。扩展里用不到的工具（写入、校验、扩展自己的工作流）可以列在 `"hideTools": {"<服务器>": [工具名…]}` 里，不放进模型上下文，省 token：agy 写成 `disabledTools`，Gemini 写成 `excludeTools`，`pnpm passage` 调 Claude Code 时转成 `--disallowedTools`。`--no-ext` 可以跳过自动读取扩展配置。
+同一份原文还用来定新约的标点（`critical-punctuation.ts`）：逐节与主干词对齐，词后标点改成校勘本的（约 5,300 个词与 THGNT 不同）；校勘符号只跳过，不记。直接引语的开头按两种本子各自的写法标出：NA28 不用引号、引语开头也不大写，而是在说话动词后加上点 `·`；UBS5 在说话动词后用逗号、引语首词大写（εἶπεν, Ἆρά γε …），`ὅτι` 引出的直接引语也大写。briefing 原文里写成词前的 `“`。这样模型不用再取原文自己核对，briefing 也不再提示它去取。扩展里用不到的工具（写入、校验、扩展自己的工作流）可以列在 `"hideTools": {"<服务器>": [工具名…]}` 里，不放进模型上下文，省 token：agy 写成 `disabledTools`，Gemini 写成 `excludeTools`，`pnpm passage` 调 Claude Code 时转成 `--disallowedTools`。`--no-ext` 可以跳过自动读取扩展配置。
 
 结构图编辑器的「对照」页用顶层字段 `"comparison": {"server", "calls": [{"tool", "args", "testament"?}…], "order"?}` 声明按节取各译本的扩展工具：每次调用的参数补上 `{bcv}`，几次调用并行、先到先显示（如按来源拆开，快的先出来）；`testament` 为 `ot` / `nt` 时只在旧约 / 新约调用。可选 `"order": [版本码…]` 定各译本的先后：列出的按此顺序排在前面，没列出的按调用先后排在后面（不受哪次调用先到影响）。工具返回 JSON `{ reference?, entries: [{ version, label, text, footnotes?, mappingNote?, error? }] }`。本仓库不含任何译本或来源，译文只在界面上显示，不写入工作文件。
 
@@ -381,7 +381,7 @@ skill 不依赖任何私有数据。私有扩展用 `install.sh --ext <ext.json>
 一个开源的圣经原文中文翻译工作流。它让 AI 模型按“子句分析 → 逐子句翻译 → 用词统一 → 审校”的步骤，把希伯来文旧约和希腊文新约译成中文，每一步的结果都写进工作目录，可以人工复核和修改。
 
 **用的是什么原文底本？**
-新约以 NA28/UBS5 为准（取 STEPBible TAGNT 中 NA28 的词），旧约用列宁格勒抄本（给了 UXLC 时以它为准，否则用 TAHOT 的 L；都按读型 Qere 读）。异文另存，开启争议时影响翻译的会作为争议列出。详见“主干选择”。
+新约以 UBS5/NA28 为准（默认取 STEPBible TAGNT 中 NA28 的词，有 UBS5 或 NA28 原文时按它挑），旧约用列宁格勒抄本（给了 UXLC 时以它为准，否则用 TAHOT 的 L；都按读型 Qere 读）。旧约异文另存，开启争议时影响翻译的会作为争议列出；新约不列异文。详见“主干选择”。
 
 **支持哪些 AI 模型和工具？**
 同一份 skill 可在 Claude Code、Gemini CLI、agy（Google Antigravity CLI）和 Codex 中使用，因此可以选用 Claude、Gemini、GPT 等模型；子句分析和翻译还可以分别交给不同的模型。

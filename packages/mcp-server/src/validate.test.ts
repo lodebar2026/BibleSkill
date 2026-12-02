@@ -10,7 +10,7 @@ function token(word: number, morph: string, strong: string, sense: string | null
   return {
     id: `o01001001${String(word).padStart(3, '0')}1`, ref: `Gen.1.1#${word}`, bcv: BCV, ord: word - 1,
     surface: `w${word}`, after: ' ', translit: '', lemma: `l${word}`, strong, morph, glossEn: `g${word}`,
-    glossZh: null, sense, editions: null, textType: 'L', variantNote: null, significant: false, naBracket: false, qere: false, ketiv: null, speechStart: false, naSigns: null, altPunct: null,
+    glossZh: null, sense, editions: null, textType: 'L', variantNote: null, significant: false, naBracket: false, qere: false, ketiv: null, speechStart: false,
   };
 }
 

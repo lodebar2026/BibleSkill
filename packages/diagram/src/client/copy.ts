@@ -42,7 +42,7 @@ export function setupCopy(): void {
     }
     const text = words.map((w, i) => {
       const g = w.querySelector('.g')!.cloneNode(true) as HTMLElement;
-      g.querySelectorAll('.vb, .vc, .qb, .kt').forEach((mark) => mark.remove());
+      g.querySelectorAll('.vc, .qb, .kt').forEach((mark) => mark.remove());
       const previous = words[i - 1];
       const gap = !previous ? '' : previous.closest('.box') !== w.closest('.box') ? '\n' : previous.classList.contains('join') ? '' : ' ';
       return gap + g.textContent;

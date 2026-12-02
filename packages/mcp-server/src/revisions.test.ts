@@ -9,7 +9,7 @@ function token(word: number, morph: string, strong: string): Token {
   return {
     id: `o09005008${String(word).padStart(3, '0')}1`, ref: `1Sa.5.8#${word}`, bcv: BCV, ord: word - 1,
     surface: `w${word}`, after: ' ', translit: '', lemma: `l${word}`, strong, morph, glossEn: `g${word}`,
-    glossZh: null, sense: null, editions: null, textType: 'L', variantNote: null, significant: false, naBracket: false, qere: false, ketiv: null, speechStart: false, naSigns: null, altPunct: null,
+    glossZh: null, sense: null, editions: null, textType: 'L', variantNote: null, significant: false, naBracket: false, qere: false, ketiv: null, speechStart: false,
   };
 }
 

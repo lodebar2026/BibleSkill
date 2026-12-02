@@ -4,5 +4,5 @@ data/*.sqlite
 data/*.sqlite-*
 .DS_Store
 *.tmp
-data/critical-text.json
+data/critical-text*.json
 data/paragraphs*.json

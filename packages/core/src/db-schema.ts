@@ -2,19 +2,19 @@
  * data/bible.sqlite 的表结构。构建端（data-build）建表写入，读取端（core/db.ts）只读打开。
  * 改表结构要同时改 SCHEMA_VERSION，读取端会拒绝打开版本不符的库。
  */
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 
 export const SCHEMA_SQL = `
 create table meta (key text primary key, value text not null);
 
--- 主干词流：旧约 TAHOT（L/Q/R 文本，语素级），新约 TAGNT（NA28 中有的词）
+-- 主干词流：旧约 TAHOT（L/Q/R 文本，语素级；给了 UXLC 时词形按 UXLC），新约 TAGNT（NA28 中有的词，给了校勘本原文时按它挑）
 create table token (
   id text primary key,          -- o010010010072 / n40001001003，见 core/ids.ts
   ref text not null,            -- STEPBible 原始引用 Gen.1.1#07=L
   bcv integer not null,         -- 英文版本节号（NRSV）
   ord integer not null,         -- 节内全序（0 起）
   surface text not null,
-  after text not null,          -- 词后的空格/标点（希伯来 maqaf、sof pasuq 等；新约构建时给了 NA28 原文则是 NA28 的标点）
+  after text not null,          -- 词后的空格/标点（希伯来 maqaf、sof pasuq 等；新约构建时给了校勘本原文则是 UBS5 / NA28 的标点）
   translit text not null,
   lemma text not null,
   strong text not null,         -- 扩展 Strong，如 H7225G；希伯来前缀如 H9003
@@ -29,10 +29,8 @@ create table token (
   na_bracket integer not null,   -- 1 = 在 NA28 双括号 [[ ]] 内（编者判为后加、但印在正文中）
   qere integer not null default 0, -- 1 = 旧约读型（Qere），主干按读型读
   ketiv text,                   -- 旧约写型（Ketiv）原文，记在读型词（或有写无读处前一个词）的末语素上
-  -- 以下三列只在构建时给了 NA28 原文（--critical-text）时有，见 data-build/na-punctuation.ts
-  speech_start integer not null default 0, -- 1 = 引语从这个词开始（NA28 在说话动词后用上点 ·）
-  na_signs text,                -- NA28 校勘符号，… 代表这个词，如「⸀…」「⸂…」「…⸃」
-  alt_punct text                -- 与 NA28 标点不同时，THGNT 在这个词后的标点（'' = 没有标点）
+  -- 只在构建时给了校勘本原文（--critical-text，UBS5 / NA28）时有，见 data-build/critical-punctuation.ts
+  speech_start integer not null default 0 -- 1 = 引语从这个词开始（NA28 在说话动词后用上点 ·，UBS5 引语首词大写）
 );
 create index token_bcv on token(bcv, ord);
 

@@ -8,8 +8,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-/** 能取新约校勘本（NA28/UBS）原文的扩展工具，由私有扩展配置声明（install.sh --ext）。 */
-export type CriticalTextTool = { server: string; tool: string; args?: Record<string, unknown> };
+/**
+ * 能取新约校勘本（UBS5 / NA28）原文的扩展工具，由私有扩展配置声明（install.sh --ext）。
+ * ext.json 里可以是按优先级排的数组（每项带 source），运行时 briefing 用第一个。
+ */
+export type CriticalTextTool = { server: string; tool: string; args?: Record<string, unknown>; source?: string };
 
 /**
  * 译本对照：扩展里能按节取各译本的工具（install.sh --ext 的 comparison）。calls 是几次并行调用（如按来源拆开，先到先显示），
@@ -56,9 +59,9 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): RuntimeConf
   const workdir = path.resolve(env.BS_WORKDIR ?? process.cwd());
   const configPath = path.join(workdir, 'config.json');
   const config = existsSync(configPath)
-    ? JSON.parse(readFileSync(configPath, 'utf8')) as { dataDb?: unknown; criticalText?: CriticalTextTool; lxx?: CriticalTextTool; comparison?: ComparisonTool; models?: unknown }
+    ? JSON.parse(readFileSync(configPath, 'utf8')) as { dataDb?: unknown; criticalText?: CriticalTextTool | CriticalTextTool[]; lxx?: CriticalTextTool; comparison?: ComparisonTool; models?: unknown }
     : {};
-  const criticalText = config.criticalText?.server && config.criticalText.tool ? config.criticalText : undefined;
+  const criticalText = [config.criticalText ?? []].flat().find((item) => item?.server && item.tool);
   const lxx = config.lxx?.server && config.lxx.tool ? config.lxx : undefined;
   const comparison = config.comparison?.server && Array.isArray(config.comparison.calls) && config.comparison.calls.length > 0 ? config.comparison : undefined;
   const models = taskModels(config.models);

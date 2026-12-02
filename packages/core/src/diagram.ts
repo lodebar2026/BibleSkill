@@ -7,7 +7,7 @@
  */
 import { HEBREW_STEMS } from './clause-type.js';
 import { clauseOfWord, clauseWords, containerOf, embedSlots } from './clause-words.js';
-import { editionNames, type BibleDb, type SyntaxNode, type Token, type TokenSyntax, type VariantToken } from './db.js';
+import { type BibleDb, type SyntaxNode, type Token, type TokenSyntax, type VariantToken } from './db.js';
 import { parseTokenRange } from './ids.js';
 import { chapterFromBcv, parseClauseId, toBcv, type ScriptureRange } from './ref.js';
 import { LOGIC_LABELS } from './logic.js';
@@ -435,9 +435,6 @@ export type DiagramInput = {
 
 const KIND_ZH: Record<string, string> = { textual: '异文', punctuation: '断句', syntax: '句法', lexical: '词义', other: '其他' };
 
-/** 新约主干是 NA28 的词；这些版本没有这个词时提示（多为异文替换或省略）。 */
-const NT_EDITIONS = ['NA27', 'SBL', 'WH', 'Treg', 'TR', 'Byz'];
-
 /** 句首连词：连词本身（希伯来含连续式的 וְ），以及条件词、希伯来关系词；介词 + 关系代名词（ἄχρι οὗ、ἐν ᾧ）也算。 */
 function isConnector(token: Token, next: Token | undefined, isOT: boolean): boolean {
   if (isOT) {
@@ -462,24 +459,20 @@ function idsInRange(range: string | null, words: Token[]): Set<string> {
   return new Set(words.filter((word) => word.id >= first && word.id <= last).map((word) => word.id));
 }
 
-/** 影响翻译的异文：STEPBible 的异文说明（只取大写标记的有意义异文，拼写差异不算）；新约另看哪些版本没有这个词。 */
+/**
+ * 旧约影响翻译的异文：STEPBible 的异文说明（只取大写标记的有意义异文，拼写差异不算）。
+ * 新约不标异文（只用校勘本正文）。读型、写型另有标记（qere、ketiv），这里不当作异文。
+ */
 function variantOf(token: Token, isOT: boolean): string | null {
+  if (!isOT) {
+    return null;
+  }
   const parts: string[] = [];
-  // 读型、写型另有标记（qere、ketiv），这里不再当作异文
-  if (isOT && token.textType !== 'L' && !token.textType.startsWith('Q')) {
+  if (token.textType !== 'L' && !token.textType.startsWith('Q')) {
     parts.push(`文本类型 ${token.textType}`);
   }
-  if (token.significant && token.variantNote && !(isOT && token.qere && /^K=/.test(token.variantNote))) {
+  if (token.significant && token.variantNote && !(token.qere && /^K=/.test(token.variantNote))) {
     parts.push(token.variantNote);
-  } else if (!isOT) {
-    const editions = editionNames(token.editions);
-    const missing = NT_EDITIONS.filter((edition) => !editions.includes(edition));
-    if (missing.length > 0) {
-      parts.push(`${missing.join('、')} 此处无此词`);
-    }
-  }
-  if (token.naBracket) {
-    parts.push('在 NA28 双括号 [[ ]] 内');
   }
   return parts.length > 0 ? parts.join('；') : null;
 }
@@ -1399,7 +1392,8 @@ export async function loadDiagram(db: BibleDb, store: WorkFileStore, range: Scri
     clauses,
     texts,
     tokens,
-    variants: db.variantsInRange(range.startBcv, range.endBcv),
+    // 新约不列异文词
+    variants: range.isOT ? db.variantsInRange(range.startBcv, range.endBcv) : [],
     morphExpansion: (code) => db.morphExpansion(code),
   });
   const quoteTranslations = new Map<string, string[]>();

@@ -9,7 +9,8 @@
 #        不给时若 ~/.config/bibleskill/ext.json 存在则自动使用。每个扩展分到一个隔离目录
 #        <workdir>/.ext/<名字>/，配置里的 ${EXT_DIR} 会替换成它（扩展自带写工作文件的工具时，
 #        让它写到这里，不会碰本项目的工作文件）；${WORKDIR} 替换成工作目录。
-#        可选顶层字段 "criticalText": {"server", "tool", "args"} 声明能取新约 NA28/UBS 原文的扩展工具；
+#        可选顶层字段 "criticalText": {"server", "tool", "args", "source"} 声明能取新约 UBS5 / NA28 原文的扩展工具，
+#        也可以是按优先级排的数组（UBS5 在前），scripts/fetch-critical-text.mjs 按它取原文供 data:build 用；
 #        "hideTools": {"<服务器>": [工具名…]} 列出扩展里用不到的工具，不放进模型上下文。
 #        "lxx": {"server", "tool", "args"} 声明能按经文范围取七十士译本的扩展工具（参数补上 range），新约引用旧约时 briefing 点名让模型调用；
 #        "comparison": {"server", "calls": [{"tool", "args", "testament"?}…], "order"?: [version…]} 声明按节取各译本的扩展工具，结构图编辑器（原文读经.app）
@@ -129,7 +130,7 @@ if (extConfig.criticalText) {
   const config = fs.existsSync(configFile) ? JSON.parse(fs.readFileSync(configFile, 'utf8')) : {};
   config.criticalText = extConfig.criticalText;
   fs.writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
-  console.log(`configured criticalText: ${extConfig.criticalText.server}/${extConfig.criticalText.tool}`);
+  console.log(`configured criticalText: ${[extConfig.criticalText].flat().map((item) => `${item.source ?? 'NA28'} ${item.server}/${item.tool}`).join(', ')}`);
 }
 // 可选：声明能取七十士译本（LXX）的扩展工具，新约引用旧约时 briefing 点名让模型调用
 {

@@ -30,12 +30,8 @@ export type Token = {
   qere: boolean;
   /** 旧约写型（Ketiv）原文，跟在这个词后面展示；没有为 null。 */
   ketiv: string | null;
-  /** 引语从这个词开始（NA28 标点：说话动词后的上点 ·）。 */
+  /** 引语从这个词开始（按校勘本标点：NA28 说话动词后的上点 ·，UBS5 引语首词大写）。 */
   speechStart: boolean;
-  /** NA28 校勘符号，… 代表这个词（如「⸀…」）；没有为 null。 */
-  naSigns: string | null;
-  /** 与 NA28 标点不同时 THGNT 的标点（'' = 没有标点）；相同或没有 NA28 数据时为 null。 */
-  altPunct: string | null;
   /** 工作目录的词法覆盖改过时：数据库原来的词法（morph 已是覆盖后的）。 */
   morphOriginal?: string;
   /** 词法覆盖的理由。 */
@@ -99,7 +95,7 @@ export type ParagraphBreak = { tokenId: string; bcv: number; heading: string | n
 
 const TOKEN_COLUMNS = `id, ref, bcv, ord, surface, after, translit, lemma, strong, morph,
   gloss_en as glossEn, gloss_zh as glossZh, sense, editions, text_type as textType, variant_note as variantNote, significant,
-  na_bracket as naBracket, qere, ketiv, speech_start as speechStart, na_signs as naSigns, alt_punct as altPunct`;
+  na_bracket as naBracket, qere, ketiv, speech_start as speechStart`;
 
 /** sqlite 布尔列是 0/1。 */
 function toToken(row: unknown): Token {
@@ -122,10 +118,10 @@ export class BibleDb {
     }
   }
 
-  /** 新约标点的来源：构建时给了 NA28 原文为 'NA28'，否则 'THGNT'。 */
-  punctuationSource(): 'NA28' | 'THGNT' {
+  /** 新约标点的来源：构建时给了校勘本原文为其来源（'UBS5'、'NA28'，两份都用上时 'UBS5+NA28'），否则 'THGNT'。 */
+  punctuationSource(): string {
     const row = this.db.prepare(`select value from meta where key = 'punctuation_source'`).get() as { value: string } | undefined;
-    return row?.value === 'NA28' ? 'NA28' : 'THGNT';
+    return row?.value || 'THGNT';
   }
 
   /** 读词时套用的词法覆盖（工作目录 morph-overrides.json，见 morph-overrides.ts）。 */

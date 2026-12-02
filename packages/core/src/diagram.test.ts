@@ -11,7 +11,7 @@ function token(word: number, surface: string, morph: string, extra: Partial<Toke
   return {
     id: `n44007018${String(word).padStart(3, '0')}`, ref: '', bcv: 44007018, ord: word - 1, surface, after: ' ', translit: '',
     lemma: surface, strong: 'G0001', morph, glossEn: surface, glossZh: null, sense: null, editions: ALL, textType: 'NKO',
-    variantNote: null, significant: false, naBracket: false, qere: false, ketiv: null, speechStart: false, naSigns: null, altPunct: null, ...extra,
+    variantNote: null, significant: false, naBracket: false, qere: false, ketiv: null, speechStart: false, ...extra,
   };
 }
 
@@ -172,9 +172,9 @@ test('挂接：modifies 是一段（并列的先行词）时，全段都是被�
   assert.equal(relative.link, '修饰“王ἕτερος”');
 });
 
-test('异文：只标影响翻译的；拼写差异不标', () => {
+test('新约不标异文（只用校勘本正文）', () => {
   const { words } = build();
-  assert.equal(words.n44007018006.variant, 'TR、Byz 此处无此词');
+  assert.equal(words.n44007018006.variant, null);
   assert.equal(words.n44007018012.variant, null);
 });
 

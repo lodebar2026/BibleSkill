@@ -8,7 +8,7 @@ function token(id: string, ref: string, surface: string, after: string, extra: P
   return {
     id, ref, bcv: 1001001, ord: ord++, surface, after, translit: '', lemma: '', strong: 'H0001', morph: 'HNcmsa', glossEn: '',
     glossZh: null, sense: null, editions: null, textType: 'L', variantNote: null, significant: false, naBracket: false, qere: false, ketiv: null,
-    speechStart: false, naSigns: null, altPunct: null, maculaBcv: 1001001, ...extra,
+    speechStart: false, maculaBcv: 1001001, ...extra,
   };
 }
 

@@ -158,18 +158,17 @@ function preferenceFor(sense: { key: string; strong: string; lemma: string }, pr
 const TOKEN_HEADER = 'id\ttext\tlemma\tstrong\tmorph\tgloss\tzh\tcontent';
 
 /**
- * 原文词的写法：引语开头前加 “（数据按 NA28 标点标出）；开启争议时带 NA28 校勘符号（如 ⸀καλούμενος）。
- * 标点（词后）新约按 NA28（构建时有 NA28 原文）。
+ * 原文词的写法：引语开头前加 “（数据按校勘本标点标出）。
+ * 标点（词后）新约按 UBS5 / NA28（构建时有校勘本原文）。
  */
-function tokenText(token: Token, signs = false): string {
-  const word = signs && token.naSigns ? token.naSigns.replace('…', token.surface) : token.surface;
-  return `${token.speechStart ? '“' : ''}${word}`;
+function tokenText(token: Token): string {
+  return `${token.speechStart ? '“' : ''}${token.surface}`;
 }
 
-function tokenLine(token: Token, signs = false): string {
+function tokenLine(token: Token): string {
   return [
     token.id,
-    tokenText(token, signs) + token.after.trimEnd(),
+    tokenText(token) + token.after.trimEnd(),
     token.lemma,
     token.strong,
     token.morph,
@@ -180,11 +179,11 @@ function tokenLine(token: Token, signs = false): string {
 }
 
 /** 逐词 TSV，节之间以 `# 章:节` 分隔。 */
-function tokensTsv(verses: Map<number, Token[]>, signs = false): string {
+function tokensTsv(verses: Map<number, Token[]>): string {
   const lines = [TOKEN_HEADER];
   for (const [bcv, tokens] of verses) {
     lines.push(`# ${verseLabel(bcv)}`);
-    tokens.forEach((token) => lines.push(tokenLine(token, signs)));
+    tokens.forEach((token) => lines.push(tokenLine(token)));
   }
   return lines.join('\n');
 }
@@ -274,7 +273,8 @@ function inRange(bcv: number, range: ScriptureRange): boolean {
 
 export function getPassage(deps: Deps, range: ScriptureRange) {
   const verses = rangeTokens(deps, range);
-  const variants = deps.db.variantsInRange(range.startBcv, range.endBcv);
+  // 新约不给异文（只用校勘本正文）
+  const variants = range.isOT ? deps.db.variantsInRange(range.startBcv, range.endBcv) : [];
   return {
     range: `${range.bookName} ${verseLabel(range.startBcv)}-${verseLabel([...verses.keys()].at(-1)!)}`,
     tokens: tokensTsv(verses),
@@ -283,7 +283,7 @@ export function getPassage(deps: Deps, range: ScriptureRange) {
     variants: variants.length === 0
       ? undefined
       : variants.map((variant) => `${variant.ref}\t${variant.surface}\t${variant.strong}\t${variant.glossEn}\t${variant.editions ?? ''}`).join('\n'),
-    notes: [...verses.values()].flat().filter((token) => token.variantNote).map((token) => `${token.id}: ${token.variantNote}`),
+    notes: range.isOT ? [...verses.values()].flat().filter((token) => token.variantNote).map((token) => `${token.id}: ${token.variantNote}`) : [],
   };
 }
 
@@ -315,36 +315,29 @@ export function lookupLexicon(deps: Deps, input: { strong?: string; tokenId?: st
  * 工作目录配置了校勘本工具（私有扩展）时点名让模型调用；没有时给通用做法。
  */
 /**
- * 新约的底本说明。数据库的标点已按 NA28（构建时有 NA28 原文）时不用说明，模型照 briefing 的标点做；
- * 否则才让模型自己去取 NA28 原文核对。
+ * 新约的底本说明。数据库的标点已按校勘本（构建时有 UBS5 / NA28 原文）时不用说明，模型照 briefing 的标点做；
+ * 否则才让模型自己去取校勘本原文核对。
  */
 function baseTextNote(deps: Deps, range: ScriptureRange, disputes: boolean): string | undefined {
-  return range.isOT || deps.db.punctuationSource() === 'NA28' ? undefined : na28Check(deps.criticalText, disputes);
+  return range.isOT || deps.db.punctuationSource() !== 'THGNT' ? undefined : criticalTextCheck(deps.criticalText, disputes);
 }
 
-/** 开启争议时：THGNT 与 NA28 标点不同的地方（断句的其他读法）。 */
-function punctuationVariantLines(verses: Map<number, Token[]>): string[] | undefined {
-  const name = (punct: string) => (punct ? `「${punct}」` : '无标点');
-  const lines = [...verses.values()].flat().filter((token) => token.altPunct !== null)
-    .map((token) => `${verseLabel(token.bcv)} ${token.id} ${token.surface} 后：本文${name(token.after.replace(/[\s᾽]/g, ''))}，另一种断句${name(token.altPunct!)}`);
-  return lines.length > 0 ? lines : undefined;
-}
-
-function na28Check(criticalText: CriticalTextTool | undefined, disputes: boolean): string {
-  const usage = disputes
-    ? '主切分/主译必须按 NA28 断句（THGNT、SBLGNT、Macula 的不同断句只作其他读法；跨节时 parentId 可指向下一节的子句），校勘符号（⸀ ⸂⸃ ⸋⸌ ˸ 等）标出的异文与标点异文作为争议线索，sources 记 ext:critical-text。tokens 中的标点来自 THGNT，不是 NA28。'
-    : '主切分/主译必须按 NA28 断句（跨节时 parentId 可指向下一节的子句），sources 记 ext:critical-text。tokens 中的标点来自 THGNT，不是 NA28。';
+function criticalTextCheck(criticalText: CriticalTextTool | undefined, disputes: boolean): string {
+  const usage = '主切分/主译必须按 UBS5/NA28 断句（跨节时 parentId 可指向下一节的子句），sources 记 ext:critical-text。tokens 中的标点来自 THGNT，不是 UBS5/NA28。';
   if (criticalText) {
     const args = JSON.stringify({ range: '<本次范围>', ...criticalText.args });
-    return `新约以 NA28/UBS 断句。本工作目录配置了 NA28 原文工具：先调用 ${criticalText.server} 服务器的 ${criticalText.tool}，参数 ${args}，取本范围带标点的 NA28 原文，${usage}`;
+    return `新约以 UBS5/NA28 断句。本工作目录配置了校勘本原文工具：先调用 ${criticalText.server} 服务器的 ${criticalText.tool}，参数 ${args}，取本范围带标点的原文，${usage}`;
   }
-  return '新约以 NA28/UBS 断句。先看有没有别的 MCP 服务器提供取原文的工具（名称常含 source / passage / text，有的可按版本码 na28 取经文）：'
-    + '有就直接按工具名调用（参数传 range；不要去查 MCP resources，那不是工具），返回内容标明 NA28、或带 NA28 校勘符号的就是 NA28 原文，'
-    + `${usage}没有这类工具或取不到 NA28 时，按你对 NA28/UBS 断句的了解判断${disputes ? '，拿不准就标为争议' : ''}。`;
+  return '新约以 UBS5/NA28 断句。先看有没有别的 MCP 服务器提供取原文的工具（名称常含 source / passage / text，有的可按版本码 ubs5、na28 取经文）：'
+    + '有就直接按工具名调用（参数传 range；不要去查 MCP resources，那不是工具），返回内容标明 UBS5 或 NA28 的就是校勘本原文，'
+    + `${usage}没有这类工具或取不到时，按你对 UBS5/NA28 断句的了解判断${disputes ? '，拿不准就标为争议' : ''}。`;
 }
 
-/** 影响翻译的经文异文，按节列出（切分时也要考虑，如异文改变句子结构）。 */
+/** 影响翻译的经文异文，按节列出（切分时也要考虑，如异文改变句子结构）。只给旧约：新约只用校勘本正文，不列异文。 */
 function textualVariantLines(deps: Deps, range: ScriptureRange, verses: Map<number, Token[]>): string[] | undefined {
+  if (!range.isOT) {
+    return undefined;
+  }
   const lines: string[] = [];
   for (const tokens of verses.values()) {
     for (const token of tokens.filter((item) => item.significant)) {
@@ -391,12 +384,11 @@ export async function buildAnalysisBriefing(deps: Deps, range: ScriptureRange, o
     language: range.isOT ? 'hebrew/aramaic' : 'greek',
     baseText: baseTextNote(deps, range, disputes),
     disputes: disputesBriefing(disputes),
-    tokens: tokensTsv(verses, disputes),
+    tokens: tokensTsv(verses),
     morphLegend: morphLegend(deps, verses),
     morphOverrides: morphOverrideLines(verses),
     maculaSeeds: seedsTsv(deps.db.seedsInRange(range.startBcv, range.endBcv), verses),
     textualVariants: disputes ? textualVariantLines(deps, range, verses) : undefined,
-    punctuationVariants: disputes ? punctuationVariantLines(verses) : undefined,
     ambiguityHints: disputes ? ambiguityHints(verses, deps.db.seedsInRange(range.startBcv, range.endBcv)) : undefined,
     paragraphStarts: midParagraphs.length > 0
       ? midParagraphs.map((item) => `${verseLabel(item.bcv)} ${item.tokenId} ${item.token.surface}（${paragraphLabel(item.heading)}）`)
@@ -515,7 +507,7 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
   const clauseLines = clauses.map((clause) => {
     // 自身的词；嵌在中间的子句写成「⟨1030038b⟩」
     const tokens = ownWords.get(clause.id) ?? [];
-    const pieces = tokens.map((token) => tokenText(token, withDisputes) + token.after);
+    const pieces = tokens.map((token) => tokenText(token) + token.after);
     for (const { at, clauseIds } of embedSlots(clause, clauses, tokens).reverse()) {
       pieces.splice(at, 0, `⟨${clauseIds.join(' ')}⟩ `);
     }
@@ -587,8 +579,7 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
       ? Object.fromEntries([...readings].map(([label, ids]) => [label, { clauses: ids, note: '这几句的同组可选读法要连起来才成立：各句都给 reading 相同的 alternative，连读要通' }]))
       : undefined,
     ambiguityHints: withDisputes ? ambiguityHints(verses, deps.db.seedsInRange(range.startBcv, range.endBcv)) : undefined,
-    punctuationVariants: withDisputes ? punctuationVariantLines(verses) : undefined,
-    tokens: tokensTsv(verses, withDisputes),
+    tokens: tokensTsv(verses),
     morphOverrides: morphOverrideLines(verses),
     terms,
     precedingTranslations: preceding.length > 0 ? preceding : undefined,

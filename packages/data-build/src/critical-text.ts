@@ -1,5 +1,6 @@
 /**
- * 按 NA28 正文挑新约主干的词行（可选，构建时给 --critical-text）。
+ * 按校勘本正文（UBS5 或 NA28，构建时给 --critical-text，可给多份）挑新约主干的词行。
+ * 逐节取优先的一份：UBS5 先于 NA28（SOURCE_PRIORITY）。下面以 NA28 为例说明，UBS5 同理（UBS5 正文与 NA28 基本相同，偶有不同，如徒 8:31 ὁδηγήσει）。
  *
  * TAGNT 版本列里的「NA28」并不总是 NA28：马可福音、使徒行传等卷跟的是 ECM（徒 9:8 οὐδένα、可 1:2 ἐγώ），
  * NA28 单括号里的词也常不算 NA28（徒 9:12 [ἐν ὁράματι]）。NA28 的读法几乎都在 TAGNT 的某一行里（本行读法或异文列里的读法），
@@ -34,10 +35,42 @@ export function sameWord(a: string, b: string): boolean {
   return a === b || ((a.length - b.length) ** 2 === 1 && (a.startsWith(b) || b.startsWith(a)) && /[νσ]$/.test(a.length > b.length ? a : b));
 }
 
-/** NA28 原文文件：{ "<bcv>": "<带校勘符号的一节经文>" }，由 scripts/fetch-critical-text.mjs 生成。 */
-export function loadCriticalText(file: string): Map<number, string> {
-  const data = JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>;
-  return new Map(Object.entries(data).map(([bcv, text]) => [Number(bcv), text]));
+/** 一节校勘本原文与它的来源（UBS5 / NA28 …）。 */
+export type CriticalVerse = { text: string; source: string };
+
+/** 来源的优先级：排在前面的优先；没列出的排在最后，按给出的先后。 */
+export const SOURCE_PRIORITY = ['UBS5', 'NA28'];
+
+/**
+ * 校勘本原文文件，由 scripts/fetch-critical-text.mjs 生成：{ "source": "UBS5", "verses": { "<bcv>": "<一节经文>" } }；
+ * 节号用 NA 节号。旧格式（直接是 { "<bcv>": … }）当作 NA28。
+ */
+export function loadCriticalText(file: string): { source: string; verses: Map<number, string> } {
+  const data = JSON.parse(readFileSync(file, 'utf8')) as { source?: unknown; verses?: Record<string, string> } & Record<string, unknown>;
+  const verses = typeof data.verses === 'object' && data.verses !== null ? data.verses : data as Record<string, string>;
+  const source = typeof data.source === 'string' && data.source ? data.source : 'NA28';
+  return {
+    source,
+    verses: new Map(Object.entries(verses).filter(([bcv, text]) => /^\d+$/.test(bcv) && typeof text === 'string' && text.trim()).map(([bcv, text]) => [Number(bcv), text])),
+  };
+}
+
+/** 多份校勘本合并：每节取优先级最高、有这一节的那份。 */
+export function mergeCriticalTexts(texts: Array<{ source: string; verses: Map<number, string> }>): Map<number, CriticalVerse> {
+  const rank = (source: string) => {
+    const index = SOURCE_PRIORITY.indexOf(source);
+    return index >= 0 ? index : SOURCE_PRIORITY.length;
+  };
+  const ordered = texts.map((item, order) => ({ ...item, order })).sort((a, b) => rank(a.source) - rank(b.source) || a.order - b.order);
+  const merged = new Map<number, CriticalVerse>();
+  for (const { source, verses } of ordered) {
+    for (const [bcv, text] of verses) {
+      if (!merged.has(bcv)) {
+        merged.set(bcv, { text, source });
+      }
+    }
+  }
+  return merged;
 }
 
 /**

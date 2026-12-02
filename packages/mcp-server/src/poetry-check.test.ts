@@ -9,7 +9,7 @@ function token(word: number, morpheme = 1, after = ' '): Token {
   return {
     id: `o19001002${String(word).padStart(3, '0')}${morpheme}`, ref: '', bcv: BCV, ord: word, surface: `w${word}.${morpheme}`, after,
     translit: '', lemma: '', strong: 'H1234', morph: 'HNcmsa', glossEn: '', glossZh: null, sense: null, editions: null, textType: 'L',
-    variantNote: null, significant: false, naBracket: false, qere: false, ketiv: null, speechStart: false, naSigns: null, altPunct: null,
+    variantNote: null, significant: false, naBracket: false, qere: false, ketiv: null, speechStart: false,
   };
 }
 const tokens = [token(1), token(2), token(3), token(4), token(5, 1, ''), token(5, 2), token(6), token(7), token(8, 1, '׃ ')];

@@ -7,7 +7,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { bookByStepCode, editionNames, ntTokenId, otTokenId, toBcv } from '@bs/core';
-import { type RowChoice, selectRows } from './critical-text.js';
+import { type CriticalVerse, type RowChoice, selectRows } from './critical-text.js';
 
 export type Report = (kind: string, ref: string, detail: string) => void;
 
@@ -85,10 +85,8 @@ export type TokenRow = {
   qere: boolean;
   /** 旧约写型（Ketiv）原文，记在读型词（或有写无读处前一个词）的末语素上；没有为 null。 */
   ketiv: string | null;
-  /** 以下三项由 na-punctuation.ts 按 NA28 原文填（构建时给了 --critical-text）。 */
+  /** 引语从这个词开始，由 critical-punctuation.ts 按校勘本原文标（构建时给了 --critical-text）。 */
   speechStart: boolean;
-  naSigns: string | null;
-  altPunct: string | null;
   /** 映射 Macula 时用的节号（旧约希伯来节号、新约 NA 节号）。 */
   maculaBcv: number;
   /** 词行本身的版本（NA28 读法顶替进主干时与 editions 不同）；对齐 Macula（SBLGNT）看这个词位在不在 SBL。 */
@@ -301,8 +299,6 @@ export function parseTahot(filePath: string, report: Report, onToken: (row: Toke
         qere: ref.type.startsWith('Q'),
         ketiv: ref.type.startsWith('Q') && isLast ? ketivOf(meaningVar, spellingVar) : null,
         speechStart: false,
-        naSigns: null,
-        altPunct: null,
         maculaBcv,
       });
     });
@@ -400,9 +396,11 @@ const ALL_EDITIONS = ['NA28', 'NA27', 'Tyn', 'SBL', 'WH', 'Treg', 'TR', 'Byz'];
 
 /**
  * 一节里各行进不进主干、用哪个读法：默认按 TAGNT 版本列（本行属 NA28 用本行读法，否则用异文列里的 NA28 读法，都没有就记为异文）；
- * 给了 NA28 原文（criticalText）时按它改挑，见 critical-text.ts。
+ * 给了校勘本原文（criticalText，UBS5 或 NA28）时按它改挑，见 critical-text.ts。
  */
-function chooseVerse(rows: TagntRow[], text: string | undefined, report: Report): RowChoice[] {
+function chooseVerse(rows: TagntRow[], critical: CriticalVerse | undefined, report: Report): RowChoice[] {
+  const text = critical?.text;
+  const source = critical?.source ?? 'NA28';
   const fallback = rows.map((row): RowChoice => (row.inNa28 ? 'own' : row.alternative ? 'alt' : null));
   if (text === undefined || rows.length === 0) {
     return fallback;
@@ -415,23 +413,23 @@ function chooseVerse(rows: TagntRow[], text: string | undefined, report: Report)
     universal: ALL_EDITIONS.every((edition) => editionNames(row.editions).includes(edition)),
   })), text);
   if (selection.kind === 'unmatched') {
-    report('nt-critical-unmatched', where, `NA28 有 ${selection.missing} 个词在 TAGNT 的词行里对不上（拼写、词序或分节不同），本节照 TAGNT`);
+    report('nt-critical-unmatched', where, `${source} 有 ${selection.missing} 个词在 TAGNT 的词行里对不上（拼写、词序或分节不同），本节照 TAGNT`);
   } else if (selection.kind === 'renumbered') {
-    report('nt-critical-unmatched', where, `NA28 本节没有八个版本都有的 ${selection.words.join(' ')}（分节不同），本节照 TAGNT`);
+    report('nt-critical-unmatched', where, `${source} 本节没有八个版本都有的 ${selection.words.join(' ')}（分节不同），本节照 TAGNT`);
   } else if (selection.kind === 'changed') {
     const reading = (row: TagntRow, choice: RowChoice) => (choice === 'alt' ? row.alternative!.reading.surface : row.surface);
     const changed = rows.map((row, i) => ({ row, from: fallback[i], to: selection.choices[i] })).filter(({ from, to }) => from !== to);
     const added = changed.filter(({ to }) => to !== null).map(({ row, to }) => reading(row, to));
     const removed = changed.filter(({ from }) => from !== null).map(({ row, from }) => reading(row, from));
-    report('nt-critical-text', where, `按 NA28 改挑：进 ${added.join(' ') || '—'}；出 ${removed.join(' ') || '—'}`);
+    report('nt-critical-text', where, `按 ${source} 改挑：进 ${added.join(' ') || '—'}；出 ${removed.join(' ') || '—'}`);
     return selection.choices;
   }
   return fallback;
 }
 
-/** criticalText：NA28 原文（bcv → 一节经文），有就按它挑主干的词行。 */
+/** criticalText：校勘本原文（bcv → 一节经文与来源），有就按它挑主干的词行。 */
 export function parseTagnt(filePath: string, report: Report, onToken: (row: TokenRow) => void, onVariant: (row: VariantRow) => void,
-  criticalText?: Map<number, string>): void {
+  criticalText?: Map<number, CriticalVerse>): void {
   let ord = 0;
   let lastWord = 0;
   const numbering = new VerseWordNumbering(report);
@@ -497,8 +495,6 @@ export function parseTagnt(filePath: string, report: Report, onToken: (row: Toke
       qere: false,
       ketiv: null,
       speechStart: false,
-      naSigns: null,
-      altPunct: null,
       maculaBcv,
     });
   };

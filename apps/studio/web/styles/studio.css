@@ -29,9 +29,6 @@ code:where(:not(.bs-diagram *)) { font-size: 12px; background: var(--accent-bg);
 .row:where(:not(.bs-diagram *)) { display: flex; align-items: center; gap: 6px; }
 
 #top { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
-#top .range { display: flex; gap: 4px; }
-#top .range input { width: 220px; }
-#top .title { color: var(--muted); }
 
 #layout { --side: 420px; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) var(--side); grid-template-rows: minmax(0, 1fr); grid-template-areas: "main side"; min-height: 0; }
 #stage { grid-area: main; }

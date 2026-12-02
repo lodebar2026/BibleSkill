@@ -17,11 +17,6 @@
     <button type="button" id="refNext" disabled>›</button>
     <div id="refPop" class="ref-pop" hidden></div>
   </div>
-  <form id="rangeForm" class="range">
-    <input id="rangeInput" placeholder="经文范围，如 徒 13 或 徒 13:38-41" autocomplete="off">
-    <button type="submit">打开</button>
-  </form>
-  <span id="title" class="title"></span>
   <span class="spacer"></span>
   <button type="button" id="jobOpen" class="primary">译读</button>
   <button type="button" id="sideToggle" title="收起右侧面板（⌘\）" aria-pressed="true">面板 ▸</button>
@@ -30,7 +25,7 @@
   <main id="stage">
     <div id="pickBar" class="pick-bar" hidden><span id="pickText"></span><button type="button" id="pickCancel">取消</button></div>
     <div id="diagram" role="region" aria-label="结构图" tabindex="-1" hidden></div>
-    <div id="empty" class="empty">从顶栏书卷菜单选一章，或在上方输入经文范围。</div>
+    <div id="empty" class="empty">从顶栏书卷菜单选一章。</div>
     <section id="logView" class="log-view" hidden aria-label="完整记录">
       <header><b id="logTitle"></b> <span id="logStatus" class="muted small"></span><span class="spacer"></span>
         <label class="inline small"><input type="checkbox" id="logFollow" checked> 跟随最新</label>

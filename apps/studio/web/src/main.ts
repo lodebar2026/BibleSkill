@@ -26,8 +26,6 @@ async function openRange(range: string): Promise<void> {
     toast((error as Error).message, 'error');
     return;
   }
-  $<HTMLInputElement>('#rangeInput').value = state.range!;
-  $('#title').textContent = state.data ? `${state.data.bookName} · ${state.clauses().length} 个子句` : '';
   markCurrent();
   showRange(state.range);
   dispatchEvent(new CustomEvent('bs:range'));
@@ -109,11 +107,6 @@ function setup(): void {
     void openRange(range).then(() => dispatchEvent(new CustomEvent('bs:session', { detail: { id: sessionId } })));
   });
   $('#workdir').addEventListener('click', () => void chooseWorkdir());
-  $<HTMLFormElement>('#rangeForm').addEventListener('submit', (event) => {
-    event.preventDefault();
-    const value = $<HTMLInputElement>('#rangeInput').value.trim();
-    if (value) void openRange(value);
-  });
   void start().catch((error: Error) => toast(error.message, 'error'));
 }
 

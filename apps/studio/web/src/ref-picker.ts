@@ -63,7 +63,9 @@ function renderPop(): void {
 function renderBar(): void {
   const { book, chapter } = current();
   $('#refBook').textContent = book ? book.bookName : '选择书卷';
-  $('#refChapter').textContent = book && chapter ? String(chapter) : '';
+  // 不是整章（译读一小段后打开的 徒 13:38-41）时写出范围本身
+  const span = state.range?.replace(/^\S+\s+/, '') ?? '';
+  $('#refChapter').textContent = book && chapter ? (/[:\-–]/.test(span) ? span : String(chapter)) : '';
   const nav = (id: string, target: number | null, label: string) => {
     const button = $<HTMLButtonElement>(id);
     const ok = Boolean(book && target && target >= 1 && target <= book.chapters);

@@ -24,3 +24,4 @@ export * from './poetry-schema.js';
 export * from './poetry.js';
 export * from './poetry-pattern.js';
 export * from './diagram-poetry.js';
+export * from './poetry-edit.js';

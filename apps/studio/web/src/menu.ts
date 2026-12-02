@@ -6,7 +6,7 @@ import { showReview } from './panels/review.js';
 import { state } from './state.js';
 import { showTab } from './tabs.js';
 
-type Item = { label: string; run: () => unknown; hint?: string } | 'sep';
+export type Item = { label: string; run: () => unknown; hint?: string } | 'sep';
 
 function items(clauseId: string, wordId?: string): Item[] {
   const clause = state.clause(clauseId);
@@ -53,8 +53,12 @@ async function reparent(clauseId: string): Promise<void> {
 }
 
 export function openMenu(at: { x: number; y: number }, clauseId: string, wordId?: string): void {
+  showMenu(at, items(clauseId, wordId));
+}
+
+/** 在 at 处弹出一列菜单项（诗行视图的菜单、二级菜单也用它）。 */
+export function showMenu(at: { x: number; y: number }, list: Item[]): void {
   const menu = $('#menu');
-  const list = items(clauseId, wordId);
   menu.innerHTML = list.map((item, index) => (item === 'sep' ? '<hr>'
     : `<button type="button" data-index="${index}" title="${esc(item.hint ?? '')}">${esc(item.label)}</button>`)).join('');
   menu.hidden = false;

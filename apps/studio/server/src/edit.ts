@@ -27,8 +27,11 @@ import {
   type ClauseLogic,
   type ClauseText,
   type Rendering,
+  applyPoetryOp,
+  toggleBreak,
+  type PoetryOp,
 } from '@bs/core';
-import { editClauseAnalysis, editTranslation } from '@bs/mcp-server/edit';
+import { editClauseAnalysis, editPoetry, editTranslation } from '@bs/mcp-server/edit';
 import { markReviewed } from '@bs/mcp-server/service';
 import { HttpError } from './http.js';
 import type { Workspace } from './workspace.js';
@@ -53,6 +56,8 @@ export type TextOp =
 export type EditRequest = { bookName: string; chapter: number; versions: Record<string, number> } & (
   | { target: 'clauses'; op: ClauseOp }
   | { target: 'texts'; op: TextOp }
+  /** 诗行与联：versions 是 { poetry: 版本号 }。 */
+  | { target: 'poetry'; op: PoetryOp }
 );
 
 function chapterWords(ws: Workspace, bookName: string, chapter: number): Array<{ id: string }> {
@@ -123,6 +128,15 @@ export async function applyEdit(ws: Workspace, request: EditRequest) {
   const store = ws.deps.store;
   const entities = await store.readClauseEntities(bookName, chapter);
   try {
+    if (request.target === 'poetry') {
+      const { version, ...content } = await store.readPoetry(bookName, chapter);
+      const op = request.op;
+      const words = op.kind === 'toggleBreak'
+        ? chapterWords(ws, bookName, chapter).map((word) => word.id).filter((id) => id.slice(1, 9) === op.wordId.slice(1, 9))
+        : [];
+      const after = op.kind === 'toggleBreak' ? toggleBreak(content, op.wordId, words) : applyPoetryOp(content, op);
+      return await editPoetry(ws.deps, bookName, chapter, after, request.versions.poetry ?? version);
+    }
     if (request.target === 'clauses') {
       const after = applyClauseOp(ws, bookName, chapter, entities, request.op);
       const { entities: finalized, verses } = finalizeClauses(entities, after);

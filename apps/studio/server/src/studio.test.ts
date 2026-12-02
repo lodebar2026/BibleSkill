@@ -109,6 +109,25 @@ test('编辑走提交校验：没有子句分析的节不能存译文', { skip }
   assert.match(json.error, /1001001a|子句/);
 });
 
+test('诗行编辑：分行后联的成员跟着改号；版本号不对 409；越出诗的范围被校验拒绝', { skip }, async () => {
+  const file = path.join(dir, 'wd', BOOK, 'ch02', 'poetry.json');
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify({
+    version: 0, spans: [{ first: 'o010020230031', last: 'o010020230151' }], breaks: ['o010020230083'],
+    strophes: [{ members: ['1002023.1', '1002023.2'], links: [] }], stanzas: [], devices: [], chiasms: [], quotes: [],
+  }));
+  const edit = (op: unknown, version: number) => call('/api/edit', { bookName: BOOK, chapter: 2, versions: { poetry: version }, target: 'poetry', op });
+  const split = await edit({ kind: 'toggleBreak', wordId: 'o010020230042' }, 0);
+  assert.equal(split.status, 200, JSON.stringify(split.json));
+  assert.deepEqual(split.json.errors, []);
+  const saved = JSON.parse(readFileSync(file, 'utf8'));
+  assert.deepEqual(saved.breaks, ['o010020230042', 'o010020230083']);
+  assert.deepEqual(saved.strophes[0].members, ['1002023.1', '1002023.3']);
+  assert.equal((await edit({ kind: 'toggleBreak', wordId: 'o010020230063' }, 0)).status, 409);
+  const outside = await edit({ kind: 'toggleBreak', wordId: 'o010020230011' }, saved.version);
+  assert.ok(outside.json.errors.length > 0);
+});
+
 test('撤销时本轮改过的地方之后又被改了：409，不覆盖', { skip }, async () => {
   const { json: started } = await call('/api/chat', { range: '创 1:1', message: '改', model: 'claude:sonnet' });
   const turn = await waitTurn(started.sessionId, 0);

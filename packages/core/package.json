@@ -41,6 +41,10 @@
     "./markdown": {
       "types": "./dist/markdown.d.ts",
       "import": "./dist/markdown.js"
+    },
+    "./poetry-schema": {
+      "types": "./dist/poetry-schema.d.ts",
+      "import": "./dist/poetry-schema.js"
     }
   },
   "scripts": {

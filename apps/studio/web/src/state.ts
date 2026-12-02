@@ -1,11 +1,11 @@
 /**
  * 界面状态：当前范围、这几章的子句与译文（带版本号）、选中的子句；变了通知各面板。
  */
-import type { ClauseEntity, ClauseText } from '@bs/core';
+import type { ClauseEntity, ClauseText, PoetryFile } from '@bs/core';
 import { api } from './api.js';
 
 export type Word = { id: string; bcv: number; text: string; after: string; gloss: string };
-export type ChapterData = { chapter: number; entities: ClauseEntity[]; texts: ClauseText[] };
+export type ChapterData = { chapter: number; entities: ClauseEntity[]; texts: ClauseText[]; poetry: PoetryFile };
 export type RangeData = { bookName: string; isOT: boolean; startBcv: number; endBcv: number; chapters: ChapterData[]; words: Word[] };
 export type ServerState = {
   workdir: string | null;
@@ -91,8 +91,11 @@ class AppState {
     }
   }
 
-  /** 这一章各子句、译文行的版本号（编辑时作乐观锁）。 */
-  versions(chapter: ChapterData, target: 'clauses' | 'texts'): Record<string, number> {
+  /** 这一章各子句、译文行的版本号（编辑时作乐观锁）；诗行与联整章一个版本号。 */
+  versions(chapter: ChapterData, target: 'clauses' | 'texts' | 'poetry'): Record<string, number> {
+    if (target === 'poetry') {
+      return { poetry: chapter.poetry.version };
+    }
     return target === 'clauses'
       ? Object.fromEntries(chapter.entities.map((clause) => [clause.id, clause.version]))
       : Object.fromEntries(chapter.texts.map((text) => [`${text.bcv}${text.sub}`, text.version]));

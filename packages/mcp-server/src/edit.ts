@@ -8,8 +8,11 @@ import {
   parseScriptureRange,
   type ClauseEntity,
   type ClauseText,
+  type PoetryContent,
   type VersionExpectation,
 } from '@bs/core';
+import { chapterContext } from './poetry-briefing.js';
+import { checkPoetryContent } from './poetry-check.js';
 import { toSubmission } from './review.js';
 import { submitClauseAnalysis, submitTranslation, type Deps } from './service.js';
 
@@ -86,4 +89,19 @@ export async function editTranslation(deps: Deps, bookName: string, chapter: num
   }
   const range = chapterRange(bookName, chapter, texts.map((text) => text.bcv));
   return submitTranslation(deps, range, texts.map(toSubmission), { expected, origin: 'human' });
+}
+
+/**
+ * 编辑器改诗行与联：整章的 poetry 换成 content，走分析提交时同一套校验（checkPoetryContent），带版本号乐观锁。
+ * 返回形态同 editTranslation：writtenVerses 是改动涉及的章，errors 是校验没过的原因。
+ */
+export async function editPoetry(deps: Deps, bookName: string, chapter: number, content: PoetryContent, expectedVersion: number) {
+  const range = parseScriptureRange(`${bookName} ${chapter}`);
+  const { ctx } = await chapterContext(deps, range);
+  const { errors } = checkPoetryContent(content, ctx);
+  if (errors.length > 0) {
+    return { writtenVerses: [], errors: [{ verse: `${chapter} 章诗行`, messages: errors }] };
+  }
+  await deps.store.writePoetry(bookName, chapter, content, expectedVersion);
+  return { writtenVerses: [`${chapter} 章诗行`], errors: [] };
 }

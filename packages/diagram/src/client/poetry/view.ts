@@ -18,6 +18,8 @@ function chipEl(chip: Chip, strophe: number | null): HTMLElement {
   const el = document.createElement('div');
   const chain = chip.chain;
   el.className = `chip${chip.role ? ` r-${chip.role}` : ''}${chip.fronted ? ' front' : ''}${chain !== null ? ' paired' : ''}`;
+  // 编辑器用：右键、点选时知道是哪一句、哪一行
+  el.dataset.clause = chip.clauseId;
   if (chain !== null && strophe !== null) {
     el.dataset.chain = `${strophe}:${chain}`;
     el.style.setProperty('--pc', `var(--p${chain % 8})`);
@@ -123,6 +125,7 @@ function colonRow(colon: Colon, strophe: DiagramStrophe | null, grid: { columns:
 function cellEl(chips: Chip[], colon: Colon, member: number, column: number | null): HTMLElement {
   const cell = document.createElement('div');
   cell.className = 'ccell';
+  cell.dataset.colon = colon.id;
   if (column !== null) {
     cell.style.gridRow = String(member + 2);
     cell.style.gridColumn = String(column);

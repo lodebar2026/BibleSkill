@@ -117,7 +117,7 @@ export function createStudio(options: StudioOptions): { server: Server; close():
         const range = rangeOf(query('range'));
         const chapters = [];
         for (let chapter = Math.floor(range.startBcv / 1000) % 1000; chapter <= Math.floor(range.endBcv / 1000) % 1000; chapter += 1) {
-          chapters.push({ chapter, entities: await ws.deps.store.readClauseEntities(range.bookName, chapter), texts: await ws.deps.store.readClauseTexts(range.bookName, chapter) });
+          chapters.push({ chapter, entities: await ws.deps.store.readClauseEntities(range.bookName, chapter), texts: await ws.deps.store.readClauseTexts(range.bookName, chapter), poetry: await ws.deps.store.readPoetry(range.bookName, chapter) });
         }
         const words = ws.deps.db.tokensInRange(range.startBcv, range.endBcv).map((token) => ({ id: token.id, bcv: token.bcv, text: token.surface, after: token.after, gloss: token.glossZh ?? token.glossEn }));
         return sendJson(response, 200, { bookName: range.bookName, isOT: range.isOT, startBcv: range.startBcv, endBcv: range.endBcv, chapters, words });

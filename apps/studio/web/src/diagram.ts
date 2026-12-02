@@ -7,12 +7,15 @@ import { mountDiagram } from '@bs/diagram/client';
 import { api } from './api.js';
 import { $, toast } from './dom.js';
 import { openMenu } from './menu.js';
+import { openPoemMenu, type PoemTarget } from './poem-menu.js';
 import { showReview } from './panels/review.js';
 import { state } from './state.js';
 
 const host = () => $('#diagram');
 
-type Pick = { kind: 'clause' | 'word'; resolve: (value: { clauseId: string; wordId?: string } | null) => void };
+/** 点选的结果；在诗行视图里点的还带上诗行与整个成分块的词。 */
+export type Picked = { clauseId: string; wordId?: string; colonId?: string; chipWords?: string[] };
+type Pick = { kind: 'clause' | 'word'; resolve: (value: Picked | null) => void };
 let picking: Pick | null = null;
 let unmount: (() => void) | null = null;
 /** 每次载图加一；回来的数据不是最新一次请求的就丢掉。 */
@@ -20,6 +23,19 @@ let loading = 0;
 
 function boxOf(target: EventTarget | null): HTMLElement | null {
   return (target as Element | null)?.closest?.('[data-box]') as HTMLElement | null;
+}
+
+/** 诗行视图里的位置：哪一行、哪个成分块（成分块记着所属子句）。 */
+function poemOf(target: EventTarget | null): (PoemTarget & { clauseId?: string }) | null {
+  const el = target as Element | null;
+  const colon = el?.closest?.('.poem [data-colon]') as HTMLElement | null;
+  if (!colon) return null;
+  const chip = el!.closest('.chip[data-clause]') as HTMLElement | null;
+  return {
+    colonId: colon.dataset.colon!,
+    wordId: wordOf(target)?.dataset.id,
+    ...(chip ? { clauseId: chip.dataset.clause!, chipWords: [...chip.querySelectorAll<HTMLElement>('.w[data-id]')].map((w) => w.dataset.id!) } : {}),
+  };
 }
 
 function wordOf(target: EventTarget | null): HTMLElement | null {
@@ -92,7 +108,7 @@ export function reloadDiagram(): void {
   if (state.range) void load(state.range, true);
 }
 
-function finishPick(value: { clauseId: string; wordId?: string } | null): void {
+function finishPick(value: Picked | null): void {
   if (!picking) return;
   const { resolve } = picking;
   picking = null;
@@ -102,7 +118,7 @@ function finishPick(value: { clauseId: string; wordId?: string } | null): void {
 }
 
 /** 在图上点一个子句框（或一个词）；Esc、取消时为 null。 */
-export function pick(kind: 'clause' | 'word', prompt: string): Promise<{ clauseId: string; wordId?: string } | null> {
+export function pick(kind: 'clause' | 'word', prompt: string): Promise<Picked | null> {
   finishPick(null);
   $('#pickText').textContent = prompt;
   $('#pickBar').hidden = false;
@@ -119,8 +135,18 @@ export function setupDiagram(): void {
       event.stopPropagation();
       const word = wordOf(event.target);
       if (picking.kind === 'word' && !word) return;
+      const poem = poemOf(event.target);
+      if (poem?.clauseId) {
+        finishPick({ ...poem, clauseId: poem.clauseId });
+        return;
+      }
       if (!box) return;
       finishPick({ clauseId: box.dataset.box!, wordId: word?.dataset.id });
+      return;
+    }
+    const poem = poemOf(event.target);
+    if (poem?.clauseId) {
+      state.select(poem.clauseId);
       return;
     }
     // 框头「待复核」：打开复核页显示原因（确认要在复核页另点）
@@ -133,6 +159,13 @@ export function setupDiagram(): void {
     }
   }, true);
   el.addEventListener('contextmenu', (event) => {
+    const poem = poemOf(event.target);
+    if (poem && !picking) {
+      event.preventDefault();
+      if (poem.clauseId) state.select(poem.clauseId);
+      openPoemMenu({ x: event.clientX, y: event.clientY }, poem);
+      return;
+    }
     const box = boxOf(event.target);
     if (!box || picking) return;
     event.preventDefault();

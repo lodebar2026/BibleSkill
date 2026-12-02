@@ -5,7 +5,8 @@ import { state } from './state.js';
 
 type EditResult = { writtenVerses: string[]; errors: Array<{ verse: string; messages: string[] }>; needsReview?: unknown[]; translatedVerses?: string[] };
 
-export async function edit(target: 'clauses' | 'texts', clauseOrKey: string, op: Record<string, unknown>): Promise<boolean> {
+/** clauseOrKey 用来找章：子句 id、译文行 key，或诗行 id（bcv.n）。 */
+export async function edit(target: 'clauses' | 'texts' | 'poetry', clauseOrKey: string, op: Record<string, unknown>): Promise<boolean> {
   const chapter = state.chapterOf(clauseOrKey);
   if (!chapter || !state.data) {
     toast('这一句不在当前打开的范围里', 'error');

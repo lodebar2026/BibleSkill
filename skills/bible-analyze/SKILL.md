@@ -12,7 +12,7 @@ description: 圣经原文子句切分。当用户要求分析、切分、断句�
 3. 句型说明：旧约读 [references/clause-type-guidance-hebrew.md](references/clause-type-guidance-hebrew.md)（新约不分句型）
 4. briefing 带 `poetry`（诗歌体裁、诗行种子，或新约的修辞提示）时读 [references/poetry-genre.md](references/poetry-genre.md) 的「分析」与「新约」
 
-异文与解经争议默认不处理。用户在请求里要求标出异文或争议（如“带争议”“看异文”“标出不同读法”）时，给本流程的 briefing、提交都传 `disputes: true`，并读 [references/disputes.md](references/disputes.md)。
+解经争议默认不处理。用户在请求里要求标出争议（如“带争议”“标出不同读法”）时，给本流程的 briefing、提交都传 `disputes: true`，并读 [references/disputes.md](references/disputes.md)。
 
 执行顺序：
 

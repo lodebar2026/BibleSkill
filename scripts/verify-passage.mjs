@@ -163,7 +163,7 @@ try {
   });
   check('约 1:3 把 οὐδὲ ἓν 切离谓词被拦', split.writtenVerses.length === 0 && /切走/.test(JSON.stringify(split.errors)), split.errors[0]?.messages[0]?.slice(0, 70));
 
-  // 争议：约一 5:7 只见于 TR 的整段应出现在 disputes 里
+  // 争议：默认不处理，开启时也不列经文异文（约一 5:7 只见于 TR 的整段不出现）
   await call('submit_clause_analysis', {
     range: '约一 5:7',
     clauses: [{ id: '62005007a', firstWordId: 'n62005007001', lastWordId: 'n62005007005', verbRange: 'n62005007003', subjectRange: 'n62005007004-n62005007005', seedDiff: '测试' }],
@@ -171,7 +171,7 @@ try {
   const plain = await call('build_translation_briefing', { range: '约一 5:7' });
   check('默认不处理争议：briefing 不带 disputes 线索', !plain.clauses[0].disputes && plain.disputes?.enabled === false, JSON.stringify(plain.disputes));
   const comma = await call('build_translation_briefing', { range: '约一 5:7', disputes: true });
-  check('约一 5:7 的 TR 异文列入 disputes', JSON.stringify(comma.clauses[0].disputes ?? {}).includes('TR'), JSON.stringify(comma.clauses[0].disputes ?? {}).slice(0, 90));
+  check('开启争议也不列约一 5:7 的 TR 异文', !comma.clauses[0].disputes, JSON.stringify(comma.clauses[0].disputes ?? {}).slice(0, 90));
 
   const nt = await call('get_passage', { range: 'John 1:1' });
   const ntRows = nt.tokens.split('\n').filter((line) => line.startsWith('n'));

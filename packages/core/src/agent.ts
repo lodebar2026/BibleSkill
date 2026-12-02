@@ -25,7 +25,7 @@ export const TASK_SKILLS: Record<SkillTask, string> = { analyze: 'bible-analyze'
 
 /** 译读一步的请求：范围、是否标出争议。 */
 export function taskAsk(task: SkillTask, range: string, disputes = false): string {
-  const disputesAsk = disputes ? '，并标出异文与解经争议（briefing 与提交都传 disputes: true）' : '';
+  const disputesAsk = disputes ? '，并标出解经争议（briefing 与提交都传 disputes: true）' : '';
   return task === 'analyze'
     ? `切分 ${range}${disputesAsk}。完成后用一段话总结切分结果${disputes ? '与标为 ambiguous 的地方' : ''}。`
     : `翻译 ${range}${disputesAsk}。完成后用一段话总结译文${disputes ? '、争议' : ''}与取舍。`;

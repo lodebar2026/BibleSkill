@@ -34,7 +34,6 @@ function card(id: string): string {
   const lexicon = D.lexicon[word.strong] ?? [];
   return `<button class="x" type="button" aria-label="关闭">×</button>
       <div><span class="lemma o">${esc(word.lemma)}</span> <span class="hint">${esc(word.translit)} · ${esc(word.strong)} · ${Math.floor(word.bcv / 1000) % 1000}:${word.bcv % 1000}</span></div>
-      ${word.variant ? `<div class="warn">异文：${orig(word.variant)}</div>` : ''}
       ${word.qere ? `<div class="hint">读型（Qere）：按马所拉的读法读${word.ketiv ? `；写型 <span class="o">${esc(word.ketiv)}</span>` : ''}</div>`
         : word.ketiv ? `<div class="hint">此词后有写型 <span class="o">${esc(word.ketiv)}</span>，写而不读</div>` : ''}
       <dl>

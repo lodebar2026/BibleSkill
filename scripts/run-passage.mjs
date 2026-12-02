@@ -13,7 +13,7 @@
  *   --step analyze|translate|all   只跑一步（默认 all）
  *   --analyze <spec> / --translate <spec>   本次临时换模型
  *   --no-skip-permissions          agy 不加 --dangerously-skip-permissions（需已在 agy 设置里放行 bibleskill 工具）
- *   --disputes                     本次标出异文与解经争议（默认按 style.md，一般不处理）
+ *   --disputes                     本次标出解经争议（默认按 style.md，一般不处理）
  *   --skip-done                    跳过已分析 / 已翻译的块（中断后接着做）
  *
  * 范围可以只写书名（整卷）。长的范围按段首切块（core/chunks.ts，约 15 节一块），每块单独调一次模型，先分析再翻译。

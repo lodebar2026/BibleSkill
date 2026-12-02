@@ -46,20 +46,6 @@ export function editionNames(editions: string | null | undefined): string[] {
   return editions ? editions.split('+').map((edition) => edition.replace(/[«»]\d+$/, '')) : [];
 }
 
-export type VariantToken = {
-  ref: string;
-  bcv: number;
-  wordNo: number;
-  posId: string;
-  significant: boolean;
-  surface: string;
-  strong: string;
-  morph: string;
-  glossEn: string;
-  editions: string | null;
-  textType: string;
-};
-
 export type SeedClause = {
   seedId: string;
   bcvFirst: number;
@@ -148,15 +134,6 @@ export class BibleDb {
       }
     }
     return result;
-  }
-
-  variantsInRange(startBcv: number, endBcv: number): VariantToken[] {
-    return this.db
-      .prepare(`select ref, bcv, word_no as wordNo, pos_id as posId, significant, surface, strong, morph, gloss_en as glossEn,
-          editions, text_type as textType
-        from variant_token where bcv between ? and ? order by bcv, pos_id`)
-      .all(startBcv, endBcv)
-      .map((row) => ({ ...(row as unknown as VariantToken), significant: (row as { significant: number }).significant === 1 }));
   }
 
   /** 这些词在短语树上的位置；没挂上树的词（未对齐、NA28 有而 SBL 没有）不在结果里。 */

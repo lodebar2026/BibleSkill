@@ -62,7 +62,7 @@
     <label>分析模型 <select name="analyzeModel"></select></label>
     <label>翻译模型 <select name="translateModel"></select></label>
     <label class="inline"><input type="checkbox" name="skipDone" checked> 跳过已做完的段（中断后再跑就是接着做；要重做已有的分析、译文就取消勾选）</label>
-    <label class="inline"><input type="checkbox" name="disputes"> 标出异文与解经争议</label>
+    <label class="inline"><input type="checkbox" name="disputes"> 标出解经争议</label>
     <p class="hint">默认选中工作目录 config.json 的 models。长的范围按段首分块（约 15 节一块，有分段数据时按它，旧约没有时按 MT 的 פ / ס），每块单独调一次模型，先分析再翻译。完成后在「对话」里可以接着说要怎么改。</p>
     <div class="actions">
       <button type="button" value="cancel" id="jobCancel">取消</button>

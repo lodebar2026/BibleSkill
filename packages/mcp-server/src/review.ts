@@ -20,7 +20,6 @@ import {
   type GlossaryEntry,
   type ParagraphStart,
   type Token,
-  type VariantToken,
 } from '@bs/core';
 import { checkRenderings } from './consistency.js';
 import { collectDisputes } from './disputes.js';
@@ -85,16 +84,15 @@ export function reviewChapter(input: {
   entities: ClauseEntity[];
   texts: ClauseText[];
   tokensByVerse: Map<number, Token[]>;
-  variants: VariantToken[];
   glossary: GlossaryEntry[];
   /** 当前档位。 */
   level?: number;
-  /** 是否复查争议（未处理的 ambiguous / 异文，人工复核列 ambiguous）；默认复查。 */
+  /** 是否复查争议（未处理的 ambiguous，人工复核列 ambiguous）；默认复查。 */
   disputes?: boolean;
   /** 本书有分段数据时的段首（core/paragraphs.ts）；复查 paraTitle 是否与之相符。 */
   paragraphs?: Map<string, ParagraphStart>;
 }): ChapterReview {
-  const { bookName, entities, texts, tokensByVerse, variants, glossary } = input;
+  const { bookName, entities, texts, tokensByVerse, glossary } = input;
   const level = input.level ?? DEFAULT_LITERALNESS;
   const checkDisputes = input.disputes ?? true;
   const clausesByVerse = new Map<number, ClauseEntity[]>();
@@ -120,7 +118,7 @@ export function reviewChapter(input: {
     structural.forEach((message) => issues.push({ kind: 'structure', bcv, message }));
     if (checkDisputes) {
       const seen = new Set(structural);
-      const withDisputes = translationMessages(verseTexts, clauses, tokens, collectDisputes(clauses, tokens, variants.filter((variant) => variant.bcv === bcv)), true, input.paragraphs);
+      const withDisputes = translationMessages(verseTexts, clauses, tokens, collectDisputes(clauses), true, input.paragraphs);
       withDisputes.filter((message) => !seen.has(message)).forEach((message) => issues.push({ kind: 'dispute', bcv, message }));
     }
     for (const text of verseTexts) {

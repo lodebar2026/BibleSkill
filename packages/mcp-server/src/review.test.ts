@@ -39,7 +39,7 @@ const cleanTexts = [
 ];
 
 function review(entities: ClauseEntity[], texts: ClauseText[], glossary: GlossaryEntry[] = [], level?: number, disputes?: boolean) {
-  return reviewChapter({ bookName: '创世记', entities, texts, tokensByVerse: new Map([[BCV, tokens]]), variants: [], glossary, level, disputes });
+  return reviewChapter({ bookName: '创世记', entities, texts, tokensByVerse: new Map([[BCV, tokens]]), glossary, level, disputes });
 }
 
 test('与当前分析、术语表一致时没有问题', () => {

@@ -42,7 +42,7 @@ export type Turn = {
   focus?: string;
   model?: string;
   steps?: JobStep[];
-  /** 译读时标出异文与解经争议。 */
+  /** 译读时标出解经争议。 */
   disputes?: boolean;
   /** 译读的分块（范围不长时只有一块）。 */
   chunks?: JobChunk[];

@@ -262,10 +262,10 @@ test('主语检查：漏标、标错、主语被切走都拒绝，写 seedDiff �
   assert.match(run([clause('a', 1, 4, { subjectRange: `${id(2)}-${id(3)}`, seedDiff: 'x' })]), /包含了谓词/);
 });
 
-test('争议：ambiguous 子句须给 alternatives 与 note；异文须给 textual alternative 或 note', () => {
+test('争议：ambiguous 子句须给 alternatives 与 note', () => {
   const ambiguous = new Map([
-    ['1001001a', { analysis: [{ summary: '另一断句' }], textual: [] }],
-    ['1001001b', { analysis: [], textual: ['w4：异文'] }],
+    ['1001001a', { analysis: [{ summary: '另一断句' }] }],
+    ['1001001b', { analysis: [] }],
   ]);
   const base = [
     { clauseId: '1001001a', span: 1, text: '创造', renderings: [{ tokens: id(2), zh: '创造' }] },
@@ -273,10 +273,9 @@ test('争议：ambiguous 子句须给 alternatives 与 note；异文须给 textu
   ];
   const bare = checkTranslations(base, clausesByVerse, verses, ambiguous).errors[0].messages.join();
   assert.match(bare, /alternatives 给出另一读法/);
-  assert.match(bare, /经文异文/);
   const handled = checkTranslations([
     { ...base[0], note: '取 a 读法，因 …', alternatives: [{ text: '另一译法', kind: 'punctuation', basis: '另一断句传统' }] },
-    { ...base[1], note: '异文只是拼写差异，不影响译文' },
+    base[1],
   ], clausesByVerse, verses, ambiguous);
   assert.deepEqual(handled.errors, []);
   assert.equal(handled.accepted[0].alternatives.length, 1);

@@ -129,7 +129,7 @@ async function currentLevel(deps: Deps): Promise<Literalness> {
   return (await deps.store.readStyle())?.options.literalness ?? DEFAULT_LITERALNESS;
 }
 
-/** 是否处理异文与解经争议：工具参数 disputes 优先，否则看 style.md（默认不处理）。 */
+/** 是否处理解经争议：工具参数 disputes 优先，否则看 style.md（默认不处理）。 */
 async function disputesEnabled(deps: Deps, override?: boolean): Promise<boolean> {
   return override ?? (await deps.store.readStyle())?.options.disputes === 'on';
 }
@@ -137,8 +137,8 @@ async function disputesEnabled(deps: Deps, override?: boolean): Promise<boolean>
 /** briefing 里的争议开关：告诉模型本次做不做。 */
 function disputesBriefing(enabled: boolean) {
   return enabled
-    ? { enabled, note: '本次处理异文与解经争议：读 references/disputes.md，按其中规则标出。' }
-    : { enabled, note: '本次不处理异文与解经争议：不标 ambiguous、不列争议读法、不为争议查资料。用户要求时再开（工具参数 disputes: true 或 style.md 的 disputes: on）。' };
+    ? { enabled, note: '本次处理解经争议：读 references/disputes.md，按其中规则标出。' }
+    : { enabled, note: '本次不处理解经争议：不标 ambiguous、不列争议读法、不为争议查资料。用户要求时再开（工具参数 disputes: true 或 style.md 的 disputes: on）。' };
 }
 
 /** briefing 里的翻译档位：总是给出。 */
@@ -273,17 +273,11 @@ function inRange(bcv: number, range: ScriptureRange): boolean {
 
 export function getPassage(deps: Deps, range: ScriptureRange) {
   const verses = rangeTokens(deps, range);
-  // 新约不给异文（只用校勘本正文）
-  const variants = range.isOT ? deps.db.variantsInRange(range.startBcv, range.endBcv) : [];
   return {
     range: `${range.bookName} ${verseLabel(range.startBcv)}-${verseLabel([...verses.keys()].at(-1)!)}`,
     tokens: tokensTsv(verses),
     morphLegend: morphLegend(deps, verses),
     morphOverrides: morphOverrideLines(verses),
-    variants: variants.length === 0
-      ? undefined
-      : variants.map((variant) => `${variant.ref}\t${variant.surface}\t${variant.strong}\t${variant.glossEn}\t${variant.editions ?? ''}`).join('\n'),
-    notes: range.isOT ? [...verses.values()].flat().filter((token) => token.variantNote).map((token) => `${token.id}: ${token.variantNote}`) : [],
   };
 }
 
@@ -333,23 +327,6 @@ function criticalTextCheck(criticalText: CriticalTextTool | undefined, disputes:
     + `${usage}没有这类工具或取不到时，按你对 UBS5/NA28 断句的了解判断${disputes ? '，拿不准就标为争议' : ''}。`;
 }
 
-/** 影响翻译的经文异文，按节列出（切分时也要考虑，如异文改变句子结构）。只给旧约：新约只用校勘本正文，不列异文。 */
-function textualVariantLines(deps: Deps, range: ScriptureRange, verses: Map<number, Token[]>): string[] | undefined {
-  if (!range.isOT) {
-    return undefined;
-  }
-  const lines: string[] = [];
-  for (const tokens of verses.values()) {
-    for (const token of tokens.filter((item) => item.significant)) {
-      lines.push(`${verseLabel(token.bcv)} ${token.id} ${token.surface}（${token.textType}）：${token.variantNote ?? ''}`.slice(0, 220));
-    }
-  }
-  for (const variant of deps.db.variantsInRange(range.startBcv, range.endBcv).filter((item) => item.significant)) {
-    lines.push(`${verseLabel(variant.bcv)} 主干外的词 ${variant.surface}（${variant.glossEn}）见于 ${variant.editions ?? variant.textType}，位置约在 ${variant.posId}`);
-  }
-  return lines.length > 0 ? lines : undefined;
-}
-
 /** 本书有分段数据（构建时给了 --paragraphs，且文件含本书）时，范围内的分段；没有为 undefined，段首由模型自拟。 */
 function paragraphBreaks(deps: Deps, range: Pick<ScriptureRange, 'isOT' | 'bookId' | 'startBcv' | 'endBcv'>): ParagraphBreak[] | undefined {
   return !deps.db.hasParagraphs(range.bookId) ? undefined : deps.db.paragraphsInRange(range.startBcv, range.endBcv);
@@ -388,7 +365,6 @@ export async function buildAnalysisBriefing(deps: Deps, range: ScriptureRange, o
     morphLegend: morphLegend(deps, verses),
     morphOverrides: morphOverrideLines(verses),
     maculaSeeds: seedsTsv(deps.db.seedsInRange(range.startBcv, range.endBcv), verses),
-    textualVariants: disputes ? textualVariantLines(deps, range, verses) : undefined,
     ambiguityHints: disputes ? ambiguityHints(verses, deps.db.seedsInRange(range.startBcv, range.endBcv)) : undefined,
     paragraphStarts: midParagraphs.length > 0
       ? midParagraphs.map((item) => `${verseLabel(item.bcv)} ${item.tokenId} ${item.token.surface}（${paragraphLabel(item.heading)}）`)
@@ -499,7 +475,7 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
   const existingTexts = (await Promise.all(chapters.map((chapter) => deps.store.readClauseTexts(range.bookName, chapter)))).flat();
 
   const allTokens = [...verses.values()].flat();
-  const disputes = withDisputes ? collectDisputes(clauses, allTokens, deps.db.variantsInRange(range.startBcv, range.endBcv)) : new Map();
+  const disputes = withDisputes ? collectDisputes(clauses) : new Map();
   const readings = withDisputes ? readingGroups(clauses) : new Map<string, string[]>();
   const ownWords = clauseWords(clauses, allTokens);
   const paragraphs = paragraphStartsFor(deps, range, clauses);
@@ -522,8 +498,6 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
       mainline: clause.mainline ?? undefined,
       text: pieces.join('').trim(),
       contentTokens: tokens.filter((token) => isContentWord(token.morph, token.strong)).map((token) => token.id).join(','),
-      // 子句分析的其他读法已在 alternatives 里，这里只给异文
-      disputes: disputes.get(clause.id)?.textual.length ? { textual: disputes.get(clause.id)!.textual } : undefined,
       // 编者判为后加、但印在正文中的经文（双括号）：译文首尾加 〚 〛
       bracketed: tokens.some((token) => token.naBracket) || undefined,
       paragraph: paragraphs?.has(clause.id) ? (paragraphs.get(clause.id)!.heading ? { heading: paragraphs.get(clause.id)!.heading } : {}) : undefined,
@@ -618,7 +592,7 @@ export async function submitTranslation(deps: Deps, range: ScriptureRange, raw: 
     }
   }
   const withDisputes = await disputesEnabled(deps, options.disputes);
-  const disputes = withDisputes ? collectDisputes([...clausesByVerse.values()].flat(), [...verses.values()].flat(), deps.db.variantsInRange(range.startBcv, range.endBcv)) : new Map();
+  const disputes = withDisputes ? collectDisputes([...clausesByVerse.values()].flat()) : new Map();
   const level = await currentLevel(deps);
   // 编辑器改旧译文时沿用它原来的档位，不因 style.md 换了档位就拒收
   const paragraphs = paragraphStartsFor(deps, range, [...clausesByVerse.values()].flat());
@@ -766,7 +740,6 @@ export async function reviewReport(deps: Deps, target: { range?: ScriptureRange;
       entities,
       texts,
       tokensByVerse: groupByVerse(deps.db.tokensInRange(startBcv, endBcv)),
-      variants: deps.db.variantsInRange(startBcv, endBcv),
       glossary,
       level,
       disputes,

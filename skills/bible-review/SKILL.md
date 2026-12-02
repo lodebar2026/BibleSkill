@@ -7,7 +7,7 @@ description: 圣经译文的审校。当用户要求「审校」「复查」「�
 
 开始前先读 [references/principles.md](references/principles.md)。
 
-异文与解经争议默认不处理。用户在请求里要求标出异文或争议（如“带争议”“看异文”“标出不同读法”）时，给本流程的 briefing、提交与审校报告都传 `disputes: true`，并读 [references/disputes.md](references/disputes.md)。不开启时报告里没有 `dispute` 和 ambiguous。
+解经争议默认不处理。用户在请求里要求标出争议（如“带争议”“标出不同读法”）时，给本流程的 briefing、提交与审校报告都传 `disputes: true`，并读 [references/disputes.md](references/disputes.md)。不开启时报告里没有 `dispute` 和 ambiguous。
 
 执行顺序：
 
@@ -15,7 +15,7 @@ description: 圣经译文的审校。当用户要求「审校」「复查」「�
 2. 向用户汇报：
    - **需要改译的范围**（`retranslate`），并按 `verses` 里的问题类别说明原因：
      - `structure`：子句分析在翻译之后改过，译文对不上（缺译子句、子句 id 变了、rendering 越界、实词缺 rendering 等）
-     - `dispute`（开启争议时）：子句后来标成了 ambiguous，或有影响翻译的异文，但译文还没有处理
+     - `dispute`（开启争议时）：子句后来标成了 ambiguous，但译文还没有处理
      - `glossary`：违反当前术语表
      - `poetry`：旧约诗的译文行数与诗行对不上，或合并了平行的诗行（1–3 档）
    - **需要人工复核的子句**（`humanReview`）：needs-review 写明推翻 Macula 的理由，ambiguous（开启争议时）列出各种读法。这些由用户判断，不要替用户定。用户认可理由的，用 `pnpm clause-review <经节+子句字母>` 标记复核通过（`pnpm clause-review <范围>` 列出原因）；用户也可以在结构图编辑器（原文读经.app）的「复核」页逐条看原因、点复核通过。需要改切分时，按用户的意见用 bible-analyze 重新分析这些节，再回来跑审校。

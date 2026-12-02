@@ -1,6 +1,6 @@
 # BibleSkill
 
-把**希伯来文旧约**和**希腊文新约**译成**中文**的 AI 工作流：一组可公开的 skill，加一个基于开放数据（STEPBible、Macula、UBS 中文词典）的 MCP server。模型先做子句分析，再逐子句翻译，并检查用词统一；按需标出经文异文与解经争议（默认关闭，省 token）。译文贴近原文形式还是偏重意义分 5 档（逐字、直译、平衡、意义对等、意译），按工作目录设定，默认直译。同一份 skill 可在 Claude Code、Gemini CLI、agy（Google Antigravity CLI）、Codex 中使用，因此可以选用 Claude、Gemini、GPT 等模型。
+把**希伯来文旧约**和**希腊文新约**译成**中文**的 AI 工作流：一组可公开的 skill，加一个基于开放数据（STEPBible、Macula、UBS 中文词典）的 MCP server。模型先做子句分析，再逐子句翻译，并检查用词统一；按需标出解经争议（默认关闭，省 token），不列经文异文。译文贴近原文形式还是偏重意义分 5 档（逐字、直译、平衡、意义对等、意译），按工作目录设定，默认直译。同一份 skill 可在 Claude Code、Gemini CLI、agy（Google Antigravity CLI）、Codex 中使用，因此可以选用 Claude、Gemini、GPT 等模型。
 
 工作流分四步，另有一个从修改历史学习的步骤：
 
@@ -12,7 +12,7 @@
 
 结果用脚本画成原文结构图（单文件交互 HTML）：主句、从句与修饰关系，附译文。
 
-> **English summary.** BibleSkill is an open-source AI workflow for translating the Hebrew Bible (Old Testament) and the Greek New Testament into Chinese. It ships agent skills (`bible-analyze`, `bible-translate`, `bible-consistency`, `bible-review`, `bible-learn`) and a Model Context Protocol (MCP) server built only from openly licensed data: STEPBible TAHOT/TAGNT, Clear Bible's Macula Hebrew/Greek syntax trees, and the UBS Chinese Hebrew and Greek dictionaries. The model first segments each passage into clauses, then translates clause by clause at one of five literalness levels (word-for-word, literal, balanced, dynamic equivalence, paraphrase), records a rendering for every content word, enforces a shared glossary, and, on request (off by default to save tokens), flags textual variants for the Old Testament (Leningrad Codex with Qere; the New Testament follows the UBS5/NA28 text without variants) and interpretive disputes with alternative renderings. The same skills run in Claude Code, Gemini CLI, Google Antigravity CLI (agy), and OpenAI Codex. Results are rendered by a script as an interactive source-text structure diagram (standalone HTML). MIT licensed.
+> **English summary.** BibleSkill is an open-source AI workflow for translating the Hebrew Bible (Old Testament) and the Greek New Testament into Chinese. It ships agent skills (`bible-analyze`, `bible-translate`, `bible-consistency`, `bible-review`, `bible-learn`) and a Model Context Protocol (MCP) server built only from openly licensed data: STEPBible TAHOT/TAGNT, Clear Bible's Macula Hebrew/Greek syntax trees, and the UBS Chinese Hebrew and Greek dictionaries. The model first segments each passage into clauses, then translates clause by clause at one of five literalness levels (word-for-word, literal, balanced, dynamic equivalence, paraphrase), records a rendering for every content word, enforces a shared glossary, and, on request (off by default to save tokens), flags interpretive disputes (textual variants are not listed: the New Testament follows the UBS5/NA28 text, the Old Testament the Leningrad Codex read with Qere) with alternative renderings. The same skills run in Claude Code, Gemini CLI, Google Antigravity CLI (agy), and OpenAI Codex. Results are rendered by a script as an interactive source-text structure diagram (standalone HTML). MIT licensed.
 
 ## 数据来源
 
@@ -29,7 +29,7 @@
 
 ### 主干选择
 
-- **新约**：默认用 TAGNT 的 NA 文本：主干是 TAGNT 中版本列含 NA28 的词，共 137,954 词；词行本身不属 NA28、NA28 的读法只记在异文列的 64 处（如徒 8:31 ὁδηγήσῃ），取 NA28 读法顶替进主干。用户自己有 UBS5 或 NA28 原文时，构建时给 `--critical-text`，按它挑词行、定标点，逐节 UBS5 优先于 NA28（见“扩展 MCP”）。双括号 `〚 〛` 内的经文（可 16:8 短结尾和 16:9-20 长结尾、路 22:43-44、路 23:34a、约 7:53–8:11）在主干内，并带有标记，译文用 `〚 〛` 标出。新约只按校勘本正文，结构图与 briefing 都不列异文。数据里的标点默认来自 THGNT。断句、分段都已写在数据里，模型照 briefing 做，不另取原文。
+- **新约**：默认用 TAGNT 的 NA 文本：主干是 TAGNT 中版本列含 NA28 的词，共 137,954 词；词行本身不属 NA28、NA28 的读法只记在异文列的 64 处（如徒 8:31 ὁδηγήσῃ），取 NA28 读法顶替进主干。用户自己有 UBS5 或 NA28 原文时，构建时给 `--critical-text`，按它挑词行、定标点，逐节 UBS5 优先于 NA28（见“扩展 MCP”）。双括号 `〚 〛` 内的经文（可 16:8 短结尾和 16:9-20 长结尾、路 22:43-44、路 23:34a、约 7:53–8:11）在主干内，并带有标记，译文用 `〚 〛` 标出。新约只按校勘本正文，结构图与 briefing 都不列异文（旧约同样不列）。数据里的标点默认来自 THGNT。断句、分段都已写在数据里，模型照 briefing 做，不另取原文。
 - **旧约**：列宁格勒抄本，按读型（Qere）读。词序、语素切分、词法、Strong 来自 TAHOT（L 列宁格勒抄本、Q 读型、R 恢复文本）；LXX 补入文本（X）以及插入的补文进异文表。构建时给了 UXLC（`--uxlc`）就以它为准：UXLC 逐字照抄本（含抄本的笔误），TAHOT 改正过一部分、没有逐处注明。逐节把 UXLC 的字母与 TAHOT 的语素对齐，词形、maqaf、sof pasuq 换成 UXLC 的，词法照旧（约 2,900 个语素的词形与 TAHOT 不同，多为元音、重音，以及连写、分写）。辅音不同的 66 个词（多为抄本只写写型而 TAHOT 按读型，如创 9:21 אָהֳלֹה / אָהֳלוֹ，或 TAHOT 校改了抄本，如王下 10:2 כְּבֹא / בְּבֹא）逐个人工核过，见 [uxlc-reviewed.ts](packages/data-build/src/uxlc-reviewed.ts)：主干照 UXLC，TAHOT 的形式记在词的说明里；撒下 15:21 TAHOT 多出的 אִם 移进异文表。读型、写型按 UXLC 的 `<q>`、`<k>` 标出（没有 UXLC 时按 TAHOT 的 Q 类型与写型说明），结构图里读型加虚下划线和小字「读」，写型以灰字跟在读型后。两份文本的差异可以用 `node scripts/compare-uxlc.mjs --uxlc <Tanach.xml/Books>` 列出。
 - **分段**（可选）：新约可以按 UBS5 等原文版本、旧约可以按 ESV 等译本分段、加小标题；旧约没有分段文件时可以用 UXLC 的 פ/ס，见下文“分段与小标题”。没有分段数据的书卷，分段与小标题由模型自拟。
 - **节号**：用英文（NRSV）节号体系，与和合本基本一致。原文节号保留在 `ref` 列，用于对齐 Macula。
@@ -154,7 +154,7 @@ pnpm clause-review 徒 13 --refresh --workdir ~/圣经翻译               # 给
 - **主线**：框头标出句型（旧约）或谓语的时态与语气（新约），用中性色。旧约叙事与新约叙事书卷（福音书、使徒行传、启示录）的顶层主句用最外侧的竖线串起来（竖线与接进各句的短横线线宽、颜色同修饰连线），不是主线形式的（旧约不用 wayyiqtol，新约不用不定过去式直说语气）标「离线」，不接到主线竖线上；同一说话动词下的各句汇成一条主干，是会话序列。书信暂不画主线。
 - **诗行与修辞**：分析标了诗行与联（每章 `poetry.json`）时，旧约诗默认按诗行排（工具栏「诗行」可切回子句树）：每个联一块，每行一排成分块，行尾是这一行的中文（子句译文按换行切出），后几行缩进。成分对应按 a b c // a′ b′ c′ 标字母、同色（反义对照加红框），同序的联按列对齐，交错的不对齐、用虚线连起对应的成分，承前省略的成分画虚线 ∅ 占位；联的侧注写格局（同序、交错、部分交错、省略 b）与语义标签，悬停一个成分加亮与它对应的。诗行不画树线，从句与逻辑关系写在行尾的小字里。交错造成的前置不涂强调底色。诗节有分隔线与小标题，长段交错标 A B … B′ A′，离合字母、整行同性的名词（♂ ♀）标在行号旁。新约与散文里的修辞结构（成员是子句的联）叠在子句树上：对应的词下加同色粗线并标字母，框头写格局；新约引用旧约的子句框头标出处，悬停看工作目录里的旧约译文。页首的诗也按诗行分行。「对应」开关可隐去颜色、字母与连线。
 - **读型与写型**：旧约读型（Qere）加虚下划线，读型词末标小字「读」；写型（Ketiv）是抄本的写法，不加元音，以灰字跟在读型后，标小字「写」（有写无读的跟在前一个词后）。页首原文、结构图、诗行视图都这样标，词卡里另有说明；复制原文时不带写型。
-- **交互**：点框头展开逐词词义与“分析与翻译记录”（分析备注、另一种分析、译注、补词说明、用词说明、合并说明、其他译法、旧约异文，自动列出；原文上不另加异文标记）；点词弹出词卡（词法、本处译法与它的说明、UBS 中文词典、STEPBible 简明词典）；可切换词法、英文、成分名（只留色条）、明暗。
+- **交互**：点框头展开逐词词义与“分析与翻译记录”（分析备注、另一种分析、译注、补词说明、用词说明、合并说明、其他译法，自动列出；两约都不展示经文异文）；点词弹出词卡（词法、本处译法与它的说明、UBS 中文词典、STEPBible 简明词典）；可切换词法、英文、成分名（只留色条）、明暗。
 - **译注**：译文里的 note 都看得到。整句的说明（译注）、补词的说明（补词，悬停补词也能看）与实词译法的说明（用词，renderings 的 note）列进详情；有这些说明的子句框头标「注 N」，点一下展开、再点收起详情（与「详情」按钮同步，展开时实心）；有用词说明的词，下面的中文译法带「注」角标，悬停看说明，词卡里列在“译注”一栏。常见的用词说明只在详情里列为「用词（常规）」，不计数、不标：过渡用的 וַיְהִי / וְהָיָה 译作 ∅；同一个词同样译法反复写说明的——全卷 5 处以上（年龄的 בֶּן、בֵּין…וּבֵין 只译一处“之间”）或本图里 3 处以上（创 37 的“哥哥们”）。页首译文的说明弹框标题写原文词与译法。译作 ∅（有意不译出的词）在说明里写成「（不译）」，词卡写“不译”，图例也有说明。几句合译时整句的 note 是提交时要求写的合并理由（如“嵌入子句 41:25d 译作前置定语”），只在详情里列为「合并说明」，不算译注，框头不计数、页首译文不标（有其他译法时它是主译的取舍理由，照常算译注）。页首的译文段落里，有说明的译法加细实线下划线（补词仍是点状下划线），整句的说明和落不到文字上的译法说明（译作 ∅ 的词）合成一个上标「注」放在该子句末尾（句末标点前），悬停或点击弹出说明；复制译文时不带注标。
 
 子句功能按挂接关系取默认值：顶层为“主句”、修饰名词的为“定语从句”，连线标“修饰“…””，框头的大意取该子句的译文。
@@ -222,7 +222,7 @@ macOS 桌面应用，`scripts/install.sh` 在装了 Rust（cargo）时构建并�
 
 | 工具 | 作用 |
 |---|---|
-| `get_passage` | 逐词数据（TSV）、词法说明、异文 |
+| `get_passage` | 逐词数据（TSV）、词法说明 |
 | `lookup_lexicon` | UBS 中文词典 + TBESH/TBESG |
 | `build_analysis_briefing` / `submit_clause_analysis` | 子句切分 |
 | `build_translation_briefing` / `submit_translation` | 翻译（按档位） |
@@ -243,7 +243,7 @@ macOS 桌面应用，`scripts/install.sh` 在装了 Rust（cargo）时构建并�
 | 表 | 内容 |
 |---|---|
 | `token` | 主干词 |
-| `variant_token` | 异文词 |
+| `variant_token` | 不进主干的异文词（只存不展示） |
 | `token_macula` | 主干词与 Macula 词的映射 |
 | `seed_clause` | Macula 子句种子 |
 | `syntax_node` | Macula 短语树结点（角色、规则、类别），结构图分成分块、折行用 |
@@ -300,7 +300,7 @@ morph-overrides.json               词法覆盖 [{token, morph, note}]（pnpm mo
 | 类别 | 含义 |
 |---|---|
 | `structure` | 子句分析在翻译之后改过，译文对不上：缺译子句、子句 id 变了、rendering 越界、实词缺 rendering、本节没有子句分析 |
-| `dispute` | 开启争议时：子句后来标为 ambiguous，或有影响翻译的异文，但译文还没有处理 |
+| `dispute` | 开启争议时：子句后来标为 ambiguous，但译文还没有处理 |
 | `glossary` | 违反当前术语表（`locked` 不符；`preferred` 不符且没写 note） |
 
 报告给出两份清单：`retranslate` 把需要改译的节合并成连续范围（如 `创世记 1:3-5`），可以直接交给 bible-translate；`humanReview` 列出 needs-review 子句（开启争议时另有 ambiguous），交人工复核。`bible-review` skill 按这份报告逐段重译，最后再跑一次确认清零。`upsert_glossary` 返回时会提示跑审校；重新分析已有译文的节时，`submit_clause_analysis` 会在 `translatedVerses` 里提醒。
@@ -321,16 +321,15 @@ morph-overrides.json               词法覆盖 [{token, morph, note}]（pnpm mo
 
 ## 争议处理
 
-异文与解经争议**默认不处理**，省 token：briefing 不带异文与歧义线索，模型不标 `ambiguous`、不列争议读法，提交和审校也不查。需要时有两种开法：
+解经争议**默认不处理**，省 token：briefing 不带歧义线索，模型不标 `ambiguous`、不列争议读法，提交和审校也不查。需要时有两种开法：
 
-- 单次：在请求里说要标出异文或争议（如“翻译 约 1:1-5，带争议”），skill 会给 briefing、提交和审校都传 `disputes: true`；`pnpm passage` 用 `--disputes`。
+- 单次：在请求里说要标出争议（如“翻译 约 1:1-5，带争议”），skill 会给 briefing、提交和审校都传 `disputes: true`；`pnpm passage` 用 `--disputes`。
 - 持久：在 `style.md` 的 frontmatter 写 `disputes: on`。
 
 开启后，争议尽量标出，主译之外并列其他译法，各自写依据（规则见 [prompts/disputes.md](prompts/disputes.md)）：
 
-- **系统已知的争议**会出现在 briefing 的 `disputes` 里，必须处理：
-  - 旧约影响翻译的经文异文：STEPBible 用大写标出，如 TAHOT 中意义不同的 Ketiv/Qere、LXX 补入的文本。处理方式是给出 `kind: textual` 的其他译法，或在 note 里说明为何不影响译文。新约只按校勘本正文，不列异文。
-  - 子句分析里标为 `ambiguous` 的结构争议：必须给出其他译法，并在 note 里写明主译为什么这样取舍。
+- **系统已知的争议**：子句分析里标为 `ambiguous` 的结构争议，必须给出其他译法，并在 note 里写明主译为什么这样取舍。
+- **不列经文异文**：新约只按校勘本正文（UBS5 / NA28），旧约只按列宁格勒抄本、按读型读；briefing 不给异文，模型也不因别的抄本、版本的读法给 `textual` 类的其他译法。数据库仍存着异文（`variant_token`、词的 `variant_note`），只是不展示。
 - **其他争议由模型主动标出**，分为断句、句法、词义几类，规则文档里给了常见例子。
 - **主语检查**：以 Macula 句法树的主语标注为证据，漏标主语、把表语当成主语、把主语切到别的子句里，都会被拒绝。模型可以写理由推翻 Macula 的判断，但该子句会被标为 `needs-review`，交人工复核（`pnpm clause-review`，见上文）。
 - **视图**：结构图点开子句，在“分析与翻译记录”里列出其他译法、各自的依据和主译的取舍理由。
@@ -381,7 +380,7 @@ skill 不依赖任何私有数据。私有扩展用 `install.sh --ext <ext.json>
 一个开源的圣经原文中文翻译工作流。它让 AI 模型按“子句分析 → 逐子句翻译 → 用词统一 → 审校”的步骤，把希伯来文旧约和希腊文新约译成中文，每一步的结果都写进工作目录，可以人工复核和修改。
 
 **用的是什么原文底本？**
-新约以 UBS5/NA28 为准（默认取 STEPBible TAGNT 中 NA28 的词，有 UBS5 或 NA28 原文时按它挑），旧约用列宁格勒抄本（给了 UXLC 时以它为准，否则用 TAHOT 的 L；都按读型 Qere 读）。旧约异文另存，开启争议时影响翻译的会作为争议列出；新约不列异文。详见“主干选择”。
+新约以 UBS5/NA28 为准（默认取 STEPBible TAGNT 中 NA28 的词，有 UBS5 或 NA28 原文时按它挑），旧约用列宁格勒抄本（给了 UXLC 时以它为准，否则用 TAHOT 的 L；都按读型 Qere 读）。异文另存，不展示，也不作为争议列出。详见“主干选择”。
 
 **支持哪些 AI 模型和工具？**
 同一份 skill 可在 Claude Code、Gemini CLI、agy（Google Antigravity CLI）和 Codex 中使用，因此可以选用 Claude、Gemini、GPT 等模型；子句分析和翻译还可以分别交给不同的模型。

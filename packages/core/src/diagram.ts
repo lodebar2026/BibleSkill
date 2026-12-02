@@ -7,7 +7,7 @@
  */
 import { HEBREW_STEMS } from './clause-type.js';
 import { clauseOfWord, clauseWords, containerOf, embedSlots } from './clause-words.js';
-import { type BibleDb, type SyntaxNode, type Token, type TokenSyntax, type VariantToken } from './db.js';
+import { type BibleDb, type SyntaxNode, type Token, type TokenSyntax } from './db.js';
 import { parseTokenRange } from './ids.js';
 import { chapterFromBcv, parseClauseId, toBcv, type ScriptureRange } from './ref.js';
 import { LOGIC_LABELS } from './logic.js';
@@ -40,8 +40,6 @@ export type DiagramWord = {
   rendering: string | null;
   /** 译法的说明（rendering 的 note）；没有时不给。 */
   renderingNote?: string;
-  /** 异文、NA28 双括号等提示。 */
-  variant: string | null;
   /** 旧约读型（Qere）：主干按读型读，界面上与一般原文区分；'end' = 读型词的末语素（在这里标「读」）。 */
   qere?: true | 'end';
   /** 旧约写型（Ketiv）原文，跟在这个词后面另外标出。 */
@@ -249,7 +247,7 @@ export type DiagramClause = {
   mainline: boolean | null;
   /** 旧约：同根不定式独立形强调动词（מוֹת תָּמוּת、וַתִּבְכֶּה בָכֹה）时，不定式与限定动词的词 id；没有时为空。 */
   cognate: string[];
-  /** 分析与译文里已有的备注、其他读法、异文。 */
+  /** 分析与译文里已有的备注、其他读法。 */
   records: DiagramRecord[];
   /** 本子句开始新段落（译文的 paraTitle）：title 为段前小标题，没有为 null；不是段首为 null。 */
   paragraph: DiagramParagraph | null;
@@ -424,7 +422,6 @@ export type DiagramInput = {
   clauses: ClauseEntity[];
   texts: ClauseText[];
   tokens: Token[];
-  variants: VariantToken[];
   morphExpansion: (code: string) => string | null;
   /** 新约词在 Macula 短语树上的位置（成分分块、块内折行用）；不给时按旧写法分块。 */
   syntax?: Map<string, TokenSyntax>;
@@ -457,24 +454,6 @@ function idsInRange(range: string | null, words: Token[]): Set<string> {
   }
   const [first, last] = parseTokenRange(range);
   return new Set(words.filter((word) => word.id >= first && word.id <= last).map((word) => word.id));
-}
-
-/**
- * 旧约影响翻译的异文：STEPBible 的异文说明（只取大写标记的有意义异文，拼写差异不算）。
- * 新约不标异文（只用校勘本正文）。读型、写型另有标记（qere、ketiv），这里不当作异文。
- */
-function variantOf(token: Token, isOT: boolean): string | null {
-  if (!isOT) {
-    return null;
-  }
-  const parts: string[] = [];
-  if (token.textType !== 'L' && !token.textType.startsWith('Q')) {
-    parts.push(`文本类型 ${token.textType}`);
-  }
-  if (token.significant && token.variantNote && !(token.qere && /^K=/.test(token.variantNote))) {
-    parts.push(token.variantNote);
-  }
-  return parts.length > 0 ? parts.join('；') : null;
 }
 
 /** Macula 的成分角色；希伯来文的介词短语角色 pp 按状语显示。 */
@@ -924,7 +903,7 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
       id: token.id, bcv: token.bcv, text: token.surface, after: token.after, lemma: token.lemma, translit: token.translit,
       strong: token.strong, morph: token.morph, morphExp: input.morphExpansion(token.morph), glossEn: token.glossEn,
       ...(token.morphOriginal ? { morphOriginal: token.morphOriginal, morphNote: token.morphNote ?? '' } : {}),
-      glossZh: token.glossZh, sense: token.sense, rendering: renderings.get(token.id) ?? null, variant: variantOf(token, isOT),
+      glossZh: token.glossZh, sense: token.sense, rendering: renderings.get(token.id) ?? null,
       ...(token.qere ? { qere: qereEnd ? 'end' as const : true as const } : {}), ...(token.ketiv ? { ketiv: token.ketiv } : {}),
       ...(renderingNotes.has(token.id) ? { renderingNote: renderingNotes.get(token.id)! } : {}),
       ...(isOT ? { gcase: null, ...hebrewVerb(token.morph), voice: null } : greekMorph(token.morph)),
@@ -1228,17 +1207,6 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     for (const alternative of text?.alternatives ?? []) {
       records.push({ tag: `其他译法·${KIND_ZH[alternative.kind] ?? alternative.kind}`, text: `${alternative.text.replace(/\n/g, '')}（${alternative.basis}）` });
     }
-    for (const word of own) {
-      const variant = words[word.id]?.variant;
-      if (variant) {
-        records.push({ tag: '异文', text: `${word.surface}：${variant}` });
-      }
-    }
-    for (const variant of input.variants) {
-      if (clauseOfWord(variant.posId, input.clauses)?.id === clause.id) {
-        records.push({ tag: '异文', text: `${variant.surface}（${variant.editions ?? variant.textType}，${variant.glossEn}）` });
-      }
-    }
 
     const targetZh = target ? targetWordIds.map((id) => words[id]?.rendering ?? tokenById.get(id)?.glossZh ?? tokenById.get(id)?.surface ?? '').join('') : null;
     const quote = labelOf(clause) === '引语';
@@ -1392,8 +1360,6 @@ export async function loadDiagram(db: BibleDb, store: WorkFileStore, range: Scri
     clauses,
     texts,
     tokens,
-    // 新约不列异文词
-    variants: range.isOT ? db.variantsInRange(range.startBcv, range.endBcv) : [],
     morphExpansion: (code) => db.morphExpansion(code),
   });
   const quoteTranslations = new Map<string, string[]>();

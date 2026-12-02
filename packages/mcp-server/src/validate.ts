@@ -590,7 +590,7 @@ export const SubmittedTranslationSchema = z.object({
   renderings: z.array(RenderingSchema).default([]),
   /** 争议处的其他译法。 */
   alternatives: z.array(TranslationAlternativeSchema.extend({ text: translationText.pipe(z.string().min(1)) })).default([]),
-  /** 主译的取舍理由 / 异文不影响翻译的说明；存进 formatted 的 note。 */
+  /** 主译的取舍理由；存进 formatted 的 note。 */
   note: z.string().default(''),
   /** 补词（text 里的 [ ]）的说明，存进对应补词段的 note。 */
   supplied: z.array(z.object({
@@ -691,7 +691,7 @@ export type TranslationCheck = { accepted: ClauseText[]; errors: VerseError[]; r
  * level：当前翻译档位（style.md 的 literalness）。
  * itemLevels：每条按它自带的 literalness 校验（编辑器改旧译文、审校复查时用，旧数据没有就按 2）。
  */
-/** disputes：是否检查争议（ambiguous、关联读法、异文是否处理），默认检查；工作目录关闭争议时传 false。 */
+/** disputes：是否检查争议（ambiguous、关联读法是否处理），默认检查；工作目录关闭争议时传 false。 */
 /**
  * paragraphs：本书有分段数据时，按它定段首（见 core/paragraphs.ts）；不给时 paraTitle 由模型自拟，只查通用规则。
  */
@@ -706,7 +706,6 @@ export type TranslationCheckOptions = { level?: number; itemLevels?: boolean; di
  * - renderings 的词落在所覆盖子句内，zh 必须出现在去掉 [ ] 的译文里；存盘时补上 at（zh 在译文中的位置）
  * - 覆盖子句内每个实词都要有 rendering；∅（不译）在第 1–3 档须写 note
  * - 争议：子句分析为 ambiguous → 必须给 alternatives 并在 note 写主译理由；
- *   有影响翻译的经文异文 → 给 kind=textual 的 alternative，或在 note 说明为何不影响译文；
  *   options.disputes=false 时不查这几项
  * - 段首（paraTitle 非 null）：不能是 span=0 的子句，前一子句的译文要收住句子；
  *   有分段数据时段首由数据定：有小标题的段首必须给中文 paraTitle，无标题的段首存 "[]"，其他子句不给
@@ -846,10 +845,6 @@ export function checkTranslations(
       const labels = !checkDisputes ? [] : [...new Set(covered.flatMap((c) => c.alternatives.map((alt) => alt.reading).filter((label): label is string => Boolean(label))))];
       for (const label of labels.filter((label) => !item.alternatives.some((alt) => alt.reading === label))) {
         fail(bcv, clause.id, `子句分析的关联读法 ${label} 涉及 ${(analysisGroups.get(label) ?? []).join('、')}：按这组读法连起来译出本句的另一种译法，放进 alternatives 并标 reading: "${label}"，同组各句的这条译法要能连读`);
-      }
-      const textual = coveredDisputes.flatMap((d) => d.textual);
-      if (textual.length > 0 && !item.alternatives.some((alt) => alt.kind === 'textual') && !note) {
-        fail(bcv, clause.id, `有影响翻译的经文异文：${textual.join('；')}。给 kind=textual 的 alternative，或在 note 说明为何不影响译文`);
       }
       if (item.alternatives.length > 0 && !note) {
         fail(bcv, clause.id, '给了 alternatives 时须在 note 写明主译的取舍理由');

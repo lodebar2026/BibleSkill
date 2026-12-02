@@ -46,7 +46,7 @@ const TEXTS: ClauseText[] = [
 ];
 
 function build() {
-  return buildDiagram({ title: '使徒行传 7:18', isOT: false, clauses: CLAUSES, texts: TEXTS, tokens: TOKENS, variants: [], morphExpansion: () => null });
+  return buildDiagram({ title: '使徒行传 7:18', isOT: false, clauses: CLAUSES, texts: TEXTS, tokens: TOKENS, morphExpansion: () => null });
 }
 
 test('成分块：主语、谓语取自分析，句首“介词 + 关系代名词”算连词，其余相邻的词合成一块', () => {
@@ -84,7 +84,7 @@ test('译注：实词译法的 note 进词（词卡）与所在子句的记录�
     { ...TEXTS[0], renderings: [{ tokens: 'n44007018004-n44007018005', zh: '另一个王', note: '照 NA28' }, { tokens: 'n44007018007', zh: '埃及' }] },
     TEXTS[1],
   ];
-  const data = buildDiagram({ title: '使徒行传 7:18', isOT: false, clauses: CLAUSES, texts, tokens: TOKENS, variants: [], morphExpansion: () => null });
+  const data = buildDiagram({ title: '使徒行传 7:18', isOT: false, clauses: CLAUSES, texts, tokens: TOKENS, morphExpansion: () => null });
   assert.equal(data.words.n44007018004.renderingNote, '照 NA28');
   assert.equal(data.words.n44007018005.renderingNote, '照 NA28');
   assert.equal(data.words.n44007018007.renderingNote, undefined);
@@ -99,7 +99,7 @@ test('页首段落的译注：有说明的译法按 at 标在文字上（跨补�
     { ...TEXTS[1], formatted: JSON.stringify([{ text: '他', styleName: 'added', note: '补出主语' }, { text: '不认识约瑟。' }]),
       renderings: [{ tokens: 'n44007018012', zh: '他不认识', note: '演示跨段', at: 0 }] },
   ];
-  const data = buildDiagram({ title: '使徒行传 7:18', isOT: false, clauses: CLAUSES, texts, tokens: TOKENS, variants: [], morphExpansion: () => null });
+  const data = buildDiagram({ title: '使徒行传 7:18', isOT: false, clauses: CLAUSES, texts, tokens: TOKENS, morphExpansion: () => null });
   assert.deepEqual(data.verses[0].translation, [
     { text: '直到' }, { text: '另一个王', wordNote: '照 NA28', wordSource: 'βασιλεὺς ἕτερος' }, { text: '兴起治理埃及' }, { text: '', marker: true, note: 'ἄχρι（不译）：并入“直到”' }, { text: '，' },
     { text: '他', added: true, note: '补出主语', wordNote: '演示跨段', wordSource: 'Ἰωσήφ' }, { text: '不认识', wordNote: '演示跨段', wordSource: 'Ἰωσήφ' }, { text: '约瑟。' },
@@ -121,11 +121,11 @@ test('合并说明：几句合译时整句的 note 是合并理由，详情里�
       renderings: [] },
     { ...TEXTS[1], translationSpan: 0, formatted: '[]', renderings: [], alternatives: [] },
   ];
-  const data = buildDiagram({ title: '', isOT: false, clauses: CLAUSES, texts: merged, tokens: TOKENS, variants: [], morphExpansion: () => null });
+  const data = buildDiagram({ title: '', isOT: false, clauses: CLAUSES, texts: merged, tokens: TOKENS, morphExpansion: () => null });
   assert.deepEqual(data.clauses[0].records.filter((record) => record.tag !== '异文'), [{ tag: '合并说明', text: '嵌入子句 7:18b 译作前置定语' }]);
   assert.deepEqual(data.verses[0].translation, [{ text: '直到另一个王兴起治理埃及，他不认识约瑟。' }]);
   const chosen = [{ ...merged[0], alternatives: [{ text: '他不顾念约瑟。', kind: 'lexical' as const, basis: '顾念义' }] }, merged[1]];
-  const withAlt = buildDiagram({ title: '', isOT: false, clauses: CLAUSES, texts: chosen, tokens: TOKENS, variants: [], morphExpansion: () => null });
+  const withAlt = buildDiagram({ title: '', isOT: false, clauses: CLAUSES, texts: chosen, tokens: TOKENS, morphExpansion: () => null });
   assert.equal(withAlt.clauses[0].records[0].tag, '译注');
 });
 
@@ -138,7 +138,7 @@ test('常规说明：过渡用的 וַיְהִי 译作 ∅ 的说明只列在�
   const texts: ClauseText[] = [{ bcv: 1038001, sub: 'a', translationSpan: 1, formatted: JSON.stringify([{ text: '在那时候，' }]), paraTitle: null,
     renderings: [{ tokens: tokens[1].id, zh: '∅', note: 'וַיְהִי 作时间标记，不单译' }, { tokens: tokens[2].id, zh: '时候', note: '指那段时期', at: 2 }],
     alternatives: [], sources: ['ai'], version: 0, literalness: 3 }];
-  const data = buildDiagram({ title: '', isOT: true, clauses, texts, tokens, variants: [], morphExpansion: () => null });
+  const data = buildDiagram({ title: '', isOT: true, clauses, texts, tokens, morphExpansion: () => null });
   assert.equal(data.words[tokens[1].id].renderingNote, undefined);
   assert.deepEqual(data.clauses[0].records.map((record) => record.tag).filter((tag) => tag !== '异文'), ['用词（常规）', '用词']);
   assert.deepEqual(data.verses[0].translation, [{ text: '在那' }, { text: '时候', wordNote: '指那段时期', wordSource: 'בָּעֵת' }, { text: '，' }]);
@@ -150,7 +150,7 @@ test('常见说明：同一个词同样译法，本图里写了 3 处以上说�
       renderings: [{ tokens: 'n44007018004', zh: '王', note: '一', at: 5 }, { tokens: 'n44007018007', zh: '埃及', note: '地名', at: 11 }] },
     TEXTS[1],
   ];
-  const base = { title: '', isOT: false, clauses: CLAUSES, tokens: TOKENS, variants: [], morphExpansion: () => null };
+  const base = { title: '', isOT: false, clauses: CLAUSES, tokens: TOKENS, morphExpansion: () => null };
   const plain = buildDiagram({ ...base, texts });
   assert.equal(plain.words.n44007018007.renderingNote, '地名');
   const common = buildDiagram({ ...base, texts, commonNotes: new Set(['G0001|埃及']) });
@@ -163,19 +163,13 @@ test('常见说明：同一个词同样译法，本图里写了 3 处以上说�
 
 test('挂接：modifies 是一段（并列的先行词）时，全段都是被修饰的词，连线指向首词', () => {
   const data = buildDiagram({
-    title: '测试', isOT: false, texts: TEXTS, tokens: TOKENS, variants: [], morphExpansion: () => null,
+    title: '测试', isOT: false, texts: TEXTS, tokens: TOKENS, morphExpansion: () => null,
     clauses: [CLAUSES[0], { ...CLAUSES[1], modifies: 'n44007018004-n44007018005' }],
   });
   const relative = data.clauses[1];
   assert.equal(relative.targetWordId, 'n44007018004');
   assert.deepEqual(relative.targetWordIds, ['n44007018004', 'n44007018005']);
   assert.equal(relative.link, '修饰“王ἕτερος”');
-});
-
-test('新约不标异文（只用校勘本正文）', () => {
-  const { words } = build();
-  assert.equal(words.n44007018006.variant, null);
-  assert.equal(words.n44007018012.variant, null);
 });
 
 test('范围简写', () => {
@@ -201,7 +195,7 @@ test('切行停顿：旧约按停顿重音分强弱（远分强于近分），�
 
 test('逻辑关系：结构图给出关系名与关联子句，一段时列出范围内的子句', () => {
   const logic = { relation: 'cause' as const, target: '44007018a', note: '理由' };
-  const data = buildDiagram({ title: '使徒行传 7:18', isOT: false, clauses: [CLAUSES[0], { ...CLAUSES[1], logic }], texts: TEXTS, tokens: TOKENS, variants: [], morphExpansion: () => null });
+  const data = buildDiagram({ title: '使徒行传 7:18', isOT: false, clauses: [CLAUSES[0], { ...CLAUSES[1], logic }], texts: TEXTS, tokens: TOKENS, morphExpansion: () => null });
   assert.deepEqual(data.clauses[1].logic, { relation: 'cause', label: '原因', targetIds: ['44007018a'], targetText: '18a', note: '理由', line: true });
   assert.equal(data.clauses[0].logic, null);
 });
@@ -245,7 +239,7 @@ test('成分分块：新约按 Macula 短语树分出间接宾语、宾语，主
   const c = node(1, 'cl', null, 'V-IO-O');
   const syntax = syntaxOf([[1, 'v', [c]], [2, 'io', [c]], [3, null, [c, node(2, 'np', 'o')]]]);
   const data = buildDiagram({ title: '', isOT: false, clauses: [clause('44007018a', 1, 3, { verbRange: 'n44007018001' })], texts: [], tokens,
-    variants: [], morphExpansion: () => null, syntax, narrative: true });
+    morphExpansion: () => null, syntax, narrative: true });
   assert.deepEqual(data.clauses[0].chips.map((chip) => chip.role), ['v', 'io', 'o']);
   assert.equal(data.clauses[0].ntForm, 'aor-impv');
   assert.equal(data.narrative, true);
@@ -272,7 +266,7 @@ test('块内按短语树折行：嵌入的分词短语连同冠词自成一行�
     [8, null, [c, pp, both, coord]], [9, null, [c, pp, both, coord, fathers]], [10, null, [c, pp, both, coord, fathers]],
   ]);
   const data = buildDiagram({ title: '', isOT: false, clauses: [clause('44007018a', 1, 10, { verbRange: 'n44007018001' })], texts: [], tokens,
-    variants: [], morphExpansion: () => null, syntax });
+    morphExpansion: () => null, syntax });
   const [verb, predicate] = data.clauses[0].chips;
   assert.equal(verb.role, 'v');
   assert.equal(predicate.role, 'p');
@@ -302,7 +296,7 @@ test('块内折行：非强调人称代词跟着前一个词；整块就是一�
     [8, null, [c, detcl, went, to]], [9, null, [c, detcl, went, to]],
   ]);
   const data = buildDiagram({ title: '', isOT: false, clauses: [clause('44007018a', 1, 9, { verbRange: 'n44007018001' })], texts: [], tokens,
-    variants: [], morphExpansion: () => null, syntax });
+    morphExpansion: () => null, syntax });
   const chip = data.clauses[0].chips.find((item) => item.wordIds.length === 8)!;
   assert.equal(chip.pauses![1], PAUSE_JOINED);
   assert.ok(chip.pauses![2] > 0);
@@ -324,7 +318,7 @@ test('旧约也按短语树分成分块（介词短语按状语），但块内�
   const paths: SyntaxNode[][] = [[c], [c, pp], [c, pp], [c, obj, spotted], [c, obj, spotted], [c, obj, spotted], [c, obj, spotted], [c, obj, spotted], [c, obj], [c, obj, brown], [c, obj, brown], [c, obj, brown]];
   const syntax = new Map(words.map((word, i) => [word.id, { role: i === 0 ? 'v' : null, path: paths[i] }]));
   const entity = { ...clause('1030032b', 1, 12), firstWordId: words[0].id, lastWordId: words.at(-1)!.id, verbRange: words[0].id };
-  const data = buildDiagram({ title: '', isOT: true, clauses: [entity], texts: [], tokens: words, variants: [], morphExpansion: () => null, syntax });
+  const data = buildDiagram({ title: '', isOT: true, clauses: [entity], texts: [], tokens: words, morphExpansion: () => null, syntax });
   const [verb, place, object] = data.clauses[0].chips;
   assert.deepEqual([verb.role, place.role, object.role], ['v', 'adv', 'o']);
   // 并列的 וְ 前不另加强度：与只按重音算的结果相同
@@ -334,7 +328,7 @@ test('旧约也按短语树分成分块（介词短语按状语），但块内�
 
 test('嵌入：母句只含自身的词，嵌入处放占位符（同一块就放在块内，否则随被修饰词），连线仍指被修饰词', () => {
   const nested = (subjectRange: string) => buildDiagram({
-    title: '测试', isOT: false, texts: [], tokens: TOKENS, variants: [], morphExpansion: () => null,
+    title: '测试', isOT: false, texts: [], tokens: TOKENS, morphExpansion: () => null,
     clauses: [
       clause('44007018a', 1, 12, { verbRange: 'n44007018003', subjectRange }),
       clause('44007018b', 8, 10, { parentId: '44007018a', modifies: 'n44007018004', verbRange: 'n44007018010' }),
@@ -353,7 +347,7 @@ test('嵌入：母句只含自身的词，嵌入处放占位符（同一块就�
 
 test('嵌入：紧跟在所修饰的词后面、只嵌一句的不放占位符（徒 10:18b Σίμων 后的 18c）', () => {
   const data = buildDiagram({
-    title: '测试', isOT: false, texts: [], tokens: TOKENS, variants: [], morphExpansion: () => null,
+    title: '测试', isOT: false, texts: [], tokens: TOKENS, morphExpansion: () => null,
     clauses: [
       clause('44007018a', 1, 12, { verbRange: 'n44007018003', subjectRange: 'n44007018004' }),
       clause('44007018b', 8, 10, { parentId: '44007018a', modifies: 'n44007018007', verbRange: 'n44007018010' }),
@@ -365,7 +359,7 @@ test('嵌入：紧跟在所修饰的词后面、只嵌一句的不放占位符�
 
 test('嵌入：修饰母句谓语的状语子句也放占位符（连同它下面的从句），连线直接指到动词', () => {
   const data = buildDiagram({
-    title: '测试', isOT: false, texts: [], tokens: TOKENS, variants: [], morphExpansion: () => null,
+    title: '测试', isOT: false, texts: [], tokens: TOKENS, morphExpansion: () => null,
     clauses: [
       clause('44007018a', 1, 12, { verbRange: 'n44007018003', subjectRange: 'n44007018004' }),
       clause('44007018b', 8, 8, { parentId: '44007018a', modifies: 'n44007018003', verbRange: 'n44007018008' }),
@@ -381,7 +375,7 @@ test('嵌入：修饰母句谓语的状语子句也放占位符（连同它下�
 test('嵌入：紧挨在所修饰动词前面的分词句不放占位符，排在母句上方', () => {
   const tokens = TOKENS.map((item) => (item.id === 'n44007018002' ? { ...item, morph: 'V-PAP-NSM' } : item));
   const data = buildDiagram({
-    title: '测试', isOT: false, texts: [], tokens, variants: [], morphExpansion: () => null,
+    title: '测试', isOT: false, texts: [], tokens, morphExpansion: () => null,
     clauses: [
       clause('44007018a', 1, 7, { verbRange: 'n44007018003', subjectRange: 'n44007018001' }),
       clause('44007018b', 2, 2, { parentId: '44007018a', modifies: 'n44007018003', verbRange: 'n44007018002' }),
@@ -394,7 +388,7 @@ test('嵌入：紧挨在所修饰动词前面的分词句不放占位符，排�
 
 test('独立属格修饰整个母句：不指某个词，连线标「修饰全句」；主格分词仍指动词', () => {
   const build = (morph: string) => buildDiagram({
-    title: '测试', isOT: false, texts: [], variants: [], morphExpansion: () => null,
+    title: '测试', isOT: false, texts: [], morphExpansion: () => null,
     tokens: TOKENS.map((item) => (item.id === 'n44007018002' ? { ...item, morph } : item)),
     clauses: [
       clause('44007018a', 3, 7, { verbRange: 'n44007018003', subjectRange: 'n44007018004' }),
@@ -412,7 +406,7 @@ test('独立属格修饰整个母句：不指某个词，连线标「修饰全�
 
 test('时间、条件从句也修饰全句：按引导连词的义项判定；比较的 ὡς、间接问句的 εἰ、ἕως 仍指动词', () => {
   const build = (strong: string, sense: string | null) => buildDiagram({
-    title: '测试', isOT: false, texts: [], variants: [], morphExpansion: () => null,
+    title: '测试', isOT: false, texts: [], morphExpansion: () => null,
     tokens: TOKENS.map((item) => (item.id === 'n44007018001' ? { ...item, strong, sense } : item)),
     clauses: [
       clause('44007018a', 4, 7, { verbRange: 'n44007018005' }),
@@ -430,7 +424,7 @@ test('时间、条件从句也修饰全句：按引导连词的义项判定；�
 
 test('占位符：排在母句前后、指向词的从句，与那个词紧挨着才不放（同指那个词、汇成一条主干的几句算一个分支）；指向全句的（独立属格）在母句开头、结尾都不放', () => {
   const slotsOf = (morph: string, clauses: ClauseEntity[]) => buildDiagram({
-    title: '测试', isOT: false, texts: [], variants: [], morphExpansion: () => null,
+    title: '测试', isOT: false, texts: [], morphExpansion: () => null,
     tokens: TOKENS.map((item) => (item.id === 'n44007018002' || item.id === 'n44007018010' ? { ...item, morph } : item)),
     clauses,
   }).clauses[0].chips.flatMap((chip) => chip.slots ?? []).map((slot) => `${slot.id.endsWith('@0') ? '首' : '尾'}:${slot.clauseIds.join(',')}`);
@@ -443,7 +437,7 @@ test('占位符：排在母句前后、指向词的从句，与那个词紧挨�
   // 不带连词但相邻、修饰关系相同，如徒 14:15f、16a、17a 都修饰 θεόν）：不放；
   // 不汇成一条（10:34b καταλαμβάνομαι 后的 34c ὅτι… 作宾语、35a ἀλλ᾽… 是修饰）或其中有一句指别的词：末尾放
   const sayings = (modifies: string, conj: boolean) => buildDiagram({
-    title: '测试', isOT: false, texts: [], variants: [], morphExpansion: () => null,
+    title: '测试', isOT: false, texts: [], morphExpansion: () => null,
     tokens: TOKENS.map((item) => (conj && item.id === 'n44007018010' ? { ...item, surface: 'καὶ', morph: 'CONJ', strong: 'G2532' } : item)),
     clauses: [main(1, 7), clause('44007018b', 8, 9, { parentId: '44007018a', modifies: 'n44007018007', verbRange: 'n44007018009' }),
       clause('44007018c', 10, 12, { parentId: '44007018a', modifies, verbRange: 'n44007018011' })],
@@ -463,7 +457,7 @@ test('占位符：排在母句前后、指向词的从句，与那个词紧挨�
 
 test('嵌入：母句中间已有嵌入子句时，紧接在母句后面的从句在母句末尾也放占位符', () => {
   const data = buildDiagram({
-    title: '测试', isOT: false, texts: [], tokens: TOKENS, variants: [], morphExpansion: () => null,
+    title: '测试', isOT: false, texts: [], tokens: TOKENS, morphExpansion: () => null,
     clauses: [
       clause('44007018a', 1, 7, { verbRange: 'n44007018003', subjectRange: 'n44007018004' }),
       clause('44007018b', 2, 2, { parentId: '44007018a', modifies: 'n44007018003', verbRange: 'n44007018002' }),
@@ -512,7 +506,7 @@ test('旧约前置：限定动词句里谓语前含名词性词的成分块标�
   const words = [ot(1, 'וְ', 'HC', ''), ot(2, 'אֶת', 'HTo', '־'), ot(3, 'הָ', 'HTd', ''), ot(4, 'אָרֶץ', 'HNcbsa'), ot(5, 'לֹא', 'HTn'),
     ot(6, 'נָתַן', 'HVqp3ms'), ot(7, 'אֱלֹהִים', 'HNcmpa')];
   const base = { ...clause('1001001a', 1, 7), firstWordId: id(1), lastWordId: id(7), verbRange: id(6), subjectRange: id(7) };
-  const run = (entity: ClauseEntity, isOT = true) => buildDiagram({ title: '', isOT, clauses: [entity], texts: [], tokens: words, variants: [], morphExpansion: () => null })
+  const run = (entity: ClauseEntity, isOT = true) => buildDiagram({ title: '', isOT, clauses: [entity], texts: [], tokens: words, morphExpansion: () => null })
     .clauses[0].chips.map((chip) => `${chip.role ?? '-'}:${chip.wordIds.map((wordId) => Number(wordId.slice(-4, -1))).join(',')}${chip.fronted ? '!' : ''}`);
   assert.deepEqual(run({ ...base, type: 'QtlX' }), ['conj:1', '-:2,3,4,5!', 'v:6', 's:7']);
   // 否定词单独成块时不算前置
@@ -522,7 +516,7 @@ test('旧约前置：限定动词句里谓语前含名词性词的成分块标�
   // 疑问代词居首不算
   const what = [ot(1, 'וְ', 'HC', ''), ot(2, 'מָה', 'HPi'), ot(3, 'נָתַן', 'HVqp3ms'), ot(4, 'אֱלֹהִים', 'HNcmpa')];
   const asked = buildDiagram({ title: '', isOT: true, clauses: [{ ...base, type: 'QtlX', firstWordId: id(1), lastWordId: id(4), verbRange: id(3), subjectRange: id(4) }],
-    texts: [], tokens: what, variants: [], morphExpansion: () => null });
+    texts: [], tokens: what, morphExpansion: () => null });
   assert.ok(asked.clauses[0].chips.every((chip) => !chip.fronted));
   assert.ok(run({ ...base, type: '' }, false).every((chip) => !chip.endsWith('!')));
 });
@@ -557,7 +551,7 @@ test('徒 8:28a 迂说结构：ἦν τε ὑποστρέφων καὶ καθή
     [1, null, beVerb], [2, null, first], [3, null, first], [4, null, second], [5, 'v', sitting],
     [6, null, pp], [7, null, det], [8, null, ofNp], [9, null, ofNp],
   ]);
-  const data = buildDiagram({ title: '', isOT: false, tokens, variants: [], morphExpansion: () => null, syntax, texts: [],
+  const data = buildDiagram({ title: '', isOT: false, tokens, morphExpansion: () => null, syntax, texts: [],
     clauses: [clause('44007018a', 1, 9, { verbRange: 'n44007018001-n44007018005' })] });
   const chips = data.clauses[0].chips;
   assert.deepEqual(chips.map((chip) => `${chip.role}:${chip.wordIds.map((id) => Number(id.slice(-3))).join(',')}`), ['v:1,2,3,4,5,6,7,8,9']);
@@ -583,7 +577,7 @@ test('论元子句：徒 8:30b αὐτοῦ ἀναγινώσκοντος … �
   const syntax = syntaxOf([[1, 'v', [heard]], [2, 's', [heard, reading]], [3, 'v', [heard, reading]], [4, null, []], [5, 'v', [said]], [6, 'v', [said, question]]]);
   const texts: ClauseText[] = [{ bcv: 44007018, sub: 'a', translationSpan: 1, formatted: JSON.stringify([{ text: '听见' }]), paraTitle: null,
     renderings: [{ tokens: 'n44007018001', zh: '听见' }, { tokens: 'n44007018005', zh: '说' }], alternatives: [], sources: ['ai'], version: 0, literalness: 3 }];
-  const data = buildDiagram({ title: '', isOT: false, tokens, variants: [], morphExpansion: () => null, syntax, texts, clauses: [
+  const data = buildDiagram({ title: '', isOT: false, tokens, morphExpansion: () => null, syntax, texts, clauses: [
     clause('44007018a', 1, 1, { verbRange: 'n44007018001' }),
     clause('44007018b', 2, 3, { parentId: '44007018a', modifies: 'n44007018001', verbRange: 'n44007018003', subjectRange: 'n44007018002' }),
     clause('44007018c', 4, 5, { verbRange: 'n44007018005' }),
@@ -615,7 +609,7 @@ test('定语与引文：徒 8:32b ἣν ἀνεγίνωσκεν 在名词短语�
     [5, 'vc', [top, main]], [6, 'p', [top, main]], [7, null, [top, sheep]], [8, 'v', [top, sheep]],
     [9, null, [generation]], [10, null, [generation]], [11, 'v', [generation]],
   ]);
-  const data = buildDiagram({ title: '', isOT: false, tokens, variants: [], morphExpansion: () => null, syntax, texts: [], clauses: [
+  const data = buildDiagram({ title: '', isOT: false, tokens, morphExpansion: () => null, syntax, texts: [], clauses: [
     clause('44007018a', 1, 6, { verbRange: 'n44007018005' }),
     clause('44007018b', 3, 4, { parentId: '44007018a', modifies: 'n44007018002', verbRange: 'n44007018004' }),
     clause('44007018c', 7, 8, { parentId: '44007018a', modifies: 'n44007018006', verbRange: 'n44007018008' }),
@@ -634,7 +628,7 @@ test('引语：徒 9:5c ὁ δέ 省去说话动词换人说话，指向 ὁ 的
     ['ἀλλὰ', 'CONJ'], ['ἀνάστηθι', 'V-2AAM-2S'],
   ];
   const tokens = surfaces.map(([surface, morph], i) => token(i + 1, surface, morph));
-  const data = buildDiagram({ title: '', isOT: false, tokens, variants: [], morphExpansion: () => null, texts: [], clauses: [
+  const data = buildDiagram({ title: '', isOT: false, tokens, morphExpansion: () => null, texts: [], clauses: [
     clause('44007018a', 1, 2, { subjectRange: 'n44007018001' }),
     clause('44007018b', 3, 5, { parentId: '44007018a', modifies: 'n44007018001', verbRange: 'n44007018004' }),
     clause('44007018c', 6, 8, { parentId: '44007018b', modifies: 'n44007018005', verbRange: 'n44007018008' }),
@@ -652,7 +646,7 @@ test('引语：徒 10:19b εἶπεν αὐτῷ τὸ πνεῦμα· 上点在
     ['ἰδοὺ', 'INJ', 'G2400'], ['ζητοῦντές', 'V-PAP-NPM', 'G2212'], ['ἀλλὰ', 'CONJ', 'G0235'], ['κατάβηθι', 'V-2AAM-2S', 'G2597'],
   ];
   const tokens = surfaces.map(([surface, morph, strong], i) => token(i + 1, surface, morph, { strong }));
-  const data = buildDiagram({ title: '', isOT: false, tokens, variants: [], morphExpansion: () => null, texts: [], clauses: [
+  const data = buildDiagram({ title: '', isOT: false, tokens, morphExpansion: () => null, texts: [], clauses: [
     clause('44007018a', 1, 4, { verbRange: 'n44007018001', subjectRange: 'n44007018003-n44007018004' }),
     clause('44007018b', 5, 6, { parentId: '44007018a', modifies: 'n44007018001', verbRange: 'n44007018006' }),
     clause('44007018c', 7, 8, { parentId: '44007018a', modifies: 'n44007018001', verbRange: 'n44007018008' }),
@@ -668,7 +662,7 @@ test('引语：徒 13:40b τὸ εἰρημένον ἐν τοῖς προφήτ
     ['ἴδετε', 'V-2AAM-2P', 'G3708'], ['οἱ', 'T-NPM', 'G3588'], ['καταφρονηταί', 'N-NPM', 'G2707'], ['θαυμάσατε', 'V-AAM-2P', 'G2296'],
   ];
   const tokens = surfaces.map(([surface, morph, strong], i) => token(i + 1, surface, morph, { strong }));
-  const data = buildDiagram({ title: '', isOT: false, tokens, variants: [], morphExpansion: () => null, texts: [], clauses: [
+  const data = buildDiagram({ title: '', isOT: false, tokens, morphExpansion: () => null, texts: [], clauses: [
     clause('44007018a', 1, 6, { verbRange: 'n44007018001' }),
     clause('44007018b', 7, 9, { parentId: '44007018a', modifies: 'n44007018003', verbRange: 'n44007018007' }),
     clause('44007018c', 10, 10, { parentId: '44007018a', modifies: 'n44007018003', verbRange: 'n44007018010' }),
@@ -690,12 +684,12 @@ test('同位语：徒 8:38c 主语是 ἀμφότεροι，Macula 另标作主�
   const both = node(3, 'np', 's', 'aNpaNp');
   const syntax = syntaxOf([[1, 'v', [c]], [2, 'adv', [c]], [3, null, [c, pp]], [4, null, [c, pp]], [5, null, [c, pp]],
     ...[6, 7, 8, 9, 10, 11].map((n): [number, string | null, SyntaxNode[]] => [n, null, [c, both]])]);
-  const run = (subjectRange: string) => buildDiagram({ title: '', isOT: false, tokens, variants: [], morphExpansion: () => null, syntax, texts: [],
+  const run = (subjectRange: string) => buildDiagram({ title: '', isOT: false, tokens, morphExpansion: () => null, syntax, texts: [],
     clauses: [clause('44007018a', 1, 11, { verbRange: 'n44007018001', subjectRange })] }).clauses[0].chips
     .map((chip) => `${chip.role}:${chip.wordIds.map((id) => Number(id.slice(-3))).join(',')}`);
   assert.deepEqual(run('n44007018002'), ['v:1', 's:2', 'adv:3,4,5', 'appos:6,7,8,9,10,11']);
   // 同位语配给主语块（结构图用双线连起来）
-  const chips = buildDiagram({ title: '', isOT: false, tokens, variants: [], morphExpansion: () => null, syntax, texts: [],
+  const chips = buildDiagram({ title: '', isOT: false, tokens, morphExpansion: () => null, syntax, texts: [],
     clauses: [clause('44007018a', 1, 11, { verbRange: 'n44007018001', subjectRange: 'n44007018002' })] }).clauses[0].chips;
   assert.equal(chips[3].apposOf, 1);
   // 主语只标了 Φίλιππος 这类与 Macula 主语同一成分的情形：其余词不当同位语
@@ -711,7 +705,7 @@ test('同位语：Macula 的主语成分是同位结构、两部分被谓语隔�
   const jesus = node(4, 'np', null, 'Np-Appos');
   const object = node(5, 'np', 'o', null);
   const syntax = syntaxOf([[1, null, [c, subject, lord]], [2, null, [c, subject, lord]], [3, 'v', [c]], [4, null, [c, object]], [5, null, [c, subject, jesus]]]);
-  const chips = buildDiagram({ title: '', isOT: false, tokens, variants: [], morphExpansion: () => null, syntax, texts: [],
+  const chips = buildDiagram({ title: '', isOT: false, tokens, morphExpansion: () => null, syntax, texts: [],
     clauses: [clause('44007018a', 1, 5, { verbRange: 'n44007018003', subjectRange: 'n44007018001-n44007018002' })] }).clauses[0].chips;
   assert.deepEqual(chips.map((chip) => `${chip.role}:${chip.wordIds.map((id) => Number(id.slice(-3))).join(',')}`), ['s:1,2', 'v:3', 'o:4', 'appos:5']);
   assert.equal(chips[3].apposOf, 0);
@@ -723,7 +717,7 @@ test('同位语：一个成分整个是 Macula 的同位结构（Np-Appos）时�
   const c = node(1, 'cl', null, 'V-O');
   const appos = node(2, 'np', 'o', 'Np-Appos');
   const prophet = node(3, 'np', null, 'DetNP');
-  const run = (second: SyntaxNode) => buildDiagram({ title: '', isOT: false, tokens, variants: [], morphExpansion: () => null, texts: [],
+  const run = (second: SyntaxNode) => buildDiagram({ title: '', isOT: false, tokens, morphExpansion: () => null, texts: [],
     syntax: syntaxOf([[1, 'v', [c]], [2, null, [c, appos, prophet]], [3, null, [c, appos, prophet]], [4, null, [c, appos, second]]]),
     clauses: [clause('44007018a', 1, 4, { verbRange: 'n44007018001' })] }).clauses[0].chips;
   const chips = run(node(4, 'np', null, 'NP'));
@@ -745,12 +739,12 @@ test('同位语：旧约也按 Np-Appos 拆（创 7:16a 主语 הַבָּאִי�
   const paths: SyntaxNode[][] = [[c, appos, entered], [c, appos, entered], ...[3, 4, 5, 6, 7, 8].map(() => [c, appos, kinds]), [c]];
   const syntax = new Map(words.map((word, i) => [word.id, { role: i === 8 ? 'v' : null, path: paths[i] }]));
   const entity = { ...clause('1007016a', 1, 9), firstWordId: words[0].id, lastWordId: words[8].id, verbRange: words[8].id, subjectRange: `${words[0].id}-${words[7].id}` };
-  const chips = buildDiagram({ title: '', isOT: true, clauses: [entity], texts: [], tokens: words, variants: [], morphExpansion: () => null, syntax }).clauses[0].chips;
+  const chips = buildDiagram({ title: '', isOT: true, clauses: [entity], texts: [], tokens: words, morphExpansion: () => null, syntax }).clauses[0].chips;
   assert.deepEqual(chips.map((chip) => `${chip.role}:${chip.wordIds.map((id) => Number(id.slice(-4, -1))).join(',')}`), ['s:1,2', 'appos:3,4,5,6,7,8', 'v:9']);
   assert.equal(chips[1].apposOf, 0);
   // 两个词直接挂在 Np-Appos 下、不分层：不拆
   const flat = new Map(words.map((word, i) => [word.id, { role: i === 8 ? 'v' : null, path: i === 8 ? [c] : [c, appos] }]));
-  const whole = buildDiagram({ title: '', isOT: true, clauses: [entity], texts: [], tokens: words, variants: [], morphExpansion: () => null, syntax: flat }).clauses[0].chips;
+  const whole = buildDiagram({ title: '', isOT: true, clauses: [entity], texts: [], tokens: words, morphExpansion: () => null, syntax: flat }).clauses[0].chips;
   assert.deepEqual(whole.map((chip) => chip.role), ['s', 'v']);
 });
 
@@ -767,7 +761,7 @@ test('名词句没有谓语时以主语定子句结点：创 30:33c כֹּל א�
   const paths: SyntaxNode[][] = [[relp], [relp, rel], [relp, rel, nominal], [relp, rel, nominal], ...[5, 6, 7].map(() => [relp, rel, nominal, predicate])];
   const syntax = new Map(words.map((word, i) => [word.id, { role: roles[i], path: paths[i] }]));
   const entity = { ...clause('1030033c', 1, 7), firstWordId: words[0].id, lastWordId: words[6].id, type: 'NmCl', verbRange: null, subjectRange: words[3].id };
-  const chips = buildDiagram({ title: '', isOT: true, clauses: [entity], texts: [], tokens: words, variants: [], morphExpansion: () => null, syntax }).clauses[0].chips;
+  const chips = buildDiagram({ title: '', isOT: true, clauses: [entity], texts: [], tokens: words, morphExpansion: () => null, syntax }).clauses[0].chips;
   assert.deepEqual(chips.map((chip) => `${chip.role}:${chip.wordIds.map((id) => Number(id.slice(-4, -1))).join(',')}`), ['null:1,2', 'adv:3', 's:4', 'p:5,6,7']);
 });
 
@@ -777,7 +771,7 @@ test('wayyiqtol、weqatal 的 וַ / וְ 与动词同块，不单列连词；�
   });
   // 创 30:33a וְעָנְתָה בִּי צִדְקָתִי
   const words = [ot(1, 'וְ', 'Hc', ''), ot(2, 'עָנְתָה', 'HVqq3fs'), ot(3, 'בִּי', 'HRd'), ot(4, 'צִדְקָתִי', 'HNcfsc')];
-  const run = (type: string) => buildDiagram({ title: '', isOT: true, texts: [], tokens: words, variants: [], morphExpansion: () => null,
+  const run = (type: string) => buildDiagram({ title: '', isOT: true, texts: [], tokens: words, morphExpansion: () => null,
     clauses: [{ ...clause('1030033a', 1, 4), firstWordId: words[0].id, lastWordId: words[3].id, type, verbRange: words[1].id, subjectRange: words[3].id }] })
     .clauses[0].chips.map((chip) => `${chip.role}:${chip.wordIds.map((id) => Number(id.slice(-4, -1))).join(',')}`);
   assert.deepEqual(run('WQtl').slice(0, 1), ['v:1,2']);
@@ -793,7 +787,7 @@ test('同位语：重复冠词带属格、没有自己中心词的部分是定�
   const grace = node(3, 'np', null, 'DetNP');
   const of = node(4, 'np', null, 'NPofNP');
   const god = node(5, 'np', null, 'DetNP');
-  const chips = buildDiagram({ title: '', isOT: false, tokens, variants: [], morphExpansion: () => null, texts: [],
+  const chips = buildDiagram({ title: '', isOT: false, tokens, morphExpansion: () => null, texts: [],
     syntax: syntaxOf([[1, 'v', [c]], [2, null, [c, appos, grace]], [3, null, [c, appos, grace]], [4, null, [c, appos, of]], [5, null, [c, appos, of, god]], [6, null, [c, appos, of, god]]]),
     clauses: [clause('44007018a', 1, 6, { verbRange: 'n44007018001' })] }).clauses[0].chips;
   assert.deepEqual(chips.map((chip) => chip.role), ['v', 'o']);
@@ -804,7 +798,7 @@ test('段落：节中段首（18b 起新段、带标题）——子句带 paragr
     { ...TEXTS[0], paraTitle: '[]' },
     { ...TEXTS[1], paraTitle: JSON.stringify([{ text: '新王' }]) },
   ];
-  const data = buildDiagram({ title: '使徒行传 7:18', isOT: false, clauses: CLAUSES, texts, tokens: TOKENS, variants: [], morphExpansion: () => null });
+  const data = buildDiagram({ title: '使徒行传 7:18', isOT: false, clauses: CLAUSES, texts, tokens: TOKENS, morphExpansion: () => null });
   assert.deepEqual(data.clauses.map((item) => item.paragraph), [{ title: null }, { title: '新王' }]);
   assert.deepEqual(data.verses[0].paragraphs, [
     { title: null, wordId: 'n44007018001', at: 0 },
@@ -818,7 +812,7 @@ test('占位符：提前成分排在母句前、挂在母句下级子句上时�
   const surfaces: Array<[string, string]> = [['τῶν', 'T-GPM'], ['μαθητῶν', 'N-GPM'], ['καθὼς', 'CONJ'], ['εὐπορεῖτό', 'V-IMI-3S'], ['τις', 'X-NSM'],
     ['ὥρισαν', 'V-AAI-3P'], ['ἕκαστος', 'A-NSM'], ['αὐτῶν', 'P-GPM'], ['πέμψαι', 'V-AAN'], ['ἀδελφοῖς', 'N-DPM']];
   const tokens = surfaces.map(([surface, morph], i) => token(i + 1, surface, morph));
-  const data = buildDiagram({ title: '', isOT: false, tokens, variants: [], morphExpansion: () => null, texts: [], clauses: [
+  const data = buildDiagram({ title: '', isOT: false, tokens, morphExpansion: () => null, texts: [], clauses: [
     clause('44007018a', 1, 5, { parentId: '44007018c', modifies: 'n44007018009', verbRange: 'n44007018004' }),
     clause('44007018b', 6, 8, { verbRange: 'n44007018006', subjectRange: 'n44007018007-n44007018008' }),
     clause('44007018c', 9, 10, { parentId: '44007018b', modifies: 'n44007018006', verbRange: 'n44007018009' }),
@@ -830,7 +824,7 @@ test('占位符：提前成分排在母句前、挂在母句下级子句上时�
 test('待复核：review 带模型的理由与推翻的检查（框头悬停显示），详情列出；复核通过后 review 为 null，详情仍留记录', () => {
   const flagged = { seedDiff: '前置状语分词单列', reviewReasons: ['Macula 以 ἀνέστη 为谓词的主语是 βασιλεὺς ἕτερος，有词落在本句之外'] };
   const run = (extra: Partial<ClauseEntity>) => buildDiagram({ title: '使徒行传 7:18', isOT: false, clauses: [{ ...CLAUSES[0], ...flagged, ...extra }, CLAUSES[1]],
-    texts: TEXTS, tokens: TOKENS, variants: [], morphExpansion: () => null }).clauses[0];
+    texts: TEXTS, tokens: TOKENS, morphExpansion: () => null }).clauses[0];
   const pending = run({ status: 'needs-review' });
   assert.deepEqual(pending.review, { seedDiff: '前置状语分词单列', reasons: flagged.reviewReasons });
   assert.deepEqual(pending.records.slice(0, 2), [{ tag: '不同于 Macula', text: '前置状语分词单列' }, { tag: '推翻的检查', text: flagged.reviewReasons[0] }]);

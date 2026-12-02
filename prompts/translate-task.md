@@ -65,7 +65,7 @@
 
 ## 争议
 
-异文与解经争议默认不处理。briefing 的 `disputes.enabled` 为 `true` 时，读 [disputes.md](disputes.md)，处理 `status: ambiguous`、`readings`、`disputes.textual`、`ambiguityHints`，并主动标出其他争议；提交时也传 `disputes: true`。
+解经争议默认不处理。briefing 的 `disputes.enabled` 为 `true` 时，读 [disputes.md](disputes.md)，处理 `status: ambiguous`、`readings`、`ambiguityHints`，并主动标出其他争议；提交时也传 `disputes: true`。
 
 ## 用词统一
 

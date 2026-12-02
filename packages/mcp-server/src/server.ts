@@ -58,8 +58,8 @@ function bookOrRange(args: Record<string, unknown>): { range?: ScriptureRange; b
 }
 
 const range = z.string().optional().describe("经文范围，如 '创 1'（整章）、'创 1:1-5'、'约 3:16'。中英文书名与缩写均可。");
-const disputes = z.union([z.boolean(), z.string()]).optional().describe('是否处理异文与解经争议。用户要求标出异文/争议时传 true；不传按 style.md 的 disputes（默认 off，不处理）。');
-const DISPUTES_HINT = '异文与解经争议默认不处理，用户要求时传 disputes: true。';
+const disputes = z.union([z.boolean(), z.string()]).optional().describe('是否处理解经争议。用户要求标出争议时传 true；不传按 style.md 的 disputes（默认 off，不处理）。');
+const DISPUTES_HINT = '解经争议默认不处理，用户要求时传 disputes: true。';
 const loose = (shape: z.ZodRawShape) => z.object(shape).loose();
 
 const server = new McpServer(
@@ -72,7 +72,7 @@ const server = new McpServer(
 );
 
 server.registerTool('get_passage', {
-  description: '取经文逐词数据（TSV：id、原文、词条、扩展 Strong、词法、英文语境译词、Macula 中文简义、是否实词）与词法说明、异文。',
+  description: '取经文逐词数据（TSV：id、原文、词条、扩展 Strong、词法、英文语境译词、Macula 中文简义、是否实词）与词法说明。',
   inputSchema: loose({ range }),
   annotations: { readOnlyHint: true },
 }, async (args) => json(getPassage(getDeps(), resolveRange(args))));
@@ -152,7 +152,7 @@ server.registerTool('review_report', {
 
 server.registerTool('update_style', {
   description:
-    '整体改写工作目录的个人风格 style.md（content 为完整 Markdown，可带 --- frontmatter 选项 literalness: 1-5（翻译档位，默认 2 直译）、clauseOrder: fluent|source、disputes: off|on（异文与解经争议，默认 off 不处理））。'
+    '整体改写工作目录的个人风格 style.md（content 为完整 Markdown，可带 --- frontmatter 选项 literalness: 1-5（翻译档位，默认 2 直译）、clauseOrder: fluent|source、disputes: off|on（解经争议，默认 off 不处理））。'
     + '风格是偏好级：原文两种译法都成立时才采用。先 build_translation_briefing 或 review_report 看 style 现状，在其基础上增改。',
   inputSchema: loose({ content: z.string().optional() }),
 }, async (args) => {

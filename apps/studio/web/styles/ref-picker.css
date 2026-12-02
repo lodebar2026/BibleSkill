@@ -5,8 +5,8 @@
 #refBtn { display: flex; align-items: baseline; gap: 6px; padding: 3px 8px; }
 #refBook { font-size: 15px; font-weight: 600; }
 #refChapter { color: var(--accent); font-variant-numeric: tabular-nums; }
-#refBtn::after { content: "▾"; font-size: 11px; color: var(--muted); }
-#refPrev, #refNext { width: 26px; padding: 3px 0; color: var(--muted); }
+#refPrev, #refNext { width: 32px; height: 30px; padding: 0; font-size: 20px; line-height: 1; color: var(--muted); }
+#refPrev:hover:not(:disabled), #refNext:hover:not(:disabled) { color: var(--text); }
 
 .ref-pop {
   position: absolute; top: calc(100% + 8px); left: 0; z-index: 40;

@@ -10,7 +10,7 @@ description: 圣经原文中文翻译。当用户要求翻译、直译、意译�
 1. [references/principles.md](references/principles.md)：翻译原则、用词统一、扩展工具的用法
 2. [references/literalness.md](references/literalness.md)：各档位的具体做法（语序、子句合并、补词、主语、比喻）
 3. [references/translate-task.md](references/translate-task.md)：提交格式、renderings、补词、用词统一、span 合并规则
-4. 诗歌体再读 [references/poetry-genre.md](references/poetry-genre.md)
+4. briefing 带 `poetry`、或子句带 `lines` 时读 [references/poetry-genre.md](references/poetry-genre.md) 的「翻译」（新约读「新约」）
 
 异文与解经争议默认不处理。用户在请求里要求标出异文或争议（如“带争议”“看异文”“标出不同读法”）时，给本流程的 briefing、提交都传 `disputes: true`，并读 [references/disputes.md](references/disputes.md)。
 

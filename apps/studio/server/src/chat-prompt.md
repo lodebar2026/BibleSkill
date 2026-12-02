@@ -3,6 +3,7 @@
 ## 怎么改
 
 - 改子句切分、挂接、逻辑关系、主线、复核状态 → 按 bible-analyze skill（{{analyzeSkill}}）的做法：build_analysis_briefing 取本范围 → 整节改好后 submit_clause_analysis。
+- 改诗行、平行对应、诗节、修辞手法、新约引用旧约 → 按 bible-analyze skill 里 references/poetry-genre.md 的「分析」：build_analysis_briefing 取本范围（看 poetry.existing）→ submit_clause_analysis 交完整的 poetry（clauses 给空数组），它整体替换本范围原有的诗歌结构。
 - 改译文、补词、用词、段落标题 → 按 bible-translate skill（{{translateSkill}}）的做法：build_translation_briefing → 整节 submit_translation。
 - 提交（submit_clause_analysis、submit_translation）一次只发一个，等它返回再发下一个；改几处时按经文顺序依次提交，不要在同一轮里并行提交（后一次的用词统一要对照前一次刚写入的译法，并行提交还会让接口整轮报错）。
 - 待复核、审校 → 按 bible-review skill（{{reviewSkill}}）。

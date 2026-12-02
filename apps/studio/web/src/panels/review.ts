@@ -1,6 +1,6 @@
 /**
  * 「复核」面板：本范围待复核、有歧义的子句，各自的原因（模型的理由、推翻的 Macula 检查）。
- * 复核通过要两步：点「复核通过…」展开确认区（可写说明），再点「确认复核通过」才写入，免得误点。
+ * 待复核的句子下面直接有说明输入框（可空）与「复核通过」按钮，点按钮（或在输入框里回车）就写入。
  * 同 pnpm clause-review 的 --note：status 改为 accepted，sources 加 human，之后重提不再降级。
  */
 import { api } from '../api.js';
@@ -46,27 +46,26 @@ function render(): void {
       ${clause.seedDiff ? `<p class="small"><b>模型的理由：</b>${esc(clause.seedDiff)}</p>` : ''}
       ${(clause.reviewReasons ?? []).map((reason) => `<p class="small"><b>推翻的检查：</b>${esc(reason)}</p>`).join('')}
       ${clause.alternatives.map((alt) => `<p class="small"><b>另一读法：</b>${esc(alt.summary)}</p>`).join('')}
+      ${review ? '<input class="review-note" data-field="note" placeholder="复核说明（可空）">' : ''}
       <div class="actions left">
-        ${review ? '<button type="button" data-act="arm">复核通过…</button>' : ''}
+        ${review ? '<button type="button" class="primary" data-act="accept">复核通过</button>' : ''}
         <button type="button" data-act="ask">问 AI</button>
       </div>
-      ${review ? `<div class="confirm" hidden>
-        <p class="small">看过上面的理由，确认 ${esc(clauseLabel(clause.id))} 的分析成立？</p>
-        <input data-field="note" placeholder="复核说明（可空）">
-        <div class="actions left"><button type="button" class="primary" data-act="accept">确认复核通过</button><button type="button" data-act="disarm">取消</button></div>
-      </div>` : ''}
     </article>`;
   }).join('');
   for (const article of $$('article.review', panel())) {
     const id = article.dataset.id!;
     article.querySelector('[data-act="go"]')!.addEventListener('click', () => state.select(id));
-    const confirmBox = article.querySelector<HTMLElement>('.confirm');
-    article.querySelector('[data-act="arm"]')?.addEventListener('click', () => {
-      confirmBox!.hidden = false;
-      $<HTMLInputElement>('[data-field="note"]', article).focus();
+    const note = article.querySelector<HTMLInputElement>('[data-field="note"]');
+    const accept = () => {
+      const text = note!.value.trim() || undefined;
+      (document.activeElement as HTMLElement | null)?.blur();  // 焦点留在面板里时数据刷新不重画，通过的这句会留在列表里
+      void acceptReview(id, text);
+    };
+    article.querySelector('[data-act="accept"]')?.addEventListener('click', accept);
+    note?.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && !event.isComposing) accept();
     });
-    article.querySelector('[data-act="disarm"]')?.addEventListener('click', () => { confirmBox!.hidden = true; });
-    article.querySelector('[data-act="accept"]')?.addEventListener('click', () => void acceptReview(id, $<HTMLInputElement>('[data-field="note"]', article).value.trim() || undefined));
     article.querySelector('[data-act="ask"]')!.addEventListener('click', () => {
       state.select(id);
       showTab('chat', 'focus');

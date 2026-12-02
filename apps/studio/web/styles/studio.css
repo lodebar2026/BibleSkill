@@ -1,12 +1,12 @@
 [hidden] { display: none !important; }
 :root {
-  --bg: #fbfaf7; --panel: #ffffff; --line: #e3dfd6; --text: #23211d; --muted: #8a857b; --accent: #2f6fde; --accent-bg: #e8f0fd;
+  --bg: #f6f7f9; --panel: #ffffff; --line: #dde1e6; --text: #1f2328; --muted: #6b737c; --accent: #2f6fde; --accent-bg: #e8f0fd;
   --ok: #2e7d4f; --warn: #b26a00; --err: #c0392b; --ins: #e3f4e8; --del: #fbe6e3;
   --o-font: "SBL BibLit", "SBL Greek", "SBL Hebrew", "Times New Roman", serif;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #1d1c1a; --panel: #252421; --line: #3a3833; --text: #e8e4dc; --muted: #9a958b; --accent: #6ea0f5; --accent-bg: #263449; --ins: #1f3a29; --del: #43231f; }
+  :root { --bg: #16181c; --panel: #1e2126; --line: #343a42; --text: #e6e8eb; --muted: #9aa1a9; --accent: #6ea0f5; --accent-bg: #263449; --ins: #1f3a29; --del: #43231f; }
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -41,7 +41,7 @@ body.side-collapsed #side { display: none; }
 /* 结构图直接挂在这里（@bs/diagram/client），自己滚动；图的样式限定在 .bs-diagram 里 */
 #diagram { flex: 1; min-height: 0; overflow: auto; width: 100%; }
 #diagram.bs-diagram > header { display: none; }
-#diagram .box.bs-sel { outline: 2px solid #2f6fde; outline-offset: 3px; }
+#diagram .box.bs-sel { outline: 2px solid var(--accent); outline-offset: 3px; }
 #diagram.bs-pick-clause .box:hover { outline: 2px dashed #e08a00; outline-offset: 3px; cursor: crosshair; }
 #diagram.bs-pick-word #canvas [data-id]:hover { background: #ffd98a; cursor: crosshair; }
 #diagram .st.needs-review { cursor: pointer; }

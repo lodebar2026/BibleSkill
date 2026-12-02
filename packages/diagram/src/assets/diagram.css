@@ -2,36 +2,36 @@
 @import './poetry.css';
 /* 结构图挂在 .bs-diagram 里（静态页是 body，编辑器里是中间区的 div），样式都限定在里面 */
 .bs-diagram {
-  --bg: #f7f5f0; --panel: #ffffff; --ink: #1f1d1a; --muted: #6b665d; --line: #dcd6ca; --soft: #efebe2;
-  --accent: #8a4b16; --wire: #8a857c; --logic: #0f766e;
-  --r-v: #b42318; --r-s: #1d4ed8; --r-conj: #6b665d; --r-none: #b8b0a2;
+  --bg: #f6f7f9; --panel: #ffffff; --ink: #1f2328; --muted: #656d76; --line: #d8dde3; --soft: #eef1f4;
+  --accent: #2f6fde; --wire: #8b929a; --logic: #0f766e;
+  --r-v: #b42318; --r-s: #1d4ed8; --r-conj: #656d76; --r-none: #b4bac1;
   --hl: #fde68a; --amb: #fff1c7; --rev: #fde2e2;
   --c-nom: var(--ink); --c-acc: rgb(42, 127, 255); --c-gen: rgb(0, 160, 0); --c-dat: rgb(164, 73, 255); --c-voc: #db2777;
-  --t-pres: #0000ff; --t-impf: #ff00ff; --t-fut: #32cd32; --t-aor: #1f1d1a; --t-perf: #ff0000; --t-plpf: #991b1b; --t-inf: #6b6b6b; --t-ptcp: #9e5329;
+  --t-pres: #0000ff; --t-impf: #ff00ff; --t-fut: #32cd32; --t-aor: #1f2328; --t-perf: #ff0000; --t-plpf: #991b1b; --t-inf: #6b6b6b; --t-ptcp: #9e5329;
   --m-ind: #f5f5dc; --m-impv: #ffc0c0; --m-subj: #ffe0ff; --m-opt: #e0ffe0; --m-inf: #e0e0e0;
-  --focus: #d97706; --st-qal: #6b665d; --st-niphal: #0369a1; --st-piel: #c2410c; --st-hiphil: #7e22ce; --st-hithpael: #15803d;
+  --focus: #d97706; --st-qal: #656d76; --st-niphal: #0369a1; --st-piel: #c2410c; --st-hiphil: #7e22ce; --st-hithpael: #15803d;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .bs-diagram {
-    --bg: #171614; --panel: #201e1b; --ink: #ece7dd; --muted: #a39d92; --line: #3a3631; --soft: #2a2724;
-    --accent: #e0a46a; --wire: #8f897f; --logic: #5eead4;
-    --r-v: #f87171; --r-s: #7aa2ff; --r-conj: #a39d92; --r-none: #5a554d;
+    --bg: #16181c; --panel: #1e2126; --ink: #e6e8eb; --muted: #9aa1a9; --line: #343a42; --soft: #262a30;
+    --accent: #6ea0f5; --wire: #8b929a; --logic: #5eead4;
+    --r-v: #f87171; --r-s: #7aa2ff; --r-conj: #9aa1a9; --r-none: #555b63;
     --hl: #6b5512; --amb: #3d3418; --rev: #44232a;
     --c-nom: var(--ink); --c-acc: #6aa8ff; --c-gen: #4ade80; --c-dat: #c084fc; --c-voc: #f472b6;
-    --t-pres: #7aa2ff; --t-impf: #f472d0; --t-fut: #65e07a; --t-aor: #ece7dd; --t-perf: #f87171; --t-plpf: #fca5a5; --t-inf: #a3a3a3; --t-ptcp: #d09a6a;
+    --t-pres: #7aa2ff; --t-impf: #f472d0; --t-fut: #65e07a; --t-aor: #e6e8eb; --t-perf: #f87171; --t-plpf: #fca5a5; --t-inf: #a3a3a3; --t-ptcp: #d09a6a;
     --m-ind: #3a3626; --m-impv: #4a2626; --m-subj: #44284a; --m-opt: #24402a; --m-inf: #3a3a3a;
-    --focus: #fbbf24; --st-qal: #a39d92; --st-niphal: #38bdf8; --st-piel: #fb923c; --st-hiphil: #c084fc; --st-hithpael: #4ade80;
+    --focus: #fbbf24; --st-qal: #9aa1a9; --st-niphal: #38bdf8; --st-piel: #fb923c; --st-hiphil: #c084fc; --st-hithpael: #4ade80;
   }
 }
 :root[data-theme="dark"] .bs-diagram {
-  --bg: #171614; --panel: #201e1b; --ink: #ece7dd; --muted: #a39d92; --line: #3a3631; --soft: #2a2724;
-  --accent: #e0a46a; --wire: #8f897f; --logic: #5eead4;
-  --r-v: #f87171; --r-s: #7aa2ff; --r-conj: #a39d92; --r-none: #5a554d;
+  --bg: #16181c; --panel: #1e2126; --ink: #e6e8eb; --muted: #9aa1a9; --line: #343a42; --soft: #262a30;
+  --accent: #6ea0f5; --wire: #8b929a; --logic: #5eead4;
+  --r-v: #f87171; --r-s: #7aa2ff; --r-conj: #9aa1a9; --r-none: #555b63;
   --hl: #6b5512; --amb: #3d3418; --rev: #44232a;
   --c-nom: var(--ink); --c-acc: #6aa8ff; --c-gen: #4ade80; --c-dat: #c084fc; --c-voc: #f472b6;
-  --t-pres: #7aa2ff; --t-impf: #f472d0; --t-fut: #65e07a; --t-aor: #ece7dd; --t-perf: #f87171; --t-plpf: #fca5a5; --t-inf: #a3a3a3; --t-ptcp: #d09a6a;
+  --t-pres: #7aa2ff; --t-impf: #f472d0; --t-fut: #65e07a; --t-aor: #e6e8eb; --t-perf: #f87171; --t-plpf: #fca5a5; --t-inf: #a3a3a3; --t-ptcp: #d09a6a;
   --m-ind: #3a3626; --m-impv: #4a2626; --m-subj: #44284a; --m-opt: #24402a; --m-inf: #3a3a3a;
-  --focus: #fbbf24; --st-qal: #a39d92; --st-niphal: #38bdf8; --st-piel: #fb923c; --st-hiphil: #c084fc; --st-hithpael: #4ade80;
+  --focus: #fbbf24; --st-qal: #9aa1a9; --st-niphal: #38bdf8; --st-piel: #fb923c; --st-hiphil: #c084fc; --st-hithpael: #4ade80;
 }
 .bs-diagram { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.6 -apple-system, "PingFang SC", "Noto Sans SC", sans-serif; }
 .bs-diagram {

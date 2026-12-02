@@ -1,6 +1,6 @@
 /**
  * 当前打开的工作目录：配置、数据库、文件存储、MCP 服务层依赖。应用里换工作目录时整体换掉。
- * 上次打开的工作目录与位置记在 ~/.config/bibleskill/studio.json（BS_STUDIO_STATE 可改）。
+ * 上次打开的工作目录与位置、界面偏好（ui）记在 ~/.config/bibleskill/studio.json（BS_STUDIO_STATE 可改）。
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -21,7 +21,7 @@ export function openWorkspace(workdir: string): Workspace {
   return { workdir: config.workdir, config, deps, close: () => db.close() };
 }
 
-export type StudioState = { workdir?: string; range?: string };
+export type StudioState = { workdir?: string; range?: string; ui?: Record<string, string> };
 
 /** 测试时用 BS_STUDIO_STATE 指到临时文件，不动用户的记录。 */
 const stateFile = () => process.env.BS_STUDIO_STATE ?? path.join(homedir(), '.config/bibleskill/studio.json');

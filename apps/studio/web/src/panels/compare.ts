@@ -1,10 +1,11 @@
 /**
  * 「对照」面板：选中子句所在那一节，上面是我们的译文，下面是各译本（扩展工具按 config.json 的 comparison 取，先到先显示）。
- * 各译本按 comparison.order 排（列出的在前，其余按调用先后），不按哪次调用先到。版本可勾选隐藏（存在 localStorage）；外站取不到的可重试。
+ * 各译本按 comparison.order 排（列出的在前，其余按调用先后），不按哪次调用先到。版本可勾选隐藏（记在界面偏好，prefs.ts）；外站取不到的可重试。
  */
 import { parseFormatted, segmentsMarkup } from '@bs/core/segments';
 import { api } from '../api.js';
 import { $, $$, esc, toast } from '../dom.js';
+import { getPref, setPref } from '../prefs.js';
 import { state } from '../state.js';
 import { currentTab } from '../tabs.js';
 
@@ -13,7 +14,7 @@ type Part = { call: number; entries: Entry[]; reference?: string; error?: string
 
 const panel = () => $('[data-panel="compare"]');
 const HIDDEN_KEY = 'bs-compare-hidden';
-const hidden = (): Set<string> => new Set(JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? '[]') as string[]);
+const hidden = (): Set<string> => new Set(JSON.parse(getPref(HIDDEN_KEY) ?? '[]') as string[]);
 let bcv: number | null = null;
 let parts: Array<Part | null> = [];
 let request = 0;
@@ -77,7 +78,7 @@ function render(): void {
     box.addEventListener('change', () => {
       const set = hidden();
       if (box.checked) set.delete(box.dataset.toggle!); else set.add(box.dataset.toggle!);
-      localStorage.setItem(HIDDEN_KEY, JSON.stringify([...set]));
+      setPref(HIDDEN_KEY, JSON.stringify([...set]));
       render();
       ($('details.versions', panel()) as HTMLDetailsElement).open = true;
     });

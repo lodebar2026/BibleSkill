@@ -1,9 +1,10 @@
 /**
  * 主界面的两种模式：对照阅读（只看原文与译文）、结构图（只看结构图）。对照阅读又分两种排版：
  * 逐节上下对照（rows），或左右两栏（cols，原文、译文各自按段落排，保留分段、诗行等原始版式）。
- * 都是给 body 加类名、由样式切换显示（结构图一次挂好，原文、译文、结构图三块都在里面）；选择记在 localStorage。
+ * 都是给 body 加类名、由样式切换显示（结构图一次挂好，原文、译文、结构图三块都在里面）；选择记在界面偏好（prefs.ts）。
  */
 import { $, $$ } from './dom.js';
+import { getPref, setPref } from './prefs.js';
 
 export type Mode = 'read' | 'diagram';
 export type Layout = 'rows' | 'cols';
@@ -21,7 +22,7 @@ export function setMode(mode: Mode): void {
     button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
   }
   $('#layoutSwitch').hidden = mode !== 'read';
-  localStorage.setItem(MODE_KEY, mode);
+  setPref(MODE_KEY, mode);
   dispatchEvent(new CustomEvent('bs:view'));
   // 结构图藏着时量不出大小：切回来后让它重排成分块、重画连线（挂图时听着 resize）
   if (changed && mode === 'diagram') requestAnimationFrame(() => dispatchEvent(new Event('resize')));
@@ -33,13 +34,13 @@ function setLayout(layout: Layout): void {
   for (const button of $$<HTMLButtonElement>('[data-layout]')) {
     button.setAttribute('aria-pressed', String(button.dataset.layout === layout));
   }
-  localStorage.setItem(LAYOUT_KEY, layout);
+  setPref(LAYOUT_KEY, layout);
   dispatchEvent(new CustomEvent('bs:view'));
 }
 
 export function setupViewMode(): void {
-  setLayout(localStorage.getItem(LAYOUT_KEY) === 'cols' ? 'cols' : 'rows');
-  setMode(localStorage.getItem(MODE_KEY) === 'diagram' ? 'diagram' : 'read');
+  setLayout(getPref(LAYOUT_KEY) === 'cols' ? 'cols' : 'rows');
+  setMode(getPref(MODE_KEY) === 'diagram' ? 'diagram' : 'read');
   for (const button of $$<HTMLButtonElement>('[data-mode]')) {
     button.addEventListener('click', () => setMode(button.dataset.mode as Mode));
   }

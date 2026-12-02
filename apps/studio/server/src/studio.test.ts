@@ -99,6 +99,14 @@ test('接口要 token；已有数据的章列在 library 里', { skip }, async (
   assert.equal(books.find((book) => book.bookName === '约翰一书')?.abbr, '约一');
 });
 
+test('界面偏好记在 studio.json，重开（换端口）后仍在', { skip }, async () => {
+  assert.equal((await call('/api/prefs', { key: 'bs-view-mode', value: 'diagram' })).status, 200);
+  assert.equal((await call('/api/prefs', { key: 'bs-read-layout', value: 'cols' })).status, 200);
+  assert.deepEqual((await call('/api/prefs')).json, { 'bs-view-mode': 'diagram', 'bs-read-layout': 'cols' });
+  assert.equal(JSON.parse(readFileSync(process.env.BS_STUDIO_STATE!, 'utf8')).ui['bs-read-layout'], 'cols');
+  assert.equal((await call('/api/prefs', { key: 'x', value: 1 })).status, 400);
+});
+
 test('参数不对返回 400', { skip }, async () => {
   assert.equal((await call('/api/jobs', { range: '创 1', steps: [] })).status, 400);
   assert.equal((await call('/api/chat', { range: '创 1', message: ' ' })).status, 400);

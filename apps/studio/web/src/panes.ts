@@ -1,8 +1,9 @@
 /**
  * 右侧面板可收起，让结构图占满：顶栏右端的按钮，或快捷键 ⌘\。
- * 收起状态记在 localStorage；要显示右侧某一页时自动展开（showTab）。
+ * 收起状态记在界面偏好（prefs.ts）；要显示右侧某一页时自动展开（showTab）。
  */
 import { $ } from './dom.js';
+import { getPref, setPref } from './prefs.js';
 
 export type Pane = 'side';
 
@@ -19,7 +20,7 @@ export function setCollapsed(pane: Pane, collapsed: boolean): void {
   button.textContent = collapsed ? meta.closed : meta.open;
   button.title = `${collapsed ? '展开' : '收起'}${meta.name}（${meta.shortcut}）`;
   button.setAttribute('aria-pressed', String(!collapsed));
-  localStorage.setItem(meta.key, collapsed ? '1' : '');
+  setPref(meta.key, collapsed ? '1' : '');
 }
 
 export const toggle = (pane: Pane) => setCollapsed(pane, !isCollapsed(pane));
@@ -36,7 +37,7 @@ function handlePaneKey(event: KeyboardEvent): boolean {
 
 export function setupPanes(): void {
   for (const pane of Object.keys(PANES) as Pane[]) {
-    setCollapsed(pane, localStorage.getItem(PANES[pane].key) === '1');
+    setCollapsed(pane, getPref(PANES[pane].key) === '1');
     $(PANES[pane].button).addEventListener('click', () => toggle(pane));
   }
   addEventListener('keydown', handlePaneKey);

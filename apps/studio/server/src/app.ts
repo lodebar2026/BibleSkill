@@ -97,6 +97,17 @@ export function createStudio(options: StudioOptions): { server: Server; close():
         writeState({ range: body.range });
         return sendJson(response, 200, state());
       }
+      case 'GET /api/prefs':
+        return sendJson(response, 200, readState().ui ?? {});
+      case 'POST /api/prefs': {
+        // 界面偏好：前端 localStorage 随端口变而丢失，记在这里
+        const body = await readJson<{ key?: unknown; value?: unknown }>(request);
+        if (typeof body.key !== 'string' || !body.key || typeof body.value !== 'string') {
+          return sendJson(response, 400, { error: 'key、value 须为字符串' });
+        }
+        writeState({ ui: { ...readState().ui, [body.key]: body.value } });
+        return sendJson(response, 200, { ok: true });
+      }
       case 'POST /api/workdir': {
         const body = await readJson<{ path?: string }>(request);
         const chosen = body.path ?? await chooseFolder();

@@ -8,6 +8,7 @@ import { setupJobs } from './jobs.js';
 import { setupLogView } from './log-view.js';
 import { setupMenu } from './menu.js';
 import { setupPanes } from './panes.js';
+import { loadPrefs } from './prefs.js';
 import { loadBooks, markCurrent, resetBooks, setupRefPicker } from './ref-picker.js';
 import { setupChatPanel } from './panels/chat.js';
 import { setupClausePanel } from './panels/clause.js';
@@ -93,7 +94,8 @@ async function chooseWorkdir(): Promise<void> {
   }
 }
 
-function setup(): void {
+async function setup(): Promise<void> {
+  await loadPrefs();
   setupPanes();
   setupViewMode();
   setupReadColumns();
@@ -114,4 +116,4 @@ function setup(): void {
   void start().catch((error: Error) => toast(error.message, 'error'));
 }
 
-setup();
+void setup();

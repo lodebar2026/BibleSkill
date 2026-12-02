@@ -49,7 +49,10 @@ function trunkKey(clause: Clause): string {
         const prev = sorted[i - 1];
         const between = i > 0 && D.clauses.some((other) => other.parentId === item.parentId && other.id !== prev.id && other.id !== item.id
           && firstWord(other) > lastWord(prev) && firstWord(other) < firstWord(item));
-        const sameRole = i > 0 && item.wireLabel !== null && item.wireLabel === prev.wireLabel && !between;
+        // 修饰关系相同（连线说明 link 一样：同是「修饰“X”」、同作宾语、同是引语）也算：定语从句与不带标签的修饰从句都是「修饰」
+        // （徒 14:15f ὃς ἐποίησεν、16a ὃς… εἴασεν 是定语，17a καίτοι… ἀφῆκεν 没有标签，三句相邻、都修饰 θεόν，汇成一支）
+        const sameRole = i > 0 && !between && ((item.wireLabel !== null && item.wireLabel === prev.wireLabel)
+          || (item.link !== null && item.link === prev.link));
         const joins = i > 0 && (startsCoordinated(item) || (item.wireLabel === '引语' && prev.wireLabel === '引语') || sameRole);
         trunk = joins && !apart ? trunk : `${key}|${item.id}`;
         trunks.set(item.id, trunk);

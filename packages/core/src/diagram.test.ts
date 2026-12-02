@@ -439,8 +439,9 @@ test('占位符：排在母句前后、指向词的从句，与那个词紧挨�
   const after = (modifies: string) => [main(1, 7), clause('44007018b', 8, 12, { parentId: '44007018a', modifies, verbRange: 'n44007018010' })];
   assert.deepEqual(slotsOf('V-2LAI-3S', after('n44007018007')), []);
   assert.deepEqual(slotsOf('V-2LAI-3S', after('n44007018003')), ['尾:44007018b']);
-  // 后接几句都指母句末词、汇成一条主干（并列连词开头；徒 10:34a εἶπεν 后接整篇讲话是同一段引语）：不放；
-  // 不汇成一条（10:34b καταλαμβάνομαι 后的 34c ὅτι…、35a ἀλλ᾽…）或其中有一句指别的词：末尾放
+  // 后接几句都指母句末词、汇成一条主干（并列连词开头；徒 10:34a εἶπεν 后接整篇讲话是同一段引语；
+  // 不带连词但相邻、修饰关系相同，如徒 14:15f、16a、17a 都修饰 θεόν）：不放；
+  // 不汇成一条（10:34b καταλαμβάνομαι 后的 34c ὅτι… 作宾语、35a ἀλλ᾽… 是修饰）或其中有一句指别的词：末尾放
   const sayings = (modifies: string, conj: boolean) => buildDiagram({
     title: '测试', isOT: false, texts: [], variants: [], morphExpansion: () => null,
     tokens: TOKENS.map((item) => (conj && item.id === 'n44007018010' ? { ...item, surface: 'καὶ', morph: 'CONJ', strong: 'G2532' } : item)),
@@ -448,7 +449,7 @@ test('占位符：排在母句前后、指向词的从句，与那个词紧挨�
       clause('44007018c', 10, 12, { parentId: '44007018a', modifies, verbRange: 'n44007018011' })],
   }).clauses[0].chips.flatMap((chip) => chip.slots ?? []).map((slot) => slot.clauseIds.join(','));
   assert.deepEqual(sayings('n44007018007', true), []);
-  assert.deepEqual(sayings('n44007018007', false), ['44007018b,44007018c']);
+  assert.deepEqual(sayings('n44007018007', false), []);
   assert.deepEqual(sayings('n44007018003', true), ['44007018b,44007018c']);
   // 前置的从句指母句首词：不放；指后面的词（10:15b ἃ ὁ θεὸς ἐκαθάρισεν 与 κοίνου 隔着 σὺ μή）：开头放
   const before = (modifies: string) => [main(3, 7), clause('44007018b', 1, 2, { parentId: '44007018a', modifies, verbRange: 'n44007018002' })];

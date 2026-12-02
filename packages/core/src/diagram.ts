@@ -1091,7 +1091,7 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
   };
 
   // 母句同一侧的几句汇成一条主干（与页面连线 wires/routes.ts 的 trunkKey 同一判据）：后一句以 καί、τε、ἤ、וְ 开头，
-  // 或同一段引语接连的几句，或角色相同（连线标签一样）的相邻几句。不汇成一条的各是一个分支
+  // 或同一段引语接连的几句，或修饰关系相同（同作宾语、同是修饰）的相邻几句。不汇成一条的各是一个分支
   const COORD = /^(G2532|G5037|G2228|H9002)/;
   const oneTrunk = (heads: ClauseEntity[]) => {
     let previous: string | null = null;
@@ -1101,8 +1101,10 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
       if (label === null && previous === '引语') {
         label = '引语';
       }
-      const joins = i === 0 || Boolean(first && isConjunction(first, isOT) && COORD.test(first.strong)) || (label !== null && label === previous);
-      previous = label;
+      // 定语从句与不带标签的修饰从句同是「修饰」（与页面的 link 一样），相邻的汇成一条（徒 14:15f、16a 定语，17a 无标签）
+      const relation = label === null || label === '定语' ? '修饰' : label;
+      const joins = i === 0 || Boolean(first && isConjunction(first, isOT) && COORD.test(first.strong)) || relation === previous;
+      previous = relation;
       return joins;
     });
   };

@@ -92,6 +92,11 @@ test('接口要 token；已有数据的章列在 library 里', { skip }, async (
   const { json } = await call('/api/library');
   assert.equal(json[0].bookName, BOOK);
   assert.equal(json[0].chapters[0].translated, 1);
+  const books = (await call('/api/books')).json as Array<{ bookName: string; abbr: string; chapters: number }>;
+  assert.equal(books.length, 66);
+  const acts = books.find((book) => book.bookName === '使徒行传')!;
+  assert.deepEqual({ abbr: acts.abbr, chapters: acts.chapters }, { abbr: '徒', chapters: 28 });
+  assert.equal(books.find((book) => book.bookName === '约翰一书')?.abbr, '约一');
 });
 
 test('参数不对返回 400', { skip }, async () => {

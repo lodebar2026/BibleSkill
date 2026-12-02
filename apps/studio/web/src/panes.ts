@@ -1,14 +1,12 @@
 /**
- * 左栏（书卷与章）、右侧面板可各自收起，让结构图占满：顶栏两端的按钮，或快捷键
- * ⌘\ 收起 / 展开右侧面板、⌘⇧\ 收起 / 展开左栏。
+ * 右侧面板可收起，让结构图占满：顶栏右端的按钮，或快捷键 ⌘\。
  * 收起状态记在 localStorage；要显示右侧某一页时自动展开（showTab）。
  */
 import { $ } from './dom.js';
 
-export type Pane = 'library' | 'side';
+export type Pane = 'side';
 
 const PANES: Record<Pane, { cls: string; key: string; button: string; open: string; closed: string; name: string; shortcut: string }> = {
-  library: { cls: 'lib-collapsed', key: 'bs-library-collapsed', button: '#libToggle', open: '◂ 书卷', closed: '书卷 ▸', name: '左栏', shortcut: '⌘⇧\\' },
   side: { cls: 'side-collapsed', key: 'bs-side-collapsed', button: '#sideToggle', open: '面板 ▸', closed: '◂ 面板', name: '右侧面板', shortcut: '⌘\\' },
 };
 
@@ -26,13 +24,13 @@ export function setCollapsed(pane: Pane, collapsed: boolean): void {
 
 export const toggle = (pane: Pane) => setCollapsed(pane, !isCollapsed(pane));
 
-/** ⌘\ / ⌘⇧\ 的处理。返回是否处理了。 */
+/** ⌘\ 的处理。返回是否处理了。 */
 function handlePaneKey(event: KeyboardEvent): boolean {
-  if (!(event.metaKey || event.ctrlKey) || (event.key !== '\\' && event.key !== '|' && event.code !== 'Backslash')) {
+  if (!(event.metaKey || event.ctrlKey) || event.shiftKey || (event.key !== '\\' && event.code !== 'Backslash')) {
     return false;
   }
   event.preventDefault();
-  toggle(event.shiftKey ? 'library' : 'side');
+  toggle('side');
   return true;
 }
 

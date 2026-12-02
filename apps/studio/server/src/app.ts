@@ -13,7 +13,7 @@ import { DIAGRAM_ASSETS } from '@bs/diagram';
 import { Comparison } from './compare.js';
 import { acceptReview, applyEdit, type EditRequest } from './edit.js';
 import { HttpError, openSse, readJson, sendJson, sendText } from './http.js';
-import { allBooks, bookChapters, scanLibrary } from './library.js';
+import { allBooks, scanLibrary } from './library.js';
 import { Runner, sessionView, type ChatRequest, type JobRequest } from './runner.js';
 import { WorkdirWatcher } from './watch.js';
 import { openWorkspace, readState, writeState, type Workspace } from './workspace.js';
@@ -109,9 +109,7 @@ export function createStudio(options: StudioOptions): { server: Server; close():
       case 'GET /api/library':
         return sendJson(response, 200, await scanLibrary(need().ws));
       case 'GET /api/books':
-        return sendJson(response, 200, allBooks());
-      case 'GET /api/book-chapters':
-        return sendJson(response, 200, bookChapters(need().ws, query('book') ?? ''));
+        return sendJson(response, 200, allBooks(need().ws));
       case 'GET /api/chapter': {
         const { ws } = need();
         const range = rangeOf(query('range'));

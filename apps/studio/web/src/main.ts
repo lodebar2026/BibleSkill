@@ -1,14 +1,14 @@
 /**
- * 原文读经（studio）前端入口：左栏书卷与章、中间结构图、右侧子句 / 译文 / 复核 / 对照 / 对话面板，顶栏「译读」。
+ * 原文读经（studio）前端入口：顶栏书卷菜单、中间结构图、右侧子句 / 译文 / 复核 / 对照 / 对话面板，顶栏「译读」。
  */
 import { api, events } from './api.js';
 import { $, toast } from './dom.js';
 import { reloadDiagram, setupDiagram, showRange } from './diagram.js';
 import { setupJobs } from './jobs.js';
 import { setupLogView } from './log-view.js';
-import { loadLibrary, markCurrent, setupLibrary } from './library.js';
 import { setupMenu } from './menu.js';
 import { setupPanes } from './panes.js';
+import { loadBooks, markCurrent, resetBooks, setupRefPicker } from './ref-picker.js';
 import { setupChatPanel } from './panels/chat.js';
 import { setupClausePanel } from './panels/clause.js';
 import { setupComparePanel } from './panels/compare.js';
@@ -28,14 +28,14 @@ async function openRange(range: string): Promise<void> {
   }
   $<HTMLInputElement>('#rangeInput').value = state.range!;
   $('#title').textContent = state.data ? `${state.data.bookName} · ${state.clauses().length} 个子句` : '';
-  markCurrent(state.range);
+  markCurrent();
   showRange(state.range);
   dispatchEvent(new CustomEvent('bs:range'));
 }
 
 /** 工作目录里的章被改了（模型、命令行、别的窗口）：数据真有变化才重载结构图。 */
 async function onChapterChanged(change: { bookName: string; chapter: number }): Promise<void> {
-  void loadLibrary();
+  void loadBooks();
   if (!state.data || state.data.bookName !== change.bookName || !state.data.chapters.some((item) => item.chapter === change.chapter)) {
     return;
   }
@@ -67,7 +67,7 @@ async function start(): Promise<void> {
     return;
   }
   chapterEvents = events('/api/events', { chapter: (change) => void onChapterChanged(change) });
-  await loadLibrary();
+  await loadBooks();
   if (server.range) {
     await openRange(server.range);
   } else {
@@ -84,6 +84,8 @@ async function chooseWorkdir(): Promise<void> {
       state.range = null;
       state.data = null;
       state.emit('data');
+      resetBooks();
+      markCurrent();
       await start();
     }
   } catch (error) {
@@ -102,7 +104,7 @@ function setup(): void {
   setupReviewPanel();
   setupComparePanel();
   setupChatPanel();
-  setupLibrary((range) => void openRange(range));
+  setupRefPicker((range) => void openRange(range));
   setupJobs((range, sessionId) => {
     void openRange(range).then(() => dispatchEvent(new CustomEvent('bs:session', { detail: { id: sessionId } })));
   });

@@ -1,0 +1,42 @@
+/* 顶栏书卷菜单（ref-picker.ts）。 */
+.ref-picker { position: relative; display: flex; align-items: center; gap: 2px; }
+.ref-picker > button { border-color: transparent; background: none; }
+.ref-picker > button:hover:not(:disabled) { background: var(--accent-bg); border-color: transparent; }
+#refBtn { display: flex; align-items: baseline; gap: 6px; padding: 3px 8px; }
+#refBook { font-size: 15px; font-weight: 600; }
+#refChapter { color: var(--accent); font-variant-numeric: tabular-nums; }
+#refBtn::after { content: "▾"; font-size: 11px; color: var(--muted); }
+#refPrev, #refNext { width: 26px; padding: 3px 0; color: var(--muted); }
+
+.ref-pop {
+  position: absolute; top: calc(100% + 8px); left: 0; z-index: 40;
+  width: 600px; max-width: calc(100vw - 32px);
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, .18); overflow: hidden;
+}
+.rpp-cols { display: grid; grid-template-columns: 300px 1fr; height: 440px; }
+.rpp-books-pane { overflow-y: auto; border-right: 1px solid var(--line); }
+.rpp-section { padding: 10px 8px 6px; }
+.rpp-section + .rpp-section { border-top: 1px solid var(--line); }
+.rpp-sec-title { padding: 0 8px 6px; font-size: 13px; font-weight: 600; letter-spacing: .12em; color: var(--accent); }
+.rpp-books { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
+.ref-pop .rpp-book { position: relative; min-height: 34px; padding: 4px; border: 0; border-radius: 5px; background: none; font-size: 15px; }
+.ref-pop .rpp-book:hover { background: var(--accent-bg); }
+.ref-pop .rpp-book.active { background: var(--accent-bg); }
+.ref-pop .rpp-book.cur { color: var(--accent); font-weight: 600; }
+.rpp-book.has::after { content: ""; position: absolute; top: 4px; right: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--ok); }
+
+.rpp-chapters { padding: 14px 16px; overflow-y: auto; }
+.rpp-ch-title { margin-bottom: 10px; font-size: 18px; font-weight: 600; }
+.rpp-ch-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+.ref-pop .rpp-ch { position: relative; aspect-ratio: 1; padding: 0; border-radius: 6px; font-variant-numeric: tabular-nums; }
+.ref-pop .rpp-ch.todo { color: var(--muted); }
+.ref-pop .rpp-ch.half { border-color: var(--warn); color: var(--warn); background: color-mix(in srgb, var(--warn) 8%, transparent); }
+.ref-pop .rpp-ch.done { border-color: color-mix(in srgb, var(--ok) 55%, transparent); color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.ref-pop .rpp-ch.cur { border-color: var(--accent); background: var(--accent); color: #fff; }
+.rpp-badge { position: absolute; top: -5px; right: -5px; min-width: 14px; padding: 0 3px; border-radius: 7px; background: var(--warn); color: #fff; font-size: 10px; font-style: normal; line-height: 14px; }
+.rpp-legend { display: flex; gap: 12px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); font-size: 11px; color: var(--muted); }
+.rpp-legend span { display: flex; align-items: center; gap: 5px; }
+.rpp-legend i { width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--line); }
+.rpp-legend i.done { background: var(--ok); border-color: var(--ok); }
+.rpp-legend i.half { background: var(--warn); border-color: var(--warn); }

@@ -1,9 +1,9 @@
 /**
- * 已有数据：扫描工作目录的 <书名>/chNN/，列出有子句分析或译文的章及其状态；某卷的全部章号（给「未做的章」）。
+ * 已有数据：扫描工作目录的 <书名>/chNN/，列出有子句分析或译文的章及其状态；全部书卷的简称与章数（给顶栏书卷菜单）。
  */
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { chapterFromBcv, findBookByName, listBooks, toBcv, type ClauseEntity, type ClauseText } from '@bs/core';
+import { chapterFromBcv, listBooks, type ClauseEntity, type ClauseText } from '@bs/core';
 import type { Workspace } from './workspace.js';
 
 export type ChapterStatus = {
@@ -67,16 +67,15 @@ export async function scanLibrary(ws: Workspace): Promise<BookStatus[]> {
   return books;
 }
 
-/** 某卷在数据库里的全部章号。 */
-export function bookChapters(ws: Workspace, bookName: string): number[] {
-  const book = findBookByName(bookName);
-  if (!book) {
-    throw new Error(`不认识的书名：${bookName}`);
-  }
-  const tokens = ws.deps.db.tokensInRange(toBcv(book.id, 1, 0), toBcv(book.id, 999, 999));
-  return [...new Set(tokens.map((token) => chapterFromBcv(token.bcv)))].sort((a, b) => a - b);
+/** 中文简称：names 里紧跟简体全名的那一项（创、撒上、约一…）。 */
+function abbrOf(book: { name: string; names: string[] }): string {
+  return book.names[book.names.indexOf(book.name) + 1] ?? book.name;
 }
 
-export function allBooks() {
-  return listBooks().map((book) => ({ bookId: book.id, bookName: book.name, isOT: book.id <= 39 }));
+/** 全部书卷：简称与章数（库里没有的卷章数为 0），给顶栏书卷菜单。 */
+export function allBooks(ws: Workspace) {
+  return listBooks().map((book) => {
+    const last = ws.deps.db.lastVerseOfBook(book.id);
+    return { bookId: book.id, bookName: book.name, abbr: abbrOf(book), isOT: book.id <= 39, chapters: last ? chapterFromBcv(last) : 0 };
+  });
 }

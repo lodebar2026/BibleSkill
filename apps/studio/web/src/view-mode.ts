@@ -22,6 +22,7 @@ export function setMode(mode: Mode): void {
   }
   $('#layoutSwitch').hidden = mode !== 'read';
   localStorage.setItem(MODE_KEY, mode);
+  dispatchEvent(new CustomEvent('bs:view'));
   // 结构图藏着时量不出大小：切回来后让它重排成分块、重画连线（挂图时听着 resize）
   if (changed && mode === 'diagram') requestAnimationFrame(() => dispatchEvent(new Event('resize')));
 }
@@ -33,6 +34,7 @@ function setLayout(layout: Layout): void {
     button.setAttribute('aria-pressed', String(button.dataset.layout === layout));
   }
   localStorage.setItem(LAYOUT_KEY, layout);
+  dispatchEvent(new CustomEvent('bs:view'));
 }
 
 export function setupViewMode(): void {

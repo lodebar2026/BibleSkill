@@ -17,6 +17,7 @@ import { setupTranslationPanel } from './panels/translation.js';
 import { state, type ServerState } from './state.js';
 import { setupTabs } from './tabs.js';
 import { setupViewMode } from './view-mode.js';
+import { setupReadColumns } from './read-cols.js';
 
 let chapterEvents: EventSource | null = null;
 
@@ -95,6 +96,7 @@ async function chooseWorkdir(): Promise<void> {
 function setup(): void {
   setupPanes();
   setupViewMode();
+  setupReadColumns();
   setupTabs();
   setupMenu();
   setupDiagram();

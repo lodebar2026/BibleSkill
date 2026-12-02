@@ -85,6 +85,7 @@ async function load(range: string, keepScroll: boolean): Promise<void> {
     return;
   }
   unmount = mountDiagram(el, payload.data, { subtitle: payload.subtitle });
+  dispatchEvent(new CustomEvent('bs:diagram-mounted'));
   highlight();
   if (saved) {
     el.scrollTop = saved.y;

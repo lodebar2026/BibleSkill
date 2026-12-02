@@ -30,6 +30,8 @@ const STATUS: Record<string, string> = { queued: '排队', running: '进行中',
 let session: Session | null = null;
 let source: EventSource | null = null;
 let focusNext = false;
+/** 消息已发出、服务器还没回：这期间再按回车不重发。 */
+let sending = false;
 /** 对话框里选的模型（重绘时保留）；没选过就用 config.json 的 models.chat。 */
 let chatModel: string | undefined;
 
@@ -147,6 +149,11 @@ function bind(): void {
   // 回车发送；Shift+回车、Alt+回车换行。输入法正在选字时的回车只是上屏，不发送
   textarea.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
+    if (event.repeat && !event.shiftKey && !event.altKey) {
+      // 按住回车的自动重复不连发
+      event.preventDefault();
+      return;
+    }
     if (event.altKey) {
       // Alt+回车在文本框里默认不换行，手动插入
       event.preventDefault();
@@ -161,7 +168,8 @@ function bind(): void {
     event.preventDefault();
     const data = new FormData(form);
     const message = String(data.get('message') ?? '').trim();
-    if (!message || !state.range) return;
+    if (!message || !state.range || sending) return;
+    sending = true;
     void api<{ sessionId: string }>('/api/chat', {
       sessionId: session?.id, range: session?.range ?? state.range, message,
       focus: data.get('focus') === 'on' ? state.selected ?? undefined : undefined,
@@ -170,30 +178,33 @@ function bind(): void {
       textarea.value = '';
       if (sessionId !== session?.id) return openSession(sessionId);
       return undefined;
-    }).catch((error: Error) => toast(error.message, 'error'));
+    }).catch((error: Error) => toast(error.message, 'error')).finally(() => { sending = false; });
   });
-  for (const article of $$('article.turn', panel())) {
-    const turnId = article.dataset.turn!;
-    article.querySelector('[data-act="log"]')?.addEventListener('click', () => {
-      const turn = session!.turns.find((item) => item.id === turnId)!;
-      const title = turn.kind === 'job' ? `译读 ${session!.range}：${turn.request}` : `对话：${turn.request.slice(0, 40)}`;
-      void openLog(session!.id, turnId, title, statusLine(turn)).catch((error: Error) => toast(error.message, 'error'));
-    });
-    article.querySelector('[data-act="cancel"]')?.addEventListener('click', () => void api(`/api/sessions/${session!.id}/cancel`, { turnId }));
-    article.querySelector('[data-act="undo"]')?.addEventListener('click', (event) => {
-      // 按两下才撤销（桌面外壳里 confirm() 不一定弹得出来）
-      const button = event.currentTarget as HTMLButtonElement;
-      if (!button.dataset.armed) {
-        button.dataset.armed = '1';
-        button.textContent = '再点一下：按改动前写回';
-        setTimeout(() => { delete button.dataset.armed; button.textContent = '撤销本轮'; }, 4000);
-        return;
-      }
-      void api(`/api/sessions/${session!.id}/undo`, { turnId }).then(() => toast('已撤销本轮')).catch((error: Error) => toast(error.message, 'error'));
-    });
-    for (const button of $$<HTMLButtonElement>('[data-go]', article)) {
-      button.addEventListener('click', () => state.select(button.dataset.go!));
+  for (const article of $$('article.turn', panel())) bindTurn(article);
+}
+
+/** 一轮里的按钮。只换一轮时只绑这一轮：再调 bind() 会给输入框重复加监听，回车就发好几条。 */
+function bindTurn(article: HTMLElement): void {
+  const turnId = article.dataset.turn!;
+  article.querySelector('[data-act="log"]')?.addEventListener('click', () => {
+    const turn = session!.turns.find((item) => item.id === turnId)!;
+    const title = turn.kind === 'job' ? `译读 ${session!.range}：${turn.request}` : `对话：${turn.request.slice(0, 40)}`;
+    void openLog(session!.id, turnId, title, statusLine(turn)).catch((error: Error) => toast(error.message, 'error'));
+  });
+  article.querySelector('[data-act="cancel"]')?.addEventListener('click', () => void api(`/api/sessions/${session!.id}/cancel`, { turnId }));
+  article.querySelector('[data-act="undo"]')?.addEventListener('click', (event) => {
+    // 按两下才撤销（桌面外壳里 confirm() 不一定弹得出来）
+    const button = event.currentTarget as HTMLButtonElement;
+    if (!button.dataset.armed) {
+      button.dataset.armed = '1';
+      button.textContent = '再点一下：按改动前写回';
+      setTimeout(() => { delete button.dataset.armed; button.textContent = '撤销本轮'; }, 4000);
+      return;
     }
+    void api(`/api/sessions/${session!.id}/undo`, { turnId }).then(() => toast('已撤销本轮')).catch((error: Error) => toast(error.message, 'error'));
+  });
+  for (const button of $$<HTMLButtonElement>('[data-go]', article)) {
+    button.addEventListener('click', () => state.select(button.dataset.go!));
   }
 }
 
@@ -206,7 +217,7 @@ function upsertTurn(turn: Turn): void {
   if (el) {
     // 只换这一轮，输入框里写了一半的话不丢
     el.outerHTML = turnHtml(turn);
-    bind();
+    bindTurn($(`article.turn[data-turn="${turn.id}"]`, panel()));
   } else {
     render();
   }

@@ -25,8 +25,10 @@ function clauseStrophes(): void {
           el.classList.add('anti');
         }
       }
-      if (mark.label && els[0]) {
-        els[0].insertAdjacentHTML('afterbegin', `<b class="pl">${esc(mark.label)}</b>`);
+      // 字母写在成分块的成分名后（「谓语 a」），同一块已有就不重复
+      const rn = els[0]?.closest('.chip')?.querySelector('.rl .rn');
+      if (mark.label && rn && !rn.querySelector(`.pl[data-label="${mark.label}"]`)) {
+        rn.insertAdjacentHTML('beforeend', `<b class="pl" data-label="${esc(mark.label)}" style="--pc: var(--p${mark.chain % 8})">${esc(mark.label)}</b>`);
       }
     }
     const first = $(`[data-box="${strophe.members[0]}"] .bh .lab`);

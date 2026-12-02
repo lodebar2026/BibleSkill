@@ -64,6 +64,13 @@
   .ptitle { font-weight: 600; font-size: 15px; color: var(--ink); margin: 10px 0 2px; font-family: sans-serif; direction: ltr; text-align: left; }
   .text-line > .ptitle:first-child, .trans > .ptitle:first-child { margin-top: 0; }
   .forest > .ptitle { margin: 6px 0 -14px; }
+  /* 逐节上下对照（rows.ts）：静态页不显示，编辑器的对照阅读切过去 */
+  .rows { display: none; }
+  .rows .vrow { padding: 6px 0 8px; border-bottom: 1px dashed var(--line); }
+  .rows .vrow.pstart { margin-top: 10px; }
+  .rows .vzh.trans { margin-top: 2px; padding-top: 0; border-top: 0; line-height: 1.8; }
+  .rows > .ptitle { margin-top: 16px; }
+  .rows > .ptitle:first-child { margin-top: 0; }
   .forest > .box.pstart { margin-top: 14px; }
   /* 补词：点状下划线 */
   .added { text-decoration: underline dotted var(--muted); text-decoration-thickness: 1.5px; text-underline-offset: 4px; cursor: help; }

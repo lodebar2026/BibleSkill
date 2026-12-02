@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="diagram.css">
 <link rel="stylesheet" href="styles/studio.css">
 <link rel="stylesheet" href="styles/ref-picker.css">
+<link rel="stylesheet" href="styles/view-mode.css">
 </head>
 <body>
 <header id="top">
@@ -16,6 +17,14 @@
     <button type="button" id="refBtn" aria-haspopup="true" aria-expanded="false" title="选择书卷与章"><span id="refBook">选择书卷</span><span id="refChapter"></span></button>
     <button type="button" id="refNext" disabled>›</button>
     <div id="refPop" class="ref-pop" hidden></div>
+  </div>
+  <div id="modeSwitch" class="seg" role="group" aria-label="界面模式">
+    <button type="button" data-mode="read" aria-pressed="true" title="只看原文与译文">对照阅读</button>
+    <button type="button" data-mode="diagram" aria-pressed="false" title="只看结构图">结构图</button>
+  </div>
+  <div id="layoutSwitch" class="seg" role="group" aria-label="对照排版">
+    <button type="button" data-layout="rows" aria-pressed="true" title="每节原文在上、译文在下">逐节</button>
+    <button type="button" data-layout="cols" aria-pressed="false" title="原文、译文左右两栏，各按段落排">左右</button>
   </div>
   <span class="spacer"></span>
   <button type="button" id="jobOpen" class="primary">译读</button>

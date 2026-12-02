@@ -1,5 +1,5 @@
 /**
- * 原文读经（studio）前端入口：顶栏书卷菜单、中间结构图、右侧子句 / 译文 / 复核 / 对照 / 对话面板，顶栏「译读」。
+ * 原文读经（studio）前端入口：顶栏书卷菜单与模式切换（对照阅读 / 结构图）、中间原文译文或结构图、右侧子句 / 译文 / 复核 / 对照 / 对话面板，顶栏「译读」。
  */
 import { api, events } from './api.js';
 import { $, toast } from './dom.js';
@@ -16,6 +16,7 @@ import { setupReviewPanel } from './panels/review.js';
 import { setupTranslationPanel } from './panels/translation.js';
 import { state, type ServerState } from './state.js';
 import { setupTabs } from './tabs.js';
+import { setupViewMode } from './view-mode.js';
 
 let chapterEvents: EventSource | null = null;
 
@@ -93,6 +94,7 @@ async function chooseWorkdir(): Promise<void> {
 
 function setup(): void {
   setupPanes();
+  setupViewMode();
   setupTabs();
   setupMenu();
   setupDiagram();

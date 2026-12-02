@@ -128,7 +128,7 @@ export function bindWords(root?: ParentNode): void {
 
 export function setupPop(): void {
   bindWords();
-  for (const el of $$('#trans [data-note]')) {
+  for (const el of $$('#trans [data-note], #rows [data-note]')) {
     el.addEventListener('mouseenter', () => {
       clearTimeout(popTimer);
       popTimer = window.setTimeout(() => showNote(el), 120);

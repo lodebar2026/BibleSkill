@@ -1,6 +1,7 @@
 /**
  * 结构图：取结构图数据，直接挂在中间区的 #diagram 里（与 pnpm view 生成的静态图同一份脚本、样式，@bs/diagram/client），
  * 这里给它加上选择、右键菜单、点选目标。数据变了就在原地重新挂图，保留滚动位置。
+ * 原文与译文也在这张图里（对照阅读模式只显示它们，view-mode.ts）：点一个词选中它所在的子句，点一节选中这节的第一个子句。
  */
 import type { DiagramData } from '@bs/core';
 import { mountDiagram } from '@bs/diagram/client';
@@ -10,6 +11,7 @@ import { openMenu } from './menu.js';
 import { openPoemMenu, type PoemTarget } from './poem-menu.js';
 import { showReview } from './panels/review.js';
 import { state } from './state.js';
+import { setMode } from './view-mode.js';
 
 const host = () => $('#diagram');
 
@@ -41,6 +43,20 @@ function poemOf(target: EventTarget | null): (PoemTarget & { clauseId?: string }
 function wordOf(target: EventTarget | null): HTMLElement | null {
   const el = (target as Element | null)?.closest?.('[data-id]') as HTMLElement | null;
   return el && el.closest('#canvas') ? el : null;
+}
+
+/** 对照阅读里点到的子句：词所在的最内层子句；逐节对照里点在译文上时取这节的第一个子句。 */
+function clauseInText(target: EventTarget | null): string | null {
+  const el = target as Element | null;
+  if (!el?.closest?.('#textCard')) return null;
+  const wordId = (el.closest('.tok[data-id]') as HTMLElement | null)?.dataset.id;
+  if (wordId) {
+    const inner = state.clauses().filter((clause) => clause.firstWordId <= wordId && wordId <= clause.lastWordId)
+      .sort((a, b) => (a.firstWordId < b.firstWordId ? 1 : -1))[0];
+    if (inner) return inner.id;
+  }
+  const bcv = (el.closest('.vrow[data-bcv]') as HTMLElement | null)?.dataset.bcv;
+  return bcv ? state.clauses().find((clause) => clause.id.startsWith(bcv))?.id ?? null : null;
 }
 
 function clear(): void {
@@ -83,6 +99,11 @@ export function highlight(scroll = false): void {
   const el = host();
   el.querySelectorAll('.bs-sel').forEach((item) => item.classList.remove('bs-sel'));
   if (!state.selected) return;
+  const clause = state.clause(state.selected);
+  if (clause) {
+    const ids = new Set(state.words(clause).map((word) => word.id));
+    el.querySelectorAll<HTMLElement>('#textCard .tok[data-id]').forEach((tok) => { if (ids.has(tok.dataset.id!)) tok.classList.add('bs-sel'); });
+  }
   const box = el.querySelector(`[data-box="${state.selected}"]`);
   box?.classList.add('bs-sel');
   if (scroll && box) {
@@ -120,6 +141,7 @@ function finishPick(value: Picked | null): void {
 /** 在图上点一个子句框（或一个词）；Esc、取消时为 null。 */
 export function pick(kind: 'clause' | 'word', prompt: string): Promise<Picked | null> {
   finishPick(null);
+  setMode('diagram');
   $('#pickText').textContent = prompt;
   $('#pickBar').hidden = false;
   host().classList.add(`bs-pick-${kind}`);
@@ -147,6 +169,11 @@ export function setupDiagram(): void {
     const poem = poemOf(event.target);
     if (poem?.clauseId) {
       state.select(poem.clauseId);
+      return;
+    }
+    const inText = clauseInText(event.target);
+    if (inText) {
+      state.select(inText);
       return;
     }
     // 框头「待复核」：打开复核页显示原因（确认要在复核页另点）

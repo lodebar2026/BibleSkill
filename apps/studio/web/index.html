@@ -8,27 +8,42 @@
 <link rel="stylesheet" href="styles/studio.css">
 <link rel="stylesheet" href="styles/ref-picker.css">
 <link rel="stylesheet" href="styles/view-mode.css">
+<link rel="stylesheet" href="styles/settings.css">
 </head>
 <body>
 <header id="top">
-  <button type="button" id="workdir" class="ghost" title="换工作目录">工作目录</button>
-  <div id="refPicker" class="ref-picker">
-    <button type="button" id="refPrev" disabled>‹</button>
-    <button type="button" id="refBtn" aria-haspopup="true" aria-expanded="false" title="选择书卷与章"><span id="refBook">选择书卷</span><span id="refChapter"></span></button>
-    <button type="button" id="refNext" disabled>›</button>
-    <div id="refPop" class="ref-pop" hidden></div>
+  <div class="top-side"></div>
+  <div class="top-center">
+    <div id="refPicker" class="ref-picker">
+      <button type="button" id="refPrev" aria-label="上一章" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button type="button" id="refBtn" aria-haspopup="true" aria-expanded="false" title="选择书卷与章"><span id="refBook">选择书卷</span><span id="refChapter"></span></button>
+      <button type="button" id="refNext" aria-label="下一章" disabled><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+      <div id="refPop" class="ref-pop" hidden></div>
+    </div>
+    <div id="modeSwitch" class="seg" role="group" aria-label="界面模式">
+      <button type="button" data-mode="read" aria-pressed="true" title="只看原文与译文">对照阅读</button>
+      <button type="button" data-mode="diagram" aria-pressed="false" title="只看结构图">结构图</button>
+    </div>
+    <button type="button" id="jobOpen" class="primary">译读</button>
   </div>
-  <div id="modeSwitch" class="seg" role="group" aria-label="界面模式">
-    <button type="button" data-mode="read" aria-pressed="true" title="只看原文与译文">对照阅读</button>
-    <button type="button" data-mode="diagram" aria-pressed="false" title="只看结构图">结构图</button>
+  <div class="top-side top-right">
+    <div id="layoutSwitch" class="seg" role="group" aria-label="对照排版">
+      <button type="button" data-layout="rows" aria-pressed="true" title="每节原文在上、译文在下">逐节</button>
+      <button type="button" data-layout="cols" aria-pressed="false" title="原文、译文左右两栏，各按段落排">左右</button>
+    </div>
+    <button type="button" id="themeToggle" class="icon-btn" title="切换到黑夜模式" aria-pressed="false"></button>
+    <div class="settings">
+      <button type="button" id="settingsBtn" class="icon-btn" title="设置" aria-haspopup="true" aria-expanded="false"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+      <div id="settingsPop" class="settings-pop" hidden>
+        <div class="set-sect">工作目录</div>
+        <div class="set-workdir"><span id="workdirName" class="muted">未选择</span><button type="button" id="workdir" title="换工作目录">更换…</button></div>
+        <hr class="set-sep">
+        <div class="set-sect">结构图</div>
+        <div id="settingsDiagram" class="set-group"></div>
+      </div>
+    </div>
+    <button type="button" id="sideToggle" title="收起右侧面板（⌘\）" aria-pressed="true">面板 ▸</button>
   </div>
-  <div id="layoutSwitch" class="seg" role="group" aria-label="对照排版">
-    <button type="button" data-layout="rows" aria-pressed="true" title="每节原文在上、译文在下">逐节</button>
-    <button type="button" data-layout="cols" aria-pressed="false" title="原文、译文左右两栏，各按段落排">左右</button>
-  </div>
-  <span class="spacer"></span>
-  <button type="button" id="jobOpen" class="primary">译读</button>
-  <button type="button" id="sideToggle" title="收起右侧面板（⌘\）" aria-pressed="true">面板 ▸</button>
 </header>
 <div id="layout">
   <main id="stage">

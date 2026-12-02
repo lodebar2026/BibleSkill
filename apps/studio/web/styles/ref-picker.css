@@ -1,12 +1,18 @@
 /* 顶栏书卷菜单（ref-picker.ts）。 */
-.ref-picker { position: relative; display: flex; align-items: center; gap: 2px; }
-.ref-picker > button { border-color: transparent; background: none; }
-.ref-picker > button:hover:not(:disabled) { background: var(--accent-bg); border-color: transparent; }
-#refBtn { display: flex; align-items: baseline; gap: 6px; padding: 3px 8px; }
+/* 上一章、「书名 章」、下一章合成一组：外面一圈边框与底色，里面用细线隔开。
+   样式参照 BibleTranslation 的 .ref-btn / .ref-nav，颜色用本页的 */
+.ref-picker { position: relative; display: flex; align-items: stretch; height: 32px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.ref-picker:has(#refBtn[aria-expanded="true"]) { border-color: var(--accent); }
+.ref-picker > button { background: none; border: 0; border-radius: 0; color: var(--muted); }
+.ref-picker > button:hover:not(:disabled) { background: var(--accent-bg); color: var(--text); }
+.ref-picker > button:disabled { opacity: .4; }
+#refBtn { display: flex; align-items: center; gap: 8px; padding: 0 12px; color: var(--text); border-inline: 1px solid var(--line); }
 #refBook { font-size: 15px; font-weight: 600; }
-#refChapter { color: var(--accent); font-variant-numeric: tabular-nums; }
-#refPrev, #refNext { width: 32px; height: 30px; padding: 0; font-size: 20px; line-height: 1; color: var(--muted); }
-#refPrev:hover:not(:disabled), #refNext:hover:not(:disabled) { color: var(--text); }
+#refChapter { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#refChapter:empty { display: none; }
+#refPrev, #refNext { width: 30px; padding: 0; display: grid; place-items: center; }
+#refPrev { border-radius: 7px 0 0 7px; }
+#refNext { border-radius: 0 7px 7px 0; }
 
 .ref-pop {
   position: absolute; top: calc(100% + 8px); left: 0; z-index: 40;

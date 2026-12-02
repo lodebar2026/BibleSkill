@@ -10,6 +10,7 @@ import { $, toast } from './dom.js';
 import { openMenu } from './menu.js';
 import { openPoemMenu, type PoemTarget } from './poem-menu.js';
 import { showReview } from './panels/review.js';
+import { adoptDiagramOptions, clearDiagramOptions } from './settings.js';
 import { state } from './state.js';
 import { setMode } from './view-mode.js';
 
@@ -63,6 +64,7 @@ function clear(): void {
   unmount?.();
   unmount = null;
   host().replaceChildren();
+  clearDiagramOptions();
 }
 
 /** 取数据并挂图；keepScroll 时恢复原来的滚动位置。 */
@@ -85,6 +87,7 @@ async function load(range: string, keepScroll: boolean): Promise<void> {
     return;
   }
   unmount = mountDiagram(el, payload.data, { subtitle: payload.subtitle });
+  adoptDiagramOptions(el);
   dispatchEvent(new CustomEvent('bs:diagram-mounted'));
   highlight();
   if (saved) {

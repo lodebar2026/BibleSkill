@@ -1,5 +1,5 @@
 /**
- * 原文读经（studio）前端入口：顶栏书卷菜单与模式切换（对照阅读 / 结构图）、中间原文译文或结构图、右侧子句 / 译文 / 复核 / 对照 / 对话面板，顶栏「译读」。
+ * 原文读经（studio）前端入口：顶栏书卷菜单与模式切换（对照阅读 / 结构图）、黑夜模式与设置（结构图选项）、中间原文译文或结构图、右侧子句 / 译文 / 复核 / 对照 / 对话面板，顶栏「译读」。
  */
 import { api, events } from './api.js';
 import { $, toast } from './dom.js';
@@ -17,6 +17,8 @@ import { setupReviewPanel } from './panels/review.js';
 import { setupTranslationPanel } from './panels/translation.js';
 import { state, type ServerState } from './state.js';
 import { setupTabs } from './tabs.js';
+import { setupSettings } from './settings.js';
+import { setupTheme } from './theme.js';
 import { setupViewMode } from './view-mode.js';
 import { setupReadColumns } from './read-cols.js';
 
@@ -48,9 +50,10 @@ async function onChapterChanged(change: { bookName: string; chapter: number }): 
 }
 
 function showWorkdir(server: ServerState): void {
-  const button = $('#workdir');
-  button.textContent = server.workdir ? server.workdir.split('/').filter(Boolean).at(-1)! : '选择工作目录…';
-  button.title = server.workdir ? `${server.workdir}（点击更换）` : '选择工作目录';
+  const name = $('#workdirName');
+  name.textContent = server.workdir ? server.workdir.split('/').filter(Boolean).at(-1)! : '未选择';
+  name.title = server.workdir ?? '';
+  $('#workdir').textContent = server.workdir ? '更换…' : '选择…';
   $('#jobOpen').toggleAttribute('disabled', !server.workdir);
   if (!server.workdir) {
     $('#empty').innerHTML = '还没有打开工作目录。<button type="button" id="chooseWorkdir" class="primary">选择工作目录…</button><p class="muted small">工作目录是运行过 scripts/install.sh 的那个文件夹（里面有 config.json）。</p>';
@@ -96,6 +99,8 @@ async function chooseWorkdir(): Promise<void> {
 
 async function setup(): Promise<void> {
   await loadPrefs();
+  setupTheme();
+  setupSettings();
   setupPanes();
   setupViewMode();
   setupReadColumns();

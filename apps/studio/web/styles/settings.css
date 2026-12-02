@@ -1,0 +1,27 @@
+/* 顶栏设置按钮的弹出面板（settings.ts），样式参照 BibleTranslation 的 .gear-pop / .twk-*，颜色用本页的 */
+.settings { position: relative; display: flex; }
+#top .icon-btn[aria-expanded="true"] { background: var(--accent-bg); color: var(--text); }
+.settings-pop {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 40;
+  width: 260px; max-height: calc(100vh - 80px); overflow-y: auto;
+  padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 6px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .18); font-size: 13px;
+}
+.set-sect { font-size: 11px; font-weight: 600; letter-spacing: .06em; color: var(--muted); }
+.set-group { display: flex; flex-direction: column; gap: 2px; }
+.set-note { margin: 2px 0; color: var(--muted); font-size: 12px; }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; cursor: pointer; }
+/* 开关：搬进来的结构图按钮，aria-pressed 表示开 / 关 */
+.settings-pop .set-switch { position: relative; flex-shrink: 0; width: 32px; height: 18px; padding: 0; border: 0; border-radius: 999px; background: var(--line); transition: background .15s; }
+.settings-pop .set-switch[aria-pressed="true"] { background: var(--accent); }
+.settings-pop .set-switch:hover { border: 0; }
+.set-switch i { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); transition: transform .15s; }
+.set-switch[aria-pressed="true"] i { transform: translateX(14px); }
+.set-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+.set-actions:empty { display: none; }
+.set-actions button { font-size: 12px; padding: 4px 6px; }
+.set-workdir { display: flex; align-items: center; gap: 8px; }
+#workdirName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 600; }
+.set-workdir button { flex-shrink: 0; font-size: 12px; }
+.set-sep { border: 0; border-top: 1px solid var(--line); margin: 6px 0 4px; width: 100%; }

@@ -7,6 +7,7 @@ import { renderMarkdown } from '@bs/core/markdown';
 import { modelName } from '@bs/core/model-name';
 import { mergeToolLines, toolCallLine, unwrapToolCall } from '@bs/core/tool-call';
 import { api, events } from '../api.js';
+import { diffHtml } from '../diff.js';
 import { $, $$, clauseLabel, esc, time, toast } from '../dom.js';
 import { reloadDiagram } from '../diagram.js';
 import { closeLog, isLogOpen, openLog, pushLog, setLogStatus, usageText, type LogEntry, type Usage } from '../log-view.js';
@@ -65,13 +66,15 @@ const statusLine = (turn: Turn) => `${STATUS[turn.status] ?? turn.status}${turn.
 const seconds = (from?: string, to?: string) => (from && to ? `${Math.round((Date.parse(to) - Date.parse(from)) / 1000)} 秒` : '');
 
 function changesHtml(turn: Turn): string {
-  if (turn.changes.length === 0) {
+  // 只列看得出差别的：前后摘要一样的（只动了版本外的字段、显示不出来）不列
+  const visible = turn.changes.map((change) => ({ change, diff: diffHtml(change.before, change.after, 'small') })).filter((item) => item.diff);
+  if (visible.length === 0) {
     return turn.status === 'done' ? '<p class="muted small">本轮没有改动数据。</p>' : '';
   }
   const label = { added: '新增', removed: '删除', changed: '改' };
-  return `<details class="changes" open><summary>本轮改动 ${turn.changes.length} 处${turn.undone ? '（已撤销）' : ''}</summary><ul>${turn.changes.map((change) => `
+  return `<details class="changes" open><summary>本轮改动 ${visible.length} 处${turn.undone ? '（已撤销）' : ''}</summary><ul>${visible.map(({ change, diff }) => `
     <li><button type="button" class="link" data-go="${esc(change.key)}">${esc(clauseLabel(change.key))}</button> ${change.kind === 'text' ? '译文' : '分析'}${label[change.change]}
-      <div class="diff small">${change.before ? `<del>${esc(change.before)}</del>` : ''}${change.after ? `<ins>${esc(change.after)}</ins>` : ''}</div></li>`).join('')}</ul></details>`;
+      ${diff}</li>`).join('')}</ul></details>`;
 }
 
 /** 长篇译读的分块进度：几块做完、正在做哪块；展开看每块各步的状态。 */

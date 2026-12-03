@@ -3,6 +3,7 @@ import { clauseNote, parseFormatted, segmentsMarkup, suppliedNotes } from '@bs/c
 import type { ClauseText } from '@bs/core';
 import { api } from '../api.js';
 import { $, $$, clauseLabel, esc, time } from '../dom.js';
+import { diffHtml } from '../diff.js';
 import { edit } from '../edit.js';
 import { state } from '../state.js';
 
@@ -24,15 +25,18 @@ export function rowOf(clauseId: string): { row: ClauseText; verse: ClauseText[] 
 }
 
 type HistoryEntry = { at: string; origin: string; before: ClauseText | string | null; after: ClauseText | string | null };
-const historyText = (value: HistoryEntry['before']) => (value === null ? '（无）' : typeof value === 'string' ? value : value.translationSpan === 0 ? '（并入上一句）' : markupOf(value.formatted));
+const historyText = (value: ClauseText | string) => (typeof value === 'string' ? value : value.translationSpan === 0 ? '（并入上一句）' : markupOf(value.formatted));
 
 async function renderHistory(key: string): Promise<void> {
   const box = $('#textHistory');
   if (!box || !state.data) return;
   const entries = await api<HistoryEntry[]>(`/api/history?book=${encodeURIComponent(state.data.bookName)}&key=${key}`).catch(() => []);
-  box.innerHTML = entries.length === 0 ? '<p class="muted small">没有改动记录。</p>' : `<ol class="history">${entries.slice(0, 30).map((entry) => `
+  // 只列译文真有变化的记录：只动了说明、来源等、显示出来前后一样的不列
+  const items = entries.map((entry) => ({ entry, diff: diffHtml(entry.before === null ? null : historyText(entry.before), entry.after === null ? null : historyText(entry.after)) }))
+    .filter((item) => item.diff).slice(0, 30);
+  box.innerHTML = items.length === 0 ? '<p class="muted small">没有改动记录。</p>' : `<ol class="history">${items.map(({ entry, diff }) => `
     <li><span class="tag ${entry.origin}">${entry.origin === 'human' ? '人工' : entry.origin === 'ai' ? 'AI' : esc(entry.origin)}</span> <span class="muted small">${time(entry.at)}</span>
-      <div class="diff"><del>${esc(historyText(entry.before))}</del><ins>${esc(historyText(entry.after))}</ins></div></li>`).join('')}</ol>`;
+      ${diff}</li>`).join('')}</ol>`;
 }
 
 function render(): void {

@@ -46,6 +46,10 @@
       "types": "./dist/poetry-schema.d.ts",
       "import": "./dist/poetry-schema.js"
     },
+    "./text-diff": {
+      "types": "./dist/text-diff.d.ts",
+      "import": "./dist/text-diff.js"
+    },
     "./revise": {
       "types": "./dist/revise.d.ts",
       "import": "./dist/revise.js"

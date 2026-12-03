@@ -99,6 +99,10 @@ body.side-collapsed #side { display: none; }
 .history { padding-left: 1.2em; font-size: 13px; }
 .diff del { display: block; background: var(--del); text-decoration: none; padding: 0 4px; }
 .diff ins { display: block; background: var(--ins); text-decoration: none; padding: 0 4px; }
+.diff.inline { white-space: pre-wrap; word-break: break-word; }
+.diff.inline del, .diff.inline ins { display: inline; padding: 0 1px; border-radius: 2px; }
+.diff.inline del { text-decoration: line-through; text-decoration-color: var(--err); }
+.diff.inline span { color: var(--muted); }
 article.review { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; margin-bottom: 8px; }
 article.review.cur { border-color: var(--accent); }
 article.review h4 { margin: 0; }

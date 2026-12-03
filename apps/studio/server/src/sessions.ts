@@ -132,7 +132,8 @@ const strip = <T extends { version: number }>({ version: _version, ...rest }: T)
 
 function clauseSummary(clause: ClauseEntity): string {
   const logic = clause.logic ? ` · 逻辑 ${clause.logic.relation}→${clause.logic.target}` : '';
-  return `${clause.firstWordId}–${clause.lastWordId}${clause.parentId ? ` · 挂 ${clause.parentId}` : ''}${logic}${clause.status !== 'accepted' ? ` · ${clause.status}` : ''}`;
+  const parent = clause.parentId ? ` · 挂 ${clause.parentId}${clause.modifies ? `（修饰 ${clause.modifies}）` : ''}` : '';
+  return `${clause.firstWordId}–${clause.lastWordId} · ${clause.type}${parent}${logic}${clause.status !== 'accepted' ? ` · ${clause.status}` : ''}`;
 }
 
 function textSummary(text: ClauseText): string {

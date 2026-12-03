@@ -36,7 +36,10 @@ const plain = (parts: ZhText) => parts.map((part) => part.text).join('');
 export function appendWord(el: HTMLElement, id: string): void {
   const word = words[id];
   const span = document.createElement('span');
-  span.className = `tok${word.qere ? ' qr' : ''}`;
+  // 同一个词的几个词素之间没有空格：接着前一个词素的标 js，后面还有词素的标 je，相接处不留内边距
+  const prev = el.lastChild;
+  const joined = prev instanceof Text && prev.data === '' && prev.previousSibling instanceof HTMLElement && prev.previousSibling.classList.contains('tok');
+  span.className = `tok${word.qere ? ' qr' : ''}${joined ? ' js' : ''}${word.after === '' ? ' je' : ''}`;
   span.dataset.id = id;
   span.textContent = word.text;
   el.append(span);

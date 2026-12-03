@@ -45,8 +45,11 @@ export function parseModelSpec(spec: string): ModelSpec {
   return { cli: match[1] as ModelSpec['cli'], model: match[2], effort: match[3] };
 }
 
-/** lxx：能按经文范围取七十士译本的扩展工具（ext.json 的 lxx，写法同 criticalText）；新约引用旧约时 briefing 点名让模型调用。 */
-export type RuntimeConfig = { workdir: string; dataDb: string; criticalText?: CriticalTextTool; lxx?: CriticalTextTool; comparison?: ComparisonTool; models: TaskModels };
+/**
+ * lxx：能按经文范围取七十士译本的扩展工具（ext.json 的 lxx，写法同 criticalText）；新约引用旧约时 briefing 点名让模型调用。
+ * lexicon：能按词查学术词典的扩展工具（写法同 lxx），结构图编辑器的「词典」页用。
+ */
+export type RuntimeConfig = { workdir: string; dataDb: string; criticalText?: CriticalTextTool; lxx?: CriticalTextTool; lexicon?: CriticalTextTool; comparison?: ComparisonTool; models: TaskModels };
 
 function taskModels(value: unknown): TaskModels {
   const given = (value ?? {}) as Partial<Record<keyof TaskModels, unknown>>;
@@ -59,14 +62,15 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): RuntimeConf
   const workdir = path.resolve(env.BS_WORKDIR ?? process.cwd());
   const configPath = path.join(workdir, 'config.json');
   const config = existsSync(configPath)
-    ? JSON.parse(readFileSync(configPath, 'utf8')) as { dataDb?: unknown; criticalText?: CriticalTextTool | CriticalTextTool[]; lxx?: CriticalTextTool; comparison?: ComparisonTool; models?: unknown }
+    ? JSON.parse(readFileSync(configPath, 'utf8')) as { dataDb?: unknown; criticalText?: CriticalTextTool | CriticalTextTool[]; lxx?: CriticalTextTool; lexicon?: CriticalTextTool; comparison?: ComparisonTool; models?: unknown }
     : {};
   const criticalText = [config.criticalText ?? []].flat().find((item) => item?.server && item.tool);
   const lxx = config.lxx?.server && config.lxx.tool ? config.lxx : undefined;
+  const lexicon = config.lexicon?.server && config.lexicon.tool ? config.lexicon : undefined;
   const comparison = config.comparison?.server && Array.isArray(config.comparison.calls) && config.comparison.calls.length > 0 ? config.comparison : undefined;
   const models = taskModels(config.models);
   if (env.BS_DATA_DB) {
-    return { workdir, dataDb: path.resolve(env.BS_DATA_DB), criticalText, lxx, comparison, models };
+    return { workdir, dataDb: path.resolve(env.BS_DATA_DB), criticalText, lxx, lexicon, comparison, models };
   }
   if (!existsSync(configPath)) {
     throw new Error(`工作目录 ${workdir} 下没有 config.json，也没有设置 BS_DATA_DB：请先运行 scripts/install.sh`);
@@ -74,5 +78,5 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): RuntimeConf
   if (typeof config.dataDb !== 'string' || config.dataDb.length === 0) {
     throw new Error(`${configPath} 缺少 dataDb`);
   }
-  return { workdir, dataDb: path.resolve(workdir, config.dataDb), criticalText, lxx, comparison, models };
+  return { workdir, dataDb: path.resolve(workdir, config.dataDb), criticalText, lxx, lexicon, comparison, models };
 }

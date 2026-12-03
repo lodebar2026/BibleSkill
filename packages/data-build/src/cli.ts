@@ -212,9 +212,9 @@ for (const row of paragraphs) {
   insertParagraph.run(row.tokenId, row.bcv, row.heading);
 }
 
-const insertLexicon = db.prepare('insert into lexicon (strong, source, lemma, translit, pos, gloss, definition) values (?, ?, ?, ?, ?, ?, ?)');
+const insertLexicon = db.prepare('insert into lexicon (strong, source, lemma, translit, pos, gloss, definition, senses) values (?, ?, ?, ?, ?, ?, ?, ?)');
 for (const row of lexicon) {
-  insertLexicon.run(row.strong, row.source, row.lemma, row.translit, row.pos, row.gloss, row.definition);
+  insertLexicon.run(row.strong, row.source, row.lemma, row.translit, row.pos, row.gloss, row.definition, row.senses);
 }
 
 const insertMorph = db.prepare('insert into morph_code (code, expansion) values (?, ?)');

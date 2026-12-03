@@ -1,0 +1,29 @@
+/* 「词典」面板（panels/lexicon.ts） */
+.lx-head { padding-bottom: 6px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.lx-head .lx-lemma { font-size: 22px; }
+.lx-meta { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 6px 0 0; font-size: 13px; }
+.lx-meta dt { color: var(--muted); }
+.lx-meta dd { margin: 0; }
+
+.lx-sec { margin-bottom: 12px; }
+.lx-sec h3 { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 0 0 6px; }
+.lx-sec details { margin: 4px 0; }
+.lx-sec summary { cursor: pointer; }
+
+.lx-senses { list-style: none; margin: 0; padding: 0; }
+.lx-sense { padding: 5px 8px; border-radius: 6px; margin-bottom: 4px; }
+.lx-sense.here { background: var(--accent-bg); }
+.lx-sense-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.lx-domain { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+.lx-here { font-size: 11px; color: #fff; background: var(--accent); border-radius: 4px; padding: 0 5px; }
+.lx-def { font-size: 13px; margin-top: 2px; white-space: pre-wrap; }
+.lx-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.lx-tag { font-size: 11px; color: var(--muted); background: var(--bg); border-radius: 4px; padding: 0 5px; }
+.lx-places { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-top: 3px; }
+
+.lx-levels { margin-left: auto; display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.lx-levels button { border: none; border-radius: 0; padding: 1px 8px; font-size: 12px; background: none; }
+.lx-levels button[aria-pressed="true"] { background: var(--accent-bg); color: var(--accent); }
+.lx-ext { border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; margin-bottom: 6px; font-size: 13px; }
+.lx-glosses { color: var(--text); }
+.lx-frame { width: 100%; min-height: 120px; border: 0; background: transparent; margin-top: 4px; }

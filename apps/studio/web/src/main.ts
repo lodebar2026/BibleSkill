@@ -1,8 +1,9 @@
 /**
  * 原文读经（studio）前端入口：顶栏书卷菜单与模式切换（对照阅读 / 结构图）、黑夜模式与设置（结构图选项）、中间原文译文或结构图、右侧子句 / 译文 / 复核 / 对照 / 对话面板，顶栏「译读」。
  */
+import { bookById, bookFromBcv, chapterFromBcv } from '@bs/core/ref';
 import { api, events } from './api.js';
-import { $, toast } from './dom.js';
+import { $, toast, verseOfKey } from './dom.js';
 import { reloadDiagram, setupDiagram, showRange } from './diagram.js';
 import { setupJobs } from './jobs.js';
 import { setupLogView } from './log-view.js';
@@ -13,6 +14,7 @@ import { loadBooks, markCurrent, resetBooks, setupRefPicker } from './ref-picker
 import { setupChatPanel } from './panels/chat.js';
 import { setupClausePanel } from './panels/clause.js';
 import { setupComparePanel } from './panels/compare.js';
+import { setupLexiconPanel } from './panels/lexicon.js';
 import { setupReviewPanel } from './panels/review.js';
 import { setupTranslationPanel } from './panels/translation.js';
 import { state, type ServerState } from './state.js';
@@ -35,6 +37,16 @@ async function openRange(range: string): Promise<void> {
   markCurrent();
   showRange(state.range);
   dispatchEvent(new CustomEvent('bs:range'));
+}
+
+/** 词典出处：打开那一章（已在当前范围里就不换），选中那一节的第一个子句。 */
+async function openVerse(bcv: number): Promise<void> {
+  if (!state.inRange(bcv)) {
+    await openRange(`${bookById(bookFromBcv(bcv)).name} ${chapterFromBcv(bcv)}`);
+    if (!state.inRange(bcv)) return;
+  }
+  const clause = state.clauses().find((item) => verseOfKey(item.id) === bcv);
+  if (clause) state.select(clause.id);
 }
 
 /** 工作目录里的章被改了（模型、命令行、别的窗口）：数据真有变化才重载结构图。 */
@@ -114,6 +126,8 @@ async function setup(): Promise<void> {
   setupTranslationPanel();
   setupReviewPanel();
   setupComparePanel();
+  setupLexiconPanel();
+  addEventListener('bs:open-verse', (event) => void openVerse((event as CustomEvent<{ bcv: number }>).detail.bcv));
   setupChatPanel();
   setupRefPicker((range) => void openRange(range));
   setupJobs((range, sessionId) => {

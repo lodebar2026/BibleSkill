@@ -12,6 +12,7 @@ export type ServerState = {
   range: string | null;
   models: { analyze: string; translate: string; chat: string } | null;
   comparison: { configured: boolean; calls: number; order: string[] } | null;
+  lexicon: { configured: boolean } | null;
   busy: boolean;
 };
 
@@ -22,16 +23,24 @@ class AppState {
   range: string | null = null;
   data: RangeData | null = null;
   selected: string | null = null;
+  /** 「词典」页要查的词（点原文词、浮出栏「查词」时设）。 */
+  dictWord: string | null = null;
   private readonly listeners = new Map<string, Set<Listener>>();
 
-  on(event: 'data' | 'select' | 'server', listener: Listener): void {
+  on(event: 'data' | 'select' | 'server' | 'dict', listener: Listener): void {
     const set = this.listeners.get(event) ?? new Set();
     set.add(listener);
     this.listeners.set(event, set);
   }
 
-  emit(event: 'data' | 'select' | 'server'): void {
+  emit(event: 'data' | 'select' | 'server' | 'dict'): void {
     this.listeners.get(event)?.forEach((listener) => listener());
+  }
+
+  setDictWord(id: string): void {
+    if (this.dictWord === id) return;
+    this.dictWord = id;
+    this.emit('dict');
   }
 
   inRange(bcv: number): boolean {

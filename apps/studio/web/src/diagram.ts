@@ -170,6 +170,9 @@ export function setupDiagram(): void {
       finishPick({ clauseId: box.dataset.box!, wordId: word?.dataset.id });
       return;
     }
+    // 点到原文词：记为「词典」页要查的词（不切页签），选子句照旧
+    const word = (event.target as Element | null)?.closest?.<HTMLElement>('#canvas [data-id], #textCard .tok[data-id]');
+    if (word && !getSelection()?.toString()) state.setDictWord(word.dataset.id!);
     const poem = poemOf(event.target);
     if (poem?.clauseId) {
       state.select(poem.clauseId);

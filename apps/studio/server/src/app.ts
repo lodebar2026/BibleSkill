@@ -12,6 +12,7 @@ import { loadDiagram, parseScriptureRange, type ScriptureRange } from '@bs/core'
 import { DIAGRAM_ASSETS } from '@bs/diagram';
 import { Comparison } from './compare.js';
 import { acceptReview, applyEdit, type EditRequest } from './edit.js';
+import { Lexicon } from './lexicon.js';
 import { HttpError, openSse, readJson, sendJson, sendText } from './http.js';
 import { allBooks, scanLibrary } from './library.js';
 import { Runner, sessionView, type ChatRequest, type JobRequest } from './runner.js';
@@ -21,7 +22,7 @@ import { openWorkspace, readState, writeState, type Workspace } from './workspac
 const WEB_DIR = fileURLToPath(new URL('../../web/dist/', import.meta.url));
 const STATIC: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 
-type Opened = { ws: Workspace; comparison: Comparison; runner: Runner; watcher: WorkdirWatcher };
+type Opened = { ws: Workspace; comparison: Comparison; lexicon: Lexicon; runner: Runner; watcher: WorkdirWatcher };
 
 export type StudioOptions = { token: string; workdir?: string; env?: NodeJS.ProcessEnv };
 
@@ -55,7 +56,7 @@ export function createStudio(options: StudioOptions): { server: Server; close():
       throw new HttpError(409, '还有译读或对话在跑，等它结束再换工作目录');
     }
     const ws = openWorkspace(workdir);
-    const next: Opened = { ws, comparison: new Comparison(ws, env), runner: new Runner(ws, env), watcher: new WorkdirWatcher(ws.workdir) };
+    const next: Opened = { ws, comparison: new Comparison(ws, env), lexicon: new Lexicon(ws, env), runner: new Runner(ws, env), watcher: new WorkdirWatcher(ws.workdir) };
     void closeOpened(opened);
     opened = next;
     writeState({ workdir: ws.workdir });
@@ -66,6 +67,7 @@ export function createStudio(options: StudioOptions): { server: Server; close():
     item.watcher.close();
     await item.runner.close();
     await item.comparison.close();
+    await item.lexicon.close();
     item.ws.close();
   };
   if (options.workdir) {
@@ -83,6 +85,7 @@ export function createStudio(options: StudioOptions): { server: Server; close():
     range: readState().range ?? null,
     models: opened?.ws.config.models ?? null,
     comparison: opened ? { configured: opened.comparison.configured, calls: opened.comparison.calls, order: opened.ws.config.comparison?.order ?? [] } : null,
+    lexicon: opened ? { configured: opened.lexicon.configured } : null,
     busy: opened?.runner.busy ?? false,
   });
 
@@ -154,6 +157,26 @@ export function createStudio(options: StudioOptions): { server: Server; close():
       case 'GET /api/compare': {
         const { comparison } = need();
         return sendJson(response, 200, await comparison.lookup(Number(query('bcv')), Number(query('call') ?? 0), query('refresh') === '1'));
+      }
+      case 'GET /api/lexicon': {
+        const id = query('id');
+        if (!id) return sendJson(response, 400, { error: '缺少 id' });
+        try {
+          return sendJson(response, 200, need().lexicon.local(id));
+        } catch (error) {
+          return sendJson(response, 404, { error: (error as Error).message });
+        }
+      }
+      case 'GET /api/lexicon/ext': {
+        const id = query('id');
+        if (!id) return sendJson(response, 400, { error: '缺少 id' });
+        return sendJson(response, 200, await need().lexicon.ext(id, query('detail') === 'definition' ? 'definition' : 'gloss'));
+      }
+      case 'GET /api/lexicon/article': {
+        const id = query('id');
+        const resource = query('resource');
+        if (!id || !resource) return sendJson(response, 400, { error: '缺少 id 或 resource' });
+        return sendJson(response, 200, await need().lexicon.article(id, resource));
       }
       case 'POST /api/jobs': {
         const { session, turn, open } = need().runner.startJob(await readJson<JobRequest>(request));

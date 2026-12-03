@@ -2,7 +2,7 @@
  * data/bible.sqlite 的表结构。构建端（data-build）建表写入，读取端（core/db.ts）只读打开。
  * 改表结构要同时改 SCHEMA_VERSION，读取端会拒绝打开版本不符的库。
  */
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 
 export const SCHEMA_SQL = `
 create table meta (key text primary key, value text not null);
@@ -56,6 +56,7 @@ create table token_macula (
   macula_id text not null,
   primary key (token_id, macula_id)
 );
+create index token_macula_macula on token_macula(macula_id);
 
 -- Macula lowfat 子句组（已换算成主干词 id），作为子句切分的第二意见
 create table seed_clause (
@@ -104,7 +105,8 @@ create table lexicon (
   translit text,
   pos text,
   gloss text not null,
-  definition text not null
+  definition text not null,
+  senses text                   -- 仅 UBS-zh：逐义项 JSON（id、LN 号、简义、释义、语义域、出处），见 core/db.ts LexiconSense
 );
 create index lexicon_strong on lexicon(strong);
 

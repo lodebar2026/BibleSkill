@@ -74,6 +74,20 @@ export type LexiconEntry = {
   pos: string | null;
   gloss: string;
   definition: string;
+  /** 仅 UBS-zh：逐义项 JSON（LexiconSense[]）。 */
+  senses?: string | null;
+};
+
+/** UBS 词典的一个义项。code 是新约的 LN 号（旧约为空）；refs 是 UBS 出处码 BBBCCCVVVWWWWW（旧约按希伯来节号）。 */
+export type LexiconSense = {
+  id: string;
+  code: string;
+  gloss: string;
+  def: string;
+  domains: string[];
+  subDomains: string[];
+  coreDomains: string[];
+  refs: string[];
 };
 
 /** 段首：段首词与段前的小标题（没有为 null）。 */
@@ -185,9 +199,24 @@ export class BibleDb {
     }
     const placeholders = candidates.map(() => '?').join(', ');
     return this.db
-      .prepare(`select strong, source, lemma, translit, pos, gloss, definition from lexicon
+      .prepare(`select strong, source, lemma, translit, pos, gloss, definition, senses from lexicon
         where strong in (${placeholders}) order by case source when 'UBS-zh' then 0 else 1 end, strong`)
       .all(...candidates) as LexiconEntry[];
+  }
+
+  /** 主干词对应的 Macula 词 id（Macula 编号空间，只在运行时传给扩展，不得写进工作文件）。 */
+  maculaIds(tokenId: string): string[] {
+    return (this.db.prepare('select macula_id as id from token_macula where token_id = ? order by macula_id').all(tokenId) as Array<{ id: string }>).map((row) => row.id);
+  }
+
+  /**
+   * Macula 编号的一节（`o` / `n` + 书 2 + 章 3 + 节 3，旧约希伯来节号）换成本库的英文节号 bcv；
+   * 找不到映射上的词时为 null。
+   */
+  bcvOfMaculaVerse(prefix: string): number | null {
+    const row = this.db.prepare(`select t.bcv from token_macula m join token t on t.id = m.token_id
+      where m.macula_id >= ? and m.macula_id < ? order by m.macula_id limit 1`).get(prefix, `${prefix}~`) as { bcv: number } | undefined;
+    return row?.bcv ?? null;
   }
 
   /** 范围内的分段，按词序。 */

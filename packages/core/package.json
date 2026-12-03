@@ -53,6 +53,10 @@
     "./revise": {
       "types": "./dist/revise.d.ts",
       "import": "./dist/revise.js"
+    },
+    "./ref": {
+      "types": "./dist/ref.d.ts",
+      "import": "./dist/ref.js"
     }
   },
   "scripts": {

@@ -1,7 +1,8 @@
 /**
- * 对照阅读里选中原文词、译文文字，或点节号选整节：在选区上方浮出「问 AI」「改译」。
+ * 对照阅读里选中原文词、译文文字，或点节号选整节：在选区上方浮出「问 AI」「改译」「查词」。
  * - 问 AI：把这段引用交给「对话」页（chat.ts 取 pendingQuote），模型带着它回答。
  * - 改译：就地写新译法，发 reviseWord 编辑，正文与用词对照一起改（@bs/core/revise）。整节只给「问 AI」。
+ * - 查词（原文侧）：选区里的第一个词交给「词典」页（panels/lexicon.ts）。
  */
 import { clauseOfWord } from '@bs/core/clause-words';
 import { locateText, locateWords, type Revision } from '@bs/core/revise';
@@ -130,10 +131,21 @@ function place(): void {
   el.style.left = `${Math.max(8, Math.min(rect.left, innerWidth - el.offsetWidth - 8))}px`;
 }
 
+/** 查词：选区里的第一个原文词交给「词典」页。 */
+function lookup(): void {
+  const id = shown?.quote.wordIds?.[0];
+  if (!id) return;
+  hide();
+  getSelection()?.removeAllRanges();
+  state.setDictWord(id);
+  showTab('lexicon');
+}
+
 function showButtons(quote: Quote, wholeVerse: boolean): void {
   shown = { quote, wholeVerse };
   const el = bar();
-  el.innerHTML = `<button type="button" data-act="ask">问 AI</button>${wholeVerse ? '' : '<button type="button" data-act="revise">改译</button>'}`;
+  const lookup = quote.side === 'source' && !wholeVerse ? '<button type="button" data-act="lookup">查词</button>' : '';
+  el.innerHTML = `<button type="button" data-act="ask">问 AI</button>${wholeVerse ? '' : '<button type="button" data-act="revise">改译</button>'}${lookup}`;
   el.hidden = false;
   place();
 }
@@ -250,6 +262,7 @@ export function setupQuote(): void {
     const act = (event.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act;
     if (act === 'ask') ask();
     if (act === 'revise') openRevise();
+    if (act === 'lookup') lookup();
   });
   document.addEventListener('selectionchange', () => {
     if (shown && !bar().contains(document.activeElement) && !readSelection()) hide();

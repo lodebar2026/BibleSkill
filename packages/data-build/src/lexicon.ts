@@ -15,6 +15,8 @@ export type LexiconRow = {
   pos: string | null;
   gloss: string;
   definition: string;
+  /** 仅 UBS：逐义项的结构化内容（JSON 数组，见 core/db.ts 的 LexiconSense）；其他来源为 null。 */
+  senses: string | null;
 };
 
 function htmlToText(html: string): string {
@@ -47,13 +49,24 @@ export function readStepLexicon(stepDir: string, source: 'TBESH' | 'TBESG'): Lex
     if (!/^[HAG]\d{4}[A-Za-z]?$/.test(strong)) {
       continue;
     }
-    rows.push({ strong, source, lemma, translit, pos, gloss, definition: htmlToText(meaning) });
+    rows.push({ strong, source, lemma, translit, pos, gloss, definition: htmlToText(meaning), senses: null });
   }
   return rows;
 }
 
 type UbsSense = { Glosses?: string[]; DefinitionShort?: string; LanguageCode?: string };
-type UbsMeaning = { LEXSenses?: UbsSense[]; LEXDomains?: Array<{ Domain?: string }> | null };
+type UbsDomain = { Domain?: string };
+type UbsMeaning = {
+  LEXID?: string;
+  LEXEntryCode?: string;
+  LEXSenses?: UbsSense[];
+  LEXDomains?: UbsDomain[] | null;
+  LEXSubDomains?: UbsDomain[] | null;
+  LEXCoreDomains?: UbsDomain[] | null;
+  LEXReferences?: string[] | null;
+};
+
+const domainNames = (list: UbsDomain[] | null | undefined): string[] => (list ?? []).map((item) => item.Domain ?? '').filter(Boolean);
 type UbsEntry = {
   Lemma: string;
   StrongCodes?: string[];
@@ -71,17 +84,29 @@ export function readUbsLexicon(ubsDir: string): LexiconRow[] {
     for (const entry of entries) {
       const glosses: string[] = [];
       const lines: string[] = [];
+      const senses: object[] = [];
       const pos = new Set<string>();
       for (const baseForm of entry.BaseForms ?? []) {
         baseForm.PartsOfSpeech?.forEach((item) => pos.add(item));
         for (const meaning of baseForm.LEXMeanings ?? []) {
-          const domain = meaning.LEXDomains?.map((item) => item.Domain).filter(Boolean).join('、');
+          const domains = domainNames(meaning.LEXDomains);
+          const domain = domains.join('、');
           for (const sense of meaning.LEXSenses ?? []) {
             const gloss = (sense.Glosses ?? []).join('；');
             if (gloss) {
               glosses.push(gloss);
             }
             lines.push(`${lines.length + 1}. ${gloss}${domain ? `【${domain}】` : ''}${sense.DefinitionShort ? ` ${sense.DefinitionShort}` : ''}`);
+            senses.push({
+              id: meaning.LEXID ?? '',
+              code: meaning.LEXEntryCode ?? '',
+              gloss,
+              def: sense.DefinitionShort ?? '',
+              domains,
+              subDomains: domainNames(meaning.LEXSubDomains),
+              coreDomains: domainNames(meaning.LEXCoreDomains),
+              refs: meaning.LEXReferences ?? [],
+            });
           }
         }
       }
@@ -97,6 +122,7 @@ export function readUbsLexicon(ubsDir: string): LexiconRow[] {
           pos: [...pos].join(' ') || null,
           gloss: glosses.join(' / '),
           definition: lines.join('\n'),
+          senses: JSON.stringify(senses),
         });
       }
     }

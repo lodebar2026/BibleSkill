@@ -15,6 +15,8 @@
 #        "lxx": {"server", "tool", "args"} 声明能按经文范围取七十士译本的扩展工具（参数补上 range），新约引用旧约时 briefing 点名让模型调用；
 #        "comparison": {"server", "calls": [{"tool", "args", "testament"?}…], "order"?: [version…]} 声明按节取各译本的扩展工具，结构图编辑器（原文读经.app）
 #        的「对照」页用；每次调用的参数补上 {bcv}，几次调用并行、先到先显示；testament 为 ot / nt 时只在旧约 / 新约调用。
+#        "lexicon": {"server", "tool", "args"} 声明按词查学术词典的扩展工具，结构图编辑器的「词典」页用；参数补上
+#        {wordId（Macula 词 id）, detail: gloss | definition | full, resource?}，返回格式见 README「词典」。
 # --style / --terms：个人风格（style.md）与术语偏好（terms.yaml），拷进工作目录（覆盖已有的）。
 #        不给时若 ~/.config/bibleskill/ 下有同名文件、且工作目录里还没有，就拷过去。
 # --analyze-model / --translate-model：子句分析、翻译用的模型（写进 config.json 的 models，pnpm passage 按它调用），
@@ -153,6 +155,18 @@ if (extConfig.criticalText) {
     console.log(`configured comparison: ${extConfig.comparison.server}（${(extConfig.comparison.calls || []).length} 次调用）`);
   } else {
     delete config.comparison;
+  }
+  fs.writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
+}
+// 可选：声明按词查学术词典的扩展工具，结构图编辑器的「词典」页调用
+{
+  const configFile = path.join(workdir, 'config.json');
+  const config = fs.existsSync(configFile) ? JSON.parse(fs.readFileSync(configFile, 'utf8')) : {};
+  if (extConfig.lexicon) {
+    config.lexicon = extConfig.lexicon;
+    console.log(`configured lexicon: ${extConfig.lexicon.server}/${extConfig.lexicon.tool}`);
+  } else {
+    delete config.lexicon;
   }
   fs.writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
 }

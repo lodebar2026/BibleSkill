@@ -79,7 +79,6 @@
   .tok.qr, .g.qr { text-decoration: underline dashed var(--muted); text-decoration-thickness: 1px; text-underline-offset: 5px; }
   .qb { font-size: 10px; color: var(--muted); border: 1px solid var(--muted); border-radius: 3px; padding: 0 2px; margin-inline-start: 2px; vertical-align: super; font-family: sans-serif; line-height: 1; text-decoration: none; display: inline-block; }
   .kt { color: var(--muted); font-size: 0.8em; margin-inline-start: 4px; text-decoration: none; display: inline-block; }
-  .kt .qb { margin-inline: 0 2px; }
 
   .scroller { overflow-x: auto; padding-bottom: 6px; }
   /* 图层靠绘制顺序（DOM 先后）叠放，不用 z-index：#wires 框外连线 → 方框（底色、成分块 → 框内 svg.inner 伸进框里的箭头 →

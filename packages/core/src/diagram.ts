@@ -260,7 +260,11 @@ export type DiagramParagraph = { title: string | null };
  * 页首段落的译文另带译注：wordNote 是这段文字所译实词的译法说明（rendering 的 note），wordSource 是那个实词的原文；marker 是子句末尾的注标（text 为空），
  * note 是整句的说明与落不到文字上的译法说明（译作 ∅ 的词）。
  */
-export type DiagramText = Array<{ text: string; added?: true; note?: string; aside?: true; wordNote?: string; wordSource?: string; marker?: true }>;
+export type DiagramText = Array<{
+  text: string; added?: true; note?: string; aside?: true; wordNote?: string; wordSource?: string; marker?: true;
+  /** 节的译文片段来自哪一行译文（`${bcv}${sub}`）、在该行纯文本里从哪起：对照阅读里选中译文改译时据此定位。 */
+  row?: string; at?: number;
+}>;
 
 /**
  * 一节的原文与译文。paragraphs：本节里的段首（可在节中）：wordId 为段首子句的首词（原文从这里断段），
@@ -362,6 +366,8 @@ function annotatedText(text: ClauseText, tokens: Token[], routine: (rendering: R
       if (piece) {
         parts.push({
           text: piece,
+          row: `${text.bcv}${text.sub}`,
+          at: cuts[i],
           ...(segment.styleName === ADDED_STYLE ? { added: true as const, ...(segment.note ? { note: segment.note } : {}) } : {}),
           ...(wordNote ? { wordNote, wordSource } : {}),
         });
@@ -375,7 +381,7 @@ function annotatedText(text: ClauseText, tokens: Token[], routine: (rendering: R
     const tail = last && !last.added && !last.wordNote ? last.text.match(/[，。；：、！？”’」』）]+$/)?.[0] : undefined;
     if (last && tail) {
       last.text = last.text.slice(0, -tail.length);
-      parts.push({ text: '', marker: true, note: loose.join('；') }, { text: tail });
+      parts.push({ text: '', marker: true, note: loose.join('；') }, { text: tail, row: last.row, at: last.at! + last.text.length });
       if (!last.text) {
         parts.splice(parts.indexOf(last), 1);
       }

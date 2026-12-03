@@ -28,6 +28,9 @@ export type JobChunk = { range: string; verses: number; analyze?: ChunkStepStatu
 
 export type JobStep = { task: StepTask; model?: string; status: TurnStatus; startedAt?: string; endedAt?: string; error?: string; output?: string; usage?: AgentUsage };
 
+/** 对照阅读里选中的一段：原文给词 id，译文给文字；起止节。 */
+export type ChatQuote = { side: 'source' | 'translation'; text: string; startBcv: number; endBcv: number; wordIds?: string[] };
+
 /** 本轮的一处改动：子句或译文行。summary 是给人看的一行。 */
 export type Change = { kind: 'clause' | 'text'; key: string; chapter: number; change: 'added' | 'removed' | 'changed'; before?: string; after?: string };
 
@@ -40,6 +43,8 @@ export type Turn = {
   request: string;
   /** 对话发出时选中的子句。 */
   focus?: string;
+  /** 对照阅读里「问 AI」带来的引用：选中的原文词或译文文字。 */
+  quote?: ChatQuote;
   model?: string;
   steps?: JobStep[];
   /** 译读时标出解经争议。 */

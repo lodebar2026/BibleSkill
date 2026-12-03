@@ -45,6 +45,10 @@
     "./poetry-schema": {
       "types": "./dist/poetry-schema.d.ts",
       "import": "./dist/poetry-schema.js"
+    },
+    "./revise": {
+      "types": "./dist/revise.d.ts",
+      "import": "./dist/revise.js"
     }
   },
   "scripts": {

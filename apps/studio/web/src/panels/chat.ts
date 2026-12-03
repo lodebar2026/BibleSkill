@@ -13,12 +13,13 @@ import { closeLog, isLogOpen, openLog, pushLog, setLogStatus, usageText, type Lo
 import { modelOptions } from '../models.js';
 import { state } from '../state.js';
 import { showTab } from '../tabs.js';
+import { clearQuote, pendingQuote, quoteLabel, type Quote } from '../quote.js';
 
 type Change = { kind: 'clause' | 'text'; key: string; change: 'added' | 'removed' | 'changed'; before?: string; after?: string };
 type Step = { task: 'analyze' | 'translate' | 'diagram'; model?: string; status: string; startedAt?: string; endedAt?: string; error?: string; usage?: Usage };
 type Chunk = { range: string; verses: number; analyze?: string; translate?: string };
 type Turn = {
-  id: string; kind: 'job' | 'chat'; request: string; focus?: string; model?: string; steps?: Step[]; chunks?: Chunk[]; status: string;
+  id: string; kind: 'job' | 'chat'; request: string; focus?: string; quote?: Quote; model?: string; steps?: Step[]; chunks?: Chunk[]; status: string;
   output: string; tools: string[]; usage?: Usage; startedAt?: string; endedAt?: string; error?: string; changes: Change[]; undone?: boolean;
 };
 type Session = { id: string; bookName: string; range: string; title: string; createdAt: string; turns: Turn[] };
@@ -100,7 +101,7 @@ function turnHtml(turn: Turn): string {
   const head = turn.kind === 'job'
     ? `<h4>译读：${esc(turn.request)} <span class="tag ${turn.status}">${STATUS[turn.status] ?? turn.status}</span></h4>
        <ol class="steps">${(turn.steps ?? []).map((step) => `<li class="${step.status}"><b>${STEP[step.task]}</b>${step.model ? ` ${esc(modelName(step.model))}` : ''} · ${STATUS[step.status] ?? step.status} ${seconds(step.startedAt, step.endedAt)}${step.usage ? `<span class="muted small"> · ${esc(usageText(step.usage))}</span>` : ''}${step.error ? `<span class="error small"> ${esc(step.error)}</span>` : ''}</li>`).join('')}</ol>${chunksHtml(turn)}`
-    : `<div class="bubble user">${esc(turn.request)}${turn.focus ? `<span class="muted small"> · 针对 ${esc(clauseLabel(turn.focus))}</span>` : ''}</div>
+    : `<div class="bubble user">${esc(turn.request)}${turn.quote ? `<span class="muted small"> · 针对 ${esc(quoteLabel(turn.quote))}</span>` : turn.focus ? `<span class="muted small"> · 针对 ${esc(clauseLabel(turn.focus))}</span>` : ''}</div>
        <p class="small"><span class="tag ${turn.status}">${STATUS[turn.status] ?? turn.status}</span> <span class="muted">${time(turn.startedAt)} ${seconds(turn.startedAt, turn.endedAt)}${turn.usage ? ` · ${esc(usageText(turn.usage))}` : ''}</span></p>`;
   return `<article class="turn" data-turn="${turn.id}">${head}${activityHtml(turn)}${output}${turn.error ? `<p class="error small">${esc(turn.error)}</p>` : ''}${changesHtml(turn)}<div class="actions left">${actions}</div></article>`;
 }
@@ -122,9 +123,10 @@ function render(): void {
     ${session && session.range !== state.range ? `<p class="muted small">这个会话的范围是 ${esc(session.range)}。</p>` : ''}
     <div id="turns">${session ? session.turns.map(turnHtml).join('') : '<p class="muted small">说说要怎么改，比如「13:41 的引语再直一点」「把 38a 的逻辑关系改成总结前文」。AI 会按 skill 的规则通过 MCP 直接改，改完结构图自动刷新，可撤销。</p>'}</div>
     <form id="chatForm" class="compose">
+      <div id="quoteChip"></div>
       <textarea name="message" rows="3" placeholder="要怎么改？（回车发送，Shift+回车或 Alt+回车换行）"></textarea>
       <div class="row">
-        <label class="inline small"><input type="checkbox" name="focus"${state.selected ? ' checked' : ''}${state.selected ? '' : ' disabled'}> 针对 ${state.selected ? esc(clauseLabel(state.selected)) : '选中的子句'}</label>
+        <label class="inline small" data-focus><input type="checkbox" name="focus"${state.selected ? ' checked' : ''}${state.selected ? '' : ' disabled'}> 针对 ${state.selected ? esc(clauseLabel(state.selected)) : '选中的子句'}</label>
         <span class="spacer"></span>
         <select name="model" class="model" title="这一轮用的模型（默认是 config.json 的 models.chat）">${modelOptions(state.server?.models?.chat, chatModel)}</select>
         <button type="submit" class="primary">发送</button>
@@ -132,8 +134,21 @@ function render(): void {
     </form>`;
   void renderList();
   bind();
+  renderQuote();
   const turns = $('#turns');
   turns.scrollTop = turns.scrollHeight;
+}
+
+/** 对照阅读里「问 AI」带来的引用：显示在输入框上方，可去掉；有引用时不再勾「针对选中的子句」。 */
+function renderQuote(): void {
+  const box = $('#quoteChip');
+  if (!box) return;
+  const quote = pendingQuote();
+  box.innerHTML = quote ? `<div class="quote-chip"><span>针对 ${esc(quoteLabel(quote, 80))}</span><button type="button" title="去掉引用">×</button></div>` : '';
+  box.querySelector('button')?.addEventListener('click', clearQuote);
+  const focus = $('#chatForm [data-focus]');
+  if (focus) focus.hidden = Boolean(quote);
+  $<HTMLTextAreaElement>('#chatForm textarea').placeholder = quote ? '想问什么？（回车发送，Shift+回车或 Alt+回车换行）' : '要怎么改？（回车发送，Shift+回车或 Alt+回车换行）';
 }
 
 function bind(): void {
@@ -172,10 +187,12 @@ function bind(): void {
     sending = true;
     void api<{ sessionId: string }>('/api/chat', {
       sessionId: session?.id, range: session?.range ?? state.range, message,
-      focus: data.get('focus') === 'on' ? state.selected ?? undefined : undefined,
+      quote: pendingQuote() ?? undefined,
+      focus: !pendingQuote() && data.get('focus') === 'on' ? state.selected ?? undefined : undefined,
       model: String(data.get('model') ?? '') || undefined,
     }).then(({ sessionId }) => {
       textarea.value = '';
+      clearQuote();
       if (sessionId !== session?.id) return openSession(sessionId);
       return undefined;
     }).catch((error: Error) => toast(error.message, 'error')).finally(() => { sending = false; });
@@ -333,6 +350,7 @@ export function setupChatPanel(): void {
       $<HTMLTextAreaElement>('#chatForm textarea')?.focus();
     }
   });
+  addEventListener('bs:quote', renderQuote);
   addEventListener('bs:session', (event) => {
     showTab('chat');
     void openSession((event as CustomEvent).detail.id);

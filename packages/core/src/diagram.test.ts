@@ -45,6 +45,9 @@ const TEXTS: ClauseText[] = [
     renderings: [], alternatives: [{ text: '他不顾念约瑟。', kind: 'lexical', basis: 'οἶδα 的顾念义' }], sources: ['ai'], version: 0, literalness: 3 },
 ];
 
+/** 节译文片段去掉出处（row、at），只比文字与标注。 */
+const bare = <T extends { row?: string; at?: number }>(parts: T[]) => parts.map(({ row: _row, at: _at, ...rest }) => rest);
+
 function build() {
   return buildDiagram({ title: '使徒行传 7:18', isOT: false, clauses: CLAUSES, texts: TEXTS, tokens: TOKENS, morphExpansion: () => null });
 }
@@ -75,7 +78,9 @@ test('挂接：连线从首词指到母句里被修饰的词；修饰名词的�
   assert.equal(relative.records[1].text, '[他]：补出主语');
   assert.equal(data.literalness, '第 3 档「平衡」');
   // 页首段落：整句的说明在句末标点前放注标
-  assert.deepEqual(data.verses.map((verse) => verse.translation), [[{ text: '直到另一个王兴起治理埃及' }, { text: '', marker: true, note: '取状语' }, { text: '，' },
+  // 片段记着出自哪一行、行内从哪起（句末标点从注标后接着算）
+  assert.deepEqual(data.verses[0].translation.map((part) => [part.row, part.at]), [['44007018a', 0], [undefined, undefined], ['44007018a', 12], ['44007018b', 0], ['44007018b', 1]]);
+  assert.deepEqual(data.verses.map((verse) => bare(verse.translation)), [[{ text: '直到另一个王兴起治理埃及' }, { text: '', marker: true, note: '取状语' }, { text: '，' },
     { text: '他', added: true, note: '补出主语' }, { text: '不认识约瑟。' }]]);
 });
 
@@ -100,7 +105,7 @@ test('页首段落的译注：有说明的译法按 at 标在文字上（跨补�
       renderings: [{ tokens: 'n44007018012', zh: '他不认识', note: '演示跨段', at: 0 }] },
   ];
   const data = buildDiagram({ title: '使徒行传 7:18', isOT: false, clauses: CLAUSES, texts, tokens: TOKENS, morphExpansion: () => null });
-  assert.deepEqual(data.verses[0].translation, [
+  assert.deepEqual(bare(data.verses[0].translation), [
     { text: '直到' }, { text: '另一个王', wordNote: '照 NA28', wordSource: 'βασιλεὺς ἕτερος' }, { text: '兴起治理埃及' }, { text: '', marker: true, note: 'ἄχρι（不译）：并入“直到”' }, { text: '，' },
     { text: '他', added: true, note: '补出主语', wordNote: '演示跨段', wordSource: 'Ἰωσήφ' }, { text: '不认识', wordNote: '演示跨段', wordSource: 'Ἰωσήφ' }, { text: '约瑟。' },
   ]);
@@ -123,7 +128,7 @@ test('合并说明：几句合译时整句的 note 是合并理由，详情里�
   ];
   const data = buildDiagram({ title: '', isOT: false, clauses: CLAUSES, texts: merged, tokens: TOKENS, morphExpansion: () => null });
   assert.deepEqual(data.clauses[0].records.filter((record) => record.tag !== '异文'), [{ tag: '合并说明', text: '嵌入子句 7:18b 译作前置定语' }]);
-  assert.deepEqual(data.verses[0].translation, [{ text: '直到另一个王兴起治理埃及，他不认识约瑟。' }]);
+  assert.deepEqual(bare(data.verses[0].translation), [{ text: '直到另一个王兴起治理埃及，他不认识约瑟。' }]);
   const chosen = [{ ...merged[0], alternatives: [{ text: '他不顾念约瑟。', kind: 'lexical' as const, basis: '顾念义' }] }, merged[1]];
   const withAlt = buildDiagram({ title: '', isOT: false, clauses: CLAUSES, texts: chosen, tokens: TOKENS, morphExpansion: () => null });
   assert.equal(withAlt.clauses[0].records[0].tag, '译注');
@@ -141,7 +146,7 @@ test('常规说明：过渡用的 וַיְהִי 译作 ∅ 的说明只列在�
   const data = buildDiagram({ title: '', isOT: true, clauses, texts, tokens, morphExpansion: () => null });
   assert.equal(data.words[tokens[1].id].renderingNote, undefined);
   assert.deepEqual(data.clauses[0].records.map((record) => record.tag).filter((tag) => tag !== '异文'), ['用词（常规）', '用词']);
-  assert.deepEqual(data.verses[0].translation, [{ text: '在那' }, { text: '时候', wordNote: '指那段时期', wordSource: 'בָּעֵת' }, { text: '，' }]);
+  assert.deepEqual(bare(data.verses[0].translation), [{ text: '在那' }, { text: '时候', wordNote: '指那段时期', wordSource: 'בָּעֵת' }, { text: '，' }]);
 });
 
 test('常见说明：同一个词同样译法，本图里写了 3 处以上说明、或全卷常见（commonNotes）的，只列详情，不标', () => {

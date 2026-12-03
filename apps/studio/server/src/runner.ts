@@ -47,6 +47,7 @@ import {
   type JobStep,
   type Session,
   type StepTask,
+  type ChatQuote,
   type Turn,
 } from './sessions.js';
 import { Transcript, readTranscript, transcriptFile, type LogEntry } from './transcript.js';
@@ -70,6 +71,32 @@ const view = (turn: Turn) => {
 };
 
 export const sessionView = (session: Session): SessionView => ({ ...session, turns: session.turns.map(view) });
+
+/** 引用最多列几节的原文与现译。 */
+const QUOTE_VERSES = 5;
+const QUOTE_MAX = 2000;
+
+/** 引用的经文位置：「使徒行传 15:1」「使徒行传 15:1–3」。 */
+function quoteRef(quote: ChatQuote): string {
+  return quote.startBcv === quote.endBcv ? bcvToLabel(quote.startBcv) : `${bcvToLabel(quote.startBcv)}–${chapterFromBcv(quote.endBcv)}:${quote.endBcv % 1000}`;
+}
+
+/** 前端带来的引用：节要在会话范围里，文字不能太长。 */
+function checkQuote(quote: ChatQuote, range: string): ChatQuote {
+  const parsed = parseScriptureRange(range);
+  const inRange = (bcv: number) => Number.isInteger(bcv) && bcv >= parsed.startBcv && bcv <= parsed.endBcv;
+  if (!inRange(quote.startBcv) || !inRange(quote.endBcv) || quote.endBcv < quote.startBcv) {
+    throw new Error('选中的经文不在这个会话的范围里');
+  }
+  const text = String(quote.text ?? '').trim().slice(0, QUOTE_MAX);
+  if (!text) {
+    throw new Error('没有选中文字');
+  }
+  return {
+    side: quote.side === 'source' ? 'source' : 'translation', text, startBcv: quote.startBcv, endBcv: quote.endBcv,
+    ...(quote.side === 'source' && Array.isArray(quote.wordIds) ? { wordIds: quote.wordIds.map(String).slice(0, 200) } : {}),
+  };
+}
 
 const tail = (text: string, size = TAIL) => (text.length > size ? `…${text.slice(-size)}` : text);
 // agy 在伪终端里输出，带颜色与光标控制码
@@ -111,7 +138,7 @@ function interrupt(session: Session): boolean {
 }
 
 export type JobRequest = { range: string; steps: StepTask[]; models?: Partial<Record<SkillTask, string>>; disputes?: boolean; skipDone?: boolean };
-export type ChatRequest = { sessionId?: string; range: string; message: string; focus?: string; model?: string };
+export type ChatRequest = { sessionId?: string; range: string; message: string; focus?: string; quote?: ChatQuote; model?: string };
 
 export class Runner {
   private readonly store: SessionStore;
@@ -222,7 +249,8 @@ export class Runner {
     }
     const model = request.model || this.ws.config.models.chat;
     parseModelSpec(model);
-    const turn: Turn = { id: newId(), kind: 'chat', request: message, focus: request.focus, model, status: 'queued', output: '', tools: [], changes: [] };
+    const quote = request.quote ? checkQuote(request.quote, session.range) : undefined;
+    const turn: Turn = { id: newId(), kind: 'chat', request: message, focus: request.focus, ...(quote ? { quote } : {}), model, status: 'queued', output: '', tools: [], changes: [] };
     session.turns.push(turn);
     this.enqueue(session, turn);
     return { session, turn };
@@ -582,7 +610,7 @@ export class Runner {
       parts.push('## 之前各轮', ...previous.slice(-6).map((item) => {
         const head = item.kind === 'job'
           ? `- 译读（${item.request}）：${item.status}${item.error ? `，${item.error}` : ''}`
-          : `- 用户：${item.request}`;
+          : `- 用户：${item.request}${item.quote ? `（针对 ${quoteRef(item.quote)} ${item.quote.side === 'source' ? '原文' : '译文'}「${item.quote.text}」）` : ''}`;
         const changes = item.changes.length > 0 ? `\n  改动：${item.changes.slice(0, 20).map((change) => `${clauseLabel(change.key)}${change.kind === 'text' ? '译文' : '分析'}`).join('、')}${item.undone ? '（已撤销）' : ''}` : '';
         const said = item.kind === 'job'
           ? (item.steps ?? []).filter((step) => step.output).map((step) => `\n  ${step.task} 结束时的输出：${tail(step.output!, 800).replace(/\n+/g, ' ')}`).join('')
@@ -603,10 +631,37 @@ export class Runner {
     if (review.length > 0) {
       parts.push('## 本范围待复核的子句', ...review, '');
     }
-    if (turn.focus) {
+    if (turn.quote) {
+      parts.push('## 用户选中的文字', ...(await this.quoteLines(session.bookName, turn.quote)), '');
+    } else if (turn.focus) {
       parts.push('## 用户选中的子句', await this.focusLine(session.bookName, turn.focus), '');
     }
     return parts.length > 0 ? `${parts.join('\n')}\n` : '';
+  }
+
+  /** 选中的原文词（逐词给 id、词法、简义）或译文文字，及所在各节的原文与现译。 */
+  private async quoteLines(bookName: string, quote: ChatQuote): Promise<string[]> {
+    const lines = [`${quoteRef(quote)} ${quote.side === 'source' ? '原文' : '译文'}：「${quote.text}」`];
+    const tokens = this.ws.deps.db.tokensInRange(quote.startBcv, quote.endBcv);
+    if (quote.side === 'source') {
+      const picked = tokens.filter((token) => quote.wordIds?.includes(token.id));
+      lines.push(...picked.map((token) => `- ${token.id} ${token.surface}（${token.lemma}，${token.morph}${token.glossZh ? `，${token.glossZh}` : ''}）`));
+    }
+    const verses = [...new Set(tokens.map((token) => token.bcv))];
+    const shown = verses.length > QUOTE_VERSES ? [verses[0], verses.at(-1)!] : verses;
+    lines.push('所在各节：');
+    for (const bcv of shown) {
+      const texts = (await this.ws.deps.store.readClauseTexts(bookName, chapterFromBcv(bcv)))
+        .filter((text) => text.bcv === bcv && text.translationSpan > 0)
+        .sort((a, b) => a.sub.localeCompare(b.sub));
+      const source = tokens.filter((token) => token.bcv === bcv).map((token) => `${token.surface}${token.after}`).join('').trim();
+      lines.push(`- ${bcvToLabel(bcv)} 原文：${source}`, `  现译：${texts.length ? texts.map((text) => `（${clauseLabel(`${text.bcv}${text.sub}`)}）${formattedMarkup(text.formatted)}`).join(' ') : '（还没有译文）'}`);
+    }
+    if (shown.length < verses.length) {
+      lines.push(`（共 ${verses.length} 节，只列首末两节）`);
+    }
+    lines.push('用户就这段提问：只回答，不要提交修改，除非用户明说要改。');
+    return lines;
   }
 
   private async focusLine(bookName: string, clauseId: string): Promise<string> {

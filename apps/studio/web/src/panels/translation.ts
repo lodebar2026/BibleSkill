@@ -11,7 +11,7 @@ const keyOf = (text: ClauseText) => `${text.bcv}${text.sub}`;
 const markupOf = (formatted: string) => segmentsMarkup(parseFormatted(formatted));
 
 /** 子句所在的译文行（合并时是首句那一行）。 */
-function rowOf(clauseId: string): { row: ClauseText; verse: ClauseText[] } | null {
+export function rowOf(clauseId: string): { row: ClauseText; verse: ClauseText[] } | null {
   const bcv = Number(clauseId.match(/^\d+/)![0]);
   const verse = (state.chapterOf(clauseId)?.texts ?? []).filter((text) => text.bcv === bcv).sort((a, b) => a.sub.localeCompare(b.sub));
   const index = verse.findIndex((text) => keyOf(text) === clauseId);

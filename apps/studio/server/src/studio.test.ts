@@ -122,6 +122,19 @@ test('编辑走提交校验：没有子句分析的节不能存译文', { skip }
   assert.match(json.error, /1001001a|子句/);
 });
 
+test('改译一处：定不到要改的文字时 400，说明原因', { skip }, async () => {
+  const { status, json } = await call('/api/edit', {
+    bookName: BOOK, chapter: 1, versions: { '1001001a': 1 }, target: 'texts',
+    op: { kind: 'reviseWord', to: '太初', from: '光', bcv: 1001001 },
+  });
+  assert.equal(status, 400);
+  assert.match(json.error, /找不到「光」/);
+  const words = await call('/api/edit', {
+    bookName: BOOK, chapter: 1, versions: {}, target: 'texts', op: { kind: 'reviseWord', to: '太初', tokens: ['o010010010011'] },
+  });
+  assert.equal(words.status, 400);
+});
+
 test('诗行编辑：分行后联的成员跟着改号；版本号不对 409；越出诗的范围被校验拒绝', { skip }, async () => {
   const file = path.join(dir, 'wd', BOOK, 'ch02', 'poetry.json');
   mkdirSync(path.dirname(file), { recursive: true });
@@ -219,4 +232,17 @@ test('勾了跳过已做完的段：没有分析过的块照做', { skip }, asyn
   const turn = await waitTurn(json.sessionId, 0, 400);
   // 假模型不写分析，所以每块都没分析过，都照做
   assert.ok(turn.chunks.every((chunk: any) => chunk.analyze === 'done'));
+});
+
+test('对照阅读里问 AI：提示词带上选中的文字与所在节的现译；不在会话范围的引用 400', { skip }, async () => {
+  const quote = { side: 'translation', text: '起初', startBcv: 1001001, endBcv: 1001001 };
+  assert.equal((await call('/api/chat', { range: '创 1:1', message: '为什么', quote: { ...quote, startBcv: 1002001, endBcv: 1002001 } })).status, 400);
+  const { json: started } = await call('/api/chat', { range: '创 1:1', message: '为什么这样译', quote, model: 'claude:sonnet' });
+  const turn = await waitTurn(started.sessionId, 0);
+  assert.deepEqual(turn.quote, quote);
+  const log = (await call(`/api/sessions/${started.sessionId}/log/${turn.id}`)).json as any[];
+  assert.match(log[0].text, /## 用户选中的文字\n创世记 1:1 译文：「起初」/);
+  assert.match(log[0].text, /- 创世记 1:1 原文：\S+/);
+  assert.match(log[0].text, /现译：（创世记 1:1a）\S+/);
+  assert.match(log[0].text, /只回答，不要提交修改/);
 });

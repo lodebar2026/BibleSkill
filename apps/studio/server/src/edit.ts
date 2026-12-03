@@ -22,6 +22,10 @@ import {
   toggleBr,
   updateRendering,
   findBookByName,
+  locateText,
+  locateWords,
+  reviseRow,
+  textRowOfWord,
   type ClauseEntity,
   type ClauseFields,
   type ClauseLogic,
@@ -51,7 +55,12 @@ export type TextOp =
   | { kind: 'mergeText'; key: string }
   | { kind: 'splitText'; key: string; kept: string; detached: string }
   | { kind: 'updateRendering'; key: string; tokens: string; patch: Partial<Pick<Rendering, 'zh' | 'note'>> | null }
-  | { kind: 'paraTitle'; key: string; title: string | null };
+  | { kind: 'paraTitle'; key: string; title: string | null }
+  /**
+   * 对照阅读里改译一处，同时改正文与用词对照。原文侧给 tokens（选中的词 id）；
+   * 译文侧给 from（选中的文字）与 bcv，能定到行时再给 key、at（行内偏移）。
+   */
+  | { kind: 'reviseWord'; to: string; note?: string; tokens?: string[]; from?: string; bcv?: number; key?: string; at?: number };
 
 export type EditRequest = { bookName: string; chapter: number; versions: Record<string, number> } & (
   | { target: 'clauses'; op: ClauseOp }
@@ -101,6 +110,25 @@ function updateText(texts: ClauseText[], op: Extract<TextOp, { kind: 'updateText
   return texts.map((item) => (item === row ? { ...item, formatted, sources: [...new Set([...item.sources, 'human'])] } : item));
 }
 
+function reviseWord(texts: ClauseText[], entities: ClauseEntity[], op: Extract<TextOp, { kind: 'reviseWord' }>): ClauseText[] {
+  let revision;
+  if (op.tokens?.length) {
+    const ids = [...op.tokens].sort();
+    const key = textRowOfWord(texts, entities, ids[0]);
+    if (!key) {
+      throw new HttpError(400, '这一句还没有译文');
+    }
+    if (textRowOfWord(texts, entities, ids.at(-1)!) !== key) {
+      throw new HttpError(400, '选中的词跨了两行译文：请分开改');
+    }
+    revision = locateWords(texts.find((item) => `${item.bcv}${item.sub}` === key)!, ids);
+  } else {
+    const bcv = op.bcv ?? Number(op.key?.match(/^\d+/)?.[0]);
+    revision = locateText(texts.filter((item) => item.bcv === bcv), op.from ?? '', op.key, op.at);
+  }
+  return texts.map((item) => (`${item.bcv}${item.sub}` === revision.key ? reviseRow(item, revision, op.to, op.note) : item));
+}
+
 function applyTextOp(texts: ClauseText[], entities: ClauseEntity[], op: TextOp): ClauseText[] {
   switch (op.kind) {
     case 'updateText':
@@ -111,6 +139,8 @@ function applyTextOp(texts: ClauseText[], entities: ClauseEntity[], op: TextOp):
       return splitTranslation(texts, entities, op.key, op.kept, op.detached);
     case 'updateRendering':
       return updateRendering(texts, op.key, op.tokens, op.patch);
+    case 'reviseWord':
+      return reviseWord(texts, entities, op);
     case 'paraTitle':
       return texts.map((item) => (`${item.bcv}${item.sub}` === op.key
         ? { ...item, paraTitle: op.title ? JSON.stringify([{ text: op.title }]) : null, sources: [...new Set([...item.sources, 'human'])] }

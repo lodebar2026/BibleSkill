@@ -1,0 +1,262 @@
+/**
+ * 对照阅读里选中原文词、译文文字，或点节号选整节：在选区上方浮出「问 AI」「改译」。
+ * - 问 AI：把这段引用交给「对话」页（chat.ts 取 pendingQuote），模型带着它回答。
+ * - 改译：就地写新译法，发 reviseWord 编辑，正文与用词对照一起改（@bs/core/revise）。整节只给「问 AI」。
+ */
+import { clauseOfWord } from '@bs/core/clause-words';
+import { locateText, locateWords, type Revision } from '@bs/core/revise';
+import { $, $$, chapterOfBcv, esc, toast } from './dom.js';
+import { edit } from './edit.js';
+import { rowOf } from './panels/translation.js';
+import { state } from './state.js';
+import { showTab } from './tabs.js';
+
+export type Quote = { side: 'source' | 'translation'; text: string; startBcv: number; endBcv: number; wordIds?: string[]; row?: string; at?: number };
+
+let pending: Quote | null = null;
+/** 工具条上的这段选区（整节时不给改译）。 */
+let shown: { quote: Quote; wholeVerse: boolean } | null = null;
+
+const bar = () => $('#quoteBar');
+const card = () => document.querySelector<HTMLElement>('#diagram #textCard');
+const active = () => document.body.classList.contains('mode-read');
+
+/** 「对话」页要带上的引用。 */
+export const pendingQuote = () => pending;
+
+export function clearQuote(): void {
+  pending = null;
+  dispatchEvent(new CustomEvent('bs:quote'));
+}
+
+/** 引用的显示：「15:1 原文「κατελθόντες」」，跨节写「15:1–2」。 */
+export function quoteLabel(quote: Pick<Quote, 'side' | 'text' | 'startBcv' | 'endBcv'>, max = 40): string {
+  const ref = (bcv: number) => `${chapterOfBcv(bcv)}:${bcv % 1000}`;
+  const range = quote.startBcv === quote.endBcv ? ref(quote.startBcv)
+    : chapterOfBcv(quote.startBcv) === chapterOfBcv(quote.endBcv) ? `${ref(quote.startBcv)}–${quote.endBcv % 1000}` : `${ref(quote.startBcv)}–${ref(quote.endBcv)}`;
+  const text = quote.text.length > max ? `${quote.text.slice(0, max)}…` : quote.text;
+  return `${range} ${quote.side === 'source' ? '原文' : '译文'}「${text}」`;
+}
+
+const elementOf = (node: Node) => (node instanceof Element ? node : node.parentElement);
+const sourceSide = (el: Element | null) => el?.closest('#text, .vsrc');
+const transSide = (el: Element | null) => el?.closest('#trans, .vzh');
+
+/** 选区边界落在元素上（container + 子节点下标）时，换成边界处的那个子节点。 */
+function boundary(container: Node, offset: number, end: boolean): Node {
+  if (container.nodeType === Node.TEXT_NODE) return container;
+  return container.childNodes[end ? offset - 1 : offset] ?? container;
+}
+
+/** 节译文里某处所在的节：逐节对照看 .vrow，左右两栏找它前面最近的节号。 */
+function verseAt(node: Node): number | null {
+  const el = elementOf(node);
+  const row = el?.closest<HTMLElement>('.vrow[data-bcv]');
+  if (row) return Number(row.dataset.bcv);
+  const column = el?.closest('#trans, #text');
+  if (!column) return null;
+  const before = $$<HTMLElement>('.vn[data-bcv]', column).filter((vn) => vn === el || (vn.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING));
+  return before.length ? Number(before.at(-1)!.dataset.bcv) : null;
+}
+
+/** 选区里属于译文的文字（逐节对照跨节时跳过中间的原文；节号、注标不算）。 */
+function translationText(range: Range): string {
+  const walker = document.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_TEXT);
+  let text = '';
+  for (let node = walker.currentNode.nodeType === Node.TEXT_NODE ? walker.currentNode : walker.nextNode(); node; node = walker.nextNode()) {
+    if (!range.intersectsNode(node)) continue;
+    const el = node.parentElement;
+    if (!transSide(el) || el?.closest('.vn, .nm, .hint')) continue;
+    const value = node.textContent ?? '';
+    const from = node === range.startContainer ? range.startOffset : 0;
+    const to = node === range.endContainer ? range.endOffset : value.length;
+    text += value.slice(from, to);
+  }
+  return text.trim();
+}
+
+/** 选区起点在它所在译文片段（data-row）里的偏移。 */
+function offsetIn(piece: Element, range: Range): number {
+  const head = document.createRange();
+  head.selectNodeContents(piece);
+  head.setEnd(range.startContainer, range.startOffset);
+  return head.toString().length;
+}
+
+function readSelection(): Quote | null {
+  const selection = getSelection();
+  const box = card();
+  if (!selection || selection.isCollapsed || selection.rangeCount === 0 || !box) return null;
+  const range = selection.getRangeAt(0);
+  const start = elementOf(range.startContainer);
+  if (!start || !box.contains(start)) return null;
+  if (sourceSide(start)) {
+    const scope = start.closest('#rows') ?? start.closest('#text');
+    const ids = $$<HTMLElement>('.tok[data-id]', box).filter((tok) => (tok.closest('#rows') ?? tok.closest('#text')) === scope && range.intersectsNode(tok)).map((tok) => tok.dataset.id!);
+    const words = (state.data?.words ?? []).filter((word) => ids.includes(word.id));
+    if (words.length === 0) return null;
+    return {
+      side: 'source', wordIds: words.map((word) => word.id), startBcv: words[0].bcv, endBcv: words.at(-1)!.bcv,
+      text: words.map((word, i) => `${word.text}${i < words.length - 1 ? word.after : ''}`).join('').trim(),
+    };
+  }
+  if (!transSide(start)) return null;
+  const text = translationText(range);
+  const startBcv = verseAt(boundary(range.startContainer, range.startOffset, false));
+  const endBcv = verseAt(boundary(range.endContainer, range.endOffset, true)) ?? startBcv;
+  if (!text || !startBcv || !endBcv) return null;
+  const piece = start.closest('[data-row]');
+  const endPiece = elementOf(range.endContainer)?.closest('[data-row]');
+  const sameRow = piece && endPiece && piece.getAttribute('data-row') === endPiece.getAttribute('data-row');
+  return {
+    side: 'translation', text, startBcv, endBcv,
+    ...(piece && sameRow ? { row: piece.getAttribute('data-row')!, at: Number(piece.getAttribute('data-at')) + offsetIn(piece, range) } : {}),
+  };
+}
+
+function hide(): void {
+  shown = null;
+  bar().hidden = true;
+  bar().innerHTML = '';
+}
+
+function place(): void {
+  const selection = getSelection();
+  if (!selection || selection.rangeCount === 0) return;
+  const rect = selection.getRangeAt(0).getBoundingClientRect();
+  const el = bar();
+  const top = rect.top - el.offsetHeight - 8 >= 8 ? rect.top - el.offsetHeight - 8 : rect.bottom + 8;
+  el.style.top = `${top}px`;
+  el.style.left = `${Math.max(8, Math.min(rect.left, innerWidth - el.offsetWidth - 8))}px`;
+}
+
+function showButtons(quote: Quote, wholeVerse: boolean): void {
+  shown = { quote, wholeVerse };
+  const el = bar();
+  el.innerHTML = `<button type="button" data-act="ask">问 AI</button>${wholeVerse ? '' : '<button type="button" data-act="revise">改译</button>'}`;
+  el.hidden = false;
+  place();
+}
+
+function ask(): void {
+  if (!shown) return;
+  pending = shown.quote;
+  hide();
+  dispatchEvent(new CustomEvent('bs:quote'));
+  showTab('chat', 'focus');
+}
+
+/** 原文侧：选中的词所在译文行与要换掉的那段；定不到时返回原因。 */
+function sourceRevision(quote: Quote): Revision | string {
+  const ids = quote.wordIds ?? [];
+  const clause = clauseOfWord(ids[0], state.clauses());
+  const found = clause ? rowOf(clause.id) : null;
+  if (!found) return '这一句还没有译文';
+  const last = clauseOfWord(ids.at(-1)!, state.clauses());
+  if (last && rowOf(last.id)?.row !== found.row) return '选中的词跨了两行译文：请分开改';
+  try {
+    return locateWords(found.row, ids);
+  } catch (error) {
+    return (error as Error).message;
+  }
+}
+
+/** 译文侧：在这一节有译文的各行里定位（诗行分行的译文没有出处标记，按唯一出现处找）。 */
+function textRevision(quote: Quote): Revision | string {
+  const rows = (state.chapterOf(String(quote.startBcv))?.texts ?? []).filter((text) => text.bcv === quote.startBcv);
+  if (quote.startBcv !== quote.endBcv) return '选中的文字跨了节：请在一节里选';
+  try {
+    return locateText(rows, quote.text, quote.row, quote.at);
+  } catch (error) {
+    return (error as Error).message;
+  }
+}
+
+function openRevise(): void {
+  if (!shown) return;
+  const { quote } = shown;
+  const revision = quote.side === 'source' ? sourceRevision(quote) : textRevision(quote);
+  const el = bar();
+  if (typeof revision === 'string') {
+    el.innerHTML = `<span class="quote-error">${esc(revision)}</span>`;
+    place();
+    return;
+  }
+  const note = revision.covered.length === 1 ? revision.covered[0].note ?? '' : '';
+  el.innerHTML = `<form class="quote-revise">
+      ${quote.side === 'source' ? `<span class="o">${esc(quote.text)}</span>` : ''}
+      <span class="muted">${quote.side === 'source' ? '现译' : ''}「${esc(revision.from)}」→</span>
+      <input name="to" value="${esc(revision.from)}" size="8" required>
+      ${quote.side === 'source' ? `<input name="note" value="${esc(note)}" placeholder="用词说明（可空）" size="14">` : ''}
+      <button type="submit" class="primary">保存</button>
+    </form>`;
+  place();
+  const form = $<HTMLFormElement>('form', el);
+  const input = $<HTMLInputElement>('[name="to"]', form);
+  input.focus();
+  input.select();
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const data = new FormData(form);
+    const to = String(data.get('to') ?? '').trim();
+    if (!to || to === revision.from) {
+      hide();
+      return;
+    }
+    const op = quote.side === 'source'
+      ? { kind: 'reviseWord', to, note: String(data.get('note') ?? '').trim(), tokens: quote.wordIds }
+      : { kind: 'reviseWord', to, from: revision.from, bcv: quote.startBcv, key: revision.key, at: revision.at };
+    hide();
+    getSelection()?.removeAllRanges();
+    void edit('texts', revision.key, op);
+  });
+}
+
+/** 点节号：选中这一节（逐节对照是这节的原文；左右两栏是从这个节号到下一个节号）。 */
+function selectVerse(vn: HTMLElement): void {
+  const range = document.createRange();
+  const line = vn.closest('.vsrc');
+  if (line) {
+    range.selectNodeContents(line);
+    range.setStartAfter(vn);
+  } else {
+    const column = vn.closest('#trans, #text')!;
+    const next = $$<HTMLElement>('.vn[data-bcv]', column).find((item) => vn.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING);
+    range.setStartAfter(vn);
+    if (next) range.setEndBefore(next); else range.setEndAfter(column.lastChild!);
+  }
+  const selection = getSelection()!;
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
+export function setupQuote(): void {
+  const diagram = $('#diagram');
+  diagram.addEventListener('mouseup', (event) => {
+    if (!active()) return;
+    const vn = (event.target as Element).closest?.<HTMLElement>('#textCard .vn[data-bcv]');
+    if (vn) selectVerse(vn);
+    // 等浏览器定好选区（双击选词、点在选区里取消选择）再读
+    setTimeout(() => {
+      const quote = readSelection();
+      if (quote) showButtons(quote, Boolean(vn)); else hide();
+    });
+  });
+  bar().addEventListener('mousedown', (event) => {
+    // 点按钮不清掉选区；输入框照常能点
+    if (!(event.target as Element).closest('input')) event.preventDefault();
+  });
+  bar().addEventListener('click', (event) => {
+    const act = (event.target as Element).closest<HTMLElement>('[data-act]')?.dataset.act;
+    if (act === 'ask') ask();
+    if (act === 'revise') openRevise();
+  });
+  document.addEventListener('selectionchange', () => {
+    if (shown && !bar().contains(document.activeElement) && !readSelection()) hide();
+  });
+  diagram.addEventListener('scroll', () => { if (!bar().contains(document.activeElement)) hide(); });
+  addEventListener('mousedown', (event) => { if (!bar().contains(event.target as Node) && !(event.target as Element).closest?.('#diagram')) hide(); });
+  addEventListener('keydown', (event) => { if (event.key === 'Escape') hide(); });
+  addEventListener('bs:view', hide);
+  addEventListener('bs:range', () => { hide(); clearQuote(); });
+}

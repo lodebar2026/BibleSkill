@@ -98,7 +98,7 @@ export function renderText(): void {
         source.el.insertAdjacentHTML('beforeend', `<br><span class="cl${index > 0 ? ' later' : ''}"></span>`);
       }
       if (index === 0) {
-        source.el.insertAdjacentHTML('beforeend', `<span class="vn">${verse.verse}</span>`);
+        source.el.insertAdjacentHTML('beforeend', `<span class="vn" data-bcv="${verse.bcv}">${verse.verse}</span>`);
       }
       appendWord(source.el, id);
     });
@@ -113,7 +113,7 @@ export function renderText(): void {
       } else if (target.el.childNodes.length > 0) {
         target.el.insertAdjacentHTML('beforeend', '<br>');
       }
-      target.el.insertAdjacentHTML('beforeend', `<span class="vn">${verse.verse}</span>${poem}`);
+      target.el.insertAdjacentHTML('beforeend', `<span class="vn" data-bcv="${verse.bcv}">${verse.verse}</span>${poem}`);
       continue;
     }
     // 译文按段首切开：节首的段首在节号之前，节中的段首另起一段、不再标节号
@@ -123,7 +123,7 @@ export function renderText(): void {
       if (paragraph) {
         target.start(paragraph.title);
       }
-      const number = i === 0 ? `<span class="vn">${verse.verse}</span>` : '';
+      const number = i === 0 ? `<span class="vn" data-bcv="${verse.bcv}">${verse.verse}</span>` : '';
       target.el.insertAdjacentHTML('beforeend', `${number}${zh(verse.translation.slice(cuts[i], cuts[i + 1]))}`);
     }
   }

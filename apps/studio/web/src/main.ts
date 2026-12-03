@@ -21,6 +21,7 @@ import { setupSettings } from './settings.js';
 import { setupTheme } from './theme.js';
 import { setupViewMode } from './view-mode.js';
 import { setupReadColumns } from './read-cols.js';
+import { setupQuote } from './quote.js';
 
 let chapterEvents: EventSource | null = null;
 
@@ -104,6 +105,7 @@ async function setup(): Promise<void> {
   setupPanes();
   setupViewMode();
   setupReadColumns();
+  setupQuote();
   setupTabs();
   setupMenu();
   setupDiagram();

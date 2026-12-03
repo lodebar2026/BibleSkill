@@ -20,7 +20,7 @@ export function renderRows(): void {
     row.dataset.bcv = String(verse.bcv);
     const source = document.createElement('div');
     source.className = 'vsrc text-line o';
-    source.insertAdjacentHTML('beforeend', `<span class="vn">${verse.verse}</span>`);
+    source.insertAdjacentHTML('beforeend', `<span class="vn" data-bcv="${verse.bcv}">${verse.verse}</span>`);
     verse.wordIds.forEach((id, index) => {
       if (index > 0 && lineStarts.has(id)) source.insertAdjacentHTML('beforeend', '<br><span class="cl later"></span>');
       appendWord(source, id);

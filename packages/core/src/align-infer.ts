@@ -32,7 +32,10 @@ const FUNCTION_WORDS: Record<string, string[]> = {
   H9008: ['难道…吗', '岂…吗', '是不是', '难道', '吗', '呢', '岂'],
   H4994: ['但愿', '求', '请', '愿', '吧'],
   H9003: ['在…里', '在…中', '在…上', '借着', '在', '里', '中', '用', '以', '凭', '借', '靠', '因', '当', '于'],
-  H9004: ['像', '如', '按', '照', '当', '约'],
+  H9004: ['如同…一样', '像…一样', '如…一样', '像…那样', '如同', '像', '如', '按', '照', '当', '约'],
+  H0194: ['假如', '假使', '如果', '或许', '也许', '恐怕'],
+  H2486: ['绝不至于', '断不至于', '绝不可', '断不可', '万不可', '绝不', '断不'],
+  H4616: ['为要', '好使', '好叫', '以便', '为了', '使', '好'],
   H9005: ['各按', '按着', '给', '为', '向', '对', '到', '归', '作', '成', '去', '来', '按'],
   H9006: ['从', '自', '比', '出', '离', '由'],
   H4480: ['从…中', '从…里', '从', '自', '比', '出', '离', '由'],
@@ -262,7 +265,8 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
             if (morph.cls === 'article' && /^[这那]$/.test(candidate) && /[里样么边儿]/.test(plain[end] ?? '')) continue;
             // 句首的连词、叹词（וַ、כִּי、הִנֵּה、καί）常挂在中文句末的动词上，离得远：小句开头也算挨着；
             // 疑问的 הֲ 对句末的「吗」「呢」；关系词的「的」在从句末，接着先行词或在小句末
-            const anywhere = (['conj', 'interj', 'interrog'].includes(morph.cls) && clauseStarts.has(ranges[0][0]))
+            // 行首的副词（אוּלַי「假如」）也算
+            const anywhere = ((['conj', 'interj', 'interrog'].includes(morph.cls) || (morph.cls === 'other' && index === 0)) && clauseStarts.has(ranges[0][0]))
               || (morph.cls === 'interrog' && clauseEnds.has(end))
               || (morph.cls === 'rel' && (clauseEnds.has(end) || antecedent.some(([a]) => a === end)));
             const gap = anywhere || orphan ? 0 : gapTo(ranges, host);
@@ -432,15 +436,22 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
         if (free(k) && CJK.test(plain[k])) break;
       }
     }
-    // 名词化：新约冠词加分词、形容词译成「…的人」「…之人」，「的人」记在冠词上（没有冠词记在词上）
-    // 分词后面常带宾语（「求告你名的人」「听道的人」）：紧接的「人」，或往后到句读为止的「的人」「之人」
-    if (morph.testament === 'nt' && (morph.participle || morph.cls === 'adj')) {
+    // 名词化：冠词加分词、形容词（旧约 הַצַּדִּיק、新约 οἱ ἀκούοντες）译成「…的人」「…之人」，「的人」记在冠词上（没有冠词记在词上）
+    // 分词后面常带宾语（「求告你名的人」「听道的人」）：紧接的「人」，或往后到句读为止的「的人」「之人」，
+    // 中间只能隔着原文在它后面的词（它的宾语、状语）；数词（「五十个公义的人」的「五十」，TAHOT 记作 HAc，连 יֵשׁ 也是）不算
+    const cardinal = /^[HA]Ac/.test(word.morph ?? '') || runs.some(([a, b]) => NUMERAL.test(plain.slice(a, b)));
+    if ((morph.participle || morph.cls === 'adj') && !cardinal) {
+      const later = new Set(row.slice(index + 1).map((item) => item.id));
       const end = runs.at(-1)![1];
-      const owner = row.slice(Math.max(0, index - 2), index).reverse().find((item) => info.get(item.id)!.cls === 'article') ?? word;
+      // 冠词紧挨着它，或只隔一个非名词性的词（οἱ νῦν ὄντες）；「那五十个公义的人」的 הַ 属于数词
+      const isArticle = (at: number) => at >= 0 && info.get(row[at].id)!.cls === 'article';
+      const owner = isArticle(index - 1) ? row[index - 1]
+        : isArticle(index - 2) && !['noun', 'adj', 'pron', 'demo'].includes(info.get(row[index - 1].id)!.cls) ? row[index - 2] : word;
       const fits = (at: number, item: string) => plain.startsWith(item, at) && Array.from(item, (_, j) => at + j).every(free);
       let at = fits(end, '人') ? end : -1;
       let length = 1;
       for (let k = end; at < 0 && k < plain.length && k < end + 12 && !SENTENCE_STOP.test(plain[k]); k += 1) {
+        if ([...w[k], ...g[k]].some((id) => id !== word.id && !later.has(id))) break;
         const item = ['的人', '之人'].find((candidate) => fits(k, candidate));
         if (item) {
           at = k;

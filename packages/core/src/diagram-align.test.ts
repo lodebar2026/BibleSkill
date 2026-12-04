@@ -182,3 +182,15 @@ test('补全：表方向的 ה、לְ 加不定式、方位词前的「在」、
   check('因为我与你同在', [word('o1', 'HTc', 'H3588'), word('o2', 'HR', 'H0854'), word('o3', 'HSp2ms', 'H9033'), word('o4', 'HPp1bs', 'H0595')], [],
     '[因为=o1][我=o4][与=o2][你=o3][同在=o2]');
 });
+
+test('补全：旧约名词化的「的人」（数词、יֵשׁ 不算），行首副词 אוּלַי 对到句首', () => {
+  // 创 18:24 有五十个公义的人
+  const row = [word('o1', 'HAcbsa', 'H3426'), word('o2', 'HAcmpa', 'H2572'), word('o3', 'HAampa', 'H6662')];
+  const plain = '有五十个公义的人，';
+  assert.equal(show(plain, wordCover({ renderings: [{ tokens: 'o1', zh: '有' }, { tokens: 'o2', zh: '五十' }, { tokens: 'o3', zh: '公义' }] }, plain, row, row)),
+    '[有=o1][五十=o2]{个<o2}[公义=o3]{的人<o3}，');
+  // 创 18:29 假如在那里有四十个被找到呢
+  const row2 = [word('o1', 'HD', 'H0194', '假如'), word('o2', 'HVNi3mp', 'H4672'), word('o3', 'HD', 'H8033')];
+  const plain2 = '假如在那里有四十个被找到呢？';
+  assert.ok(show(plain2, wordCover({ renderings: [{ tokens: 'o2', zh: '找到' }, { tokens: 'o3', zh: '在那里' }] }, plain2, row2, row2)).startsWith('[假如=o1]'));
+});

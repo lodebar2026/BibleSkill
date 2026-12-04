@@ -27,25 +27,28 @@ export type CoverSets = {
 /** 常见虚词的中文（glossZh 没有或对不上时用）；键是去掉字母后缀、补足四位的 Strong 号。 */
 const FUNCTION_WORDS: Record<string, string[]> = {
   // 旧约
-  H9001: ['于是', '然后', '后来', '接着', '随后', '因此', '所以', '可是', '然而', '就', '便', '又', '和', '并', '而', '但', '也'],
-  H9002: ['于是', '然后', '后来', '接着', '随后', '因此', '所以', '可是', '然而', '就', '便', '又', '和', '与', '并', '而', '但', '也', '且', '及'],
+  H9001: ['于是', '然后', '后来', '接着', '随后', '因此', '所以', '可是', '然而', '以及', '并且', '而且', '就', '便', '又', '和', '并', '而', '但', '也'],
+  H9002: ['于是', '然后', '后来', '接着', '随后', '因此', '所以', '可是', '然而', '以及', '并且', '而且', '就', '便', '又', '和', '与', '并', '而', '但', '也', '且', '及'],
   H9008: ['难道…吗', '岂…吗', '是不是', '难道', '吗', '呢', '岂'],
   H4994: ['但愿', '求', '请', '愿', '吧'],
   H9003: ['在…里', '在…中', '在…上', '借着', '在', '里', '中', '用', '以', '凭', '借', '靠', '因', '当', '于'],
   H9004: ['像', '如', '按', '照', '当', '约'],
-  H9005: ['给', '为', '向', '对', '到', '归', '作', '成', '去', '来'],
+  H9005: ['各按', '按着', '给', '为', '向', '对', '到', '归', '作', '成', '去', '来', '按'],
   H9006: ['从', '自', '比', '出', '离', '由'],
+  H4480: ['从…中', '从…里', '从', '自', '比', '出', '离', '由'],
+  // 表方向的 ה 接在地名、处所后面（אַרְצָה、סְדֹמָה）：中文「往…去」「到…上」
+  H9011: ['到…那里', '往…那里', '到…去', '往…去', '到…上', '往…上', '到…里', '往…里', '到', '往', '向', '去'],
   H9009: ['这', '那'],
   // 宾格标记：「把」「将」字句提出宾语
   H0853: ['把', '将'],
   H0834: ['所…的', '的', '所', '那'],
   H3588: ['因为', '原来', '就是', '实在', '因', '当', '若', '必'],
-  H5921: ['在…上', '关于', '攻击', '在', '上', '对', '为', '向', '到'],
+  H5921: ['在…身上', '在…上', '关于', '攻击', '在', '上', '对', '为', '向', '到'],
   H0413: ['向', '对', '到', '往', '进'],
   H3808: ['没有', '不', '没', '未', '无', '非'],
   H0408: ['不要', '不可', '别', '勿'],
-  H0854: ['与', '同', '和', '跟'],
-  H5973: ['与', '同', '和', '跟'],
+  H0854: ['在…中间', '在…当中', '与…同在', '与…一同', '与…一起', '与…在一起', '与…同', '与', '同', '和', '跟'],
+  H5973: ['在…中间', '在…当中', '与…同在', '与…一同', '与…一起', '与…在一起', '与…同', '与', '同', '和', '跟'],
   H1571: ['也', '又', '连'],
   H2009: ['看哪', '看'],
   H0518: ['如果', '若是', '若', '是否'],
@@ -55,9 +58,9 @@ const FUNCTION_WORDS: Record<string, string[]> = {
   H5704: ['直到', '直至', '到'],
   H2088: ['这', '此'],
   // 新约
-  G2532: ['后来', '接着', '随后', '这时', '于是', '和', '也', '又', '并', '就', '而', '且', '连', '与', '及', '便'],
+  G2532: ['后来', '接着', '随后', '这时', '于是', '以及', '并且', '而且', '和', '也', '又', '并', '就', '而', '且', '连', '与', '及', '便'],
   G1161: ['然而', '可是', '于是', '后来', '接着', '这时', '但', '却', '就', '又', '而'],
-  G3588: ['这', '那'],
+  G3588: ['那些', '这些', '这', '那'],
   G1722: ['在…里', '在…中', '在…上', '借着', '在', '里', '中', '以', '用', '靠', '凭', '借', '当'],
   G1519: ['到…去', '到', '进', '往', '向', '为', '入', '成'],
   G1537: ['从', '出', '由'],
@@ -68,10 +71,10 @@ const FUNCTION_WORDS: Record<string, string[]> = {
   G3361: ['不要', '不可', '没有', '不', '别', '未'],
   G1063: ['因为', '原来'],
   G3767: ['于是', '所以', '因此', '就'],
-  G5037: ['和', '又', '也', '并'],
-  G1909: ['在…上', '在', '上', '到', '向'],
-  G1223: ['借着', '藉着', '通过', '经过', '借', '藉', '因'],
-  G3326: ['以后', '和', '同', '与', '跟', '后'],
+  G5037: ['并且', '以及', '和', '又', '也', '并'],
+  G1909: ['在…身上', '在…上', '在', '上', '到', '向'],
+  G1223: ['借着', '藉着', '通过', '经过', '因为', '借', '藉', '因'],
+  G3326: ['与…一同', '与…一起', '与…同在', '以后', '和', '同', '与', '跟', '后'],
   G5259: ['在…下', '被', '下'],
   G4012: ['关于', '周围', '论', '为'],
   G2443: ['为要', '好', '使', '叫', '让'],
@@ -81,17 +84,20 @@ const FUNCTION_WORDS: Record<string, string[]> = {
   G0235: ['但', '却', '而', '乃'],
   G3844: ['那里', '从', '在', '旁', '比'],
   G5228: ['为', '替'],
-  G2596: ['按着', '按', '照', '沿', '遍'],
+  G2596: ['在各…中', '按着', '按', '照', '沿', '遍', '各'],
+  G5620: ['以致', '以至于', '甚至', '所以', '因此'],
+  G3745: ['一切…的', '凡…的', '一切', '所有', '凡'],
+  G3748: ['这些人', '那些人', '这人', '凡'],
   G2193: ['直到', '到'],
   G4253: ['以前', '前'],
   G3753: ['当…时候', '的时候', '当', '时'],
   G3752: ['当…时候', '的时候', '当', '时'],
-  G4862: ['和', '同', '与'],
+  G4862: ['与…一同', '与…一起', '与…同在', '和', '同', '与'],
   G1437: ['如果', '若'],
   G2400: ['看哪', '看'],
   G3778: ['这些', '这', '此'],
   G1565: ['那些', '那'],
-  G5100: ['有一个', '有一位', '有些', '有人', '一个', '一位', '一些', '几个', '某', '人'],
+  G5100: ['有一个', '有一位', '有些', '有人', '有个', '一个', '一位', '一些', '几个', '某个', '某', '人'],
 };
 
 const CJK = /[㐀-鿿豈-﫿]/;
@@ -100,13 +106,25 @@ const SENTENCE_STOP = /[，。；：！？、”’」』\n]/;
 const BOUNDARY = /[，。；：！？、—\n]/;
 const QUOTE = /[“”‘’「」『』（）()\s]/;
 /** 方位词：介词（在、从、到…）的宾语后面的「里、上、中」等，是介词意思的一部分。 */
-const LOCALIZERS = ['中间', '里面', '里头', '上面', '下面', '前面', '后面', '面前', '当中', '之中', '之间', '之上', '之下', '之前', '之后', '那里', '这里',
-  '里', '上', '中', '内', '外', '下', '前', '后', '间', '旁'];
+const LOCALIZERS = ['中间', '里面', '里头', '里边', '上面', '下面', '前面', '后面', '外面', '面前', '当中', '之中', '之间', '之上', '之下', '之前', '之后', '以后', '以前',
+  '那里', '这里', '那边', '这边', '一边', '旁边', '身边', '身上', '里', '上', '中', '内', '外', '下', '前', '后', '间', '旁', '边'];
 /** 表处所的介词（键同 FUNCTION_WORDS）。 */
-const SPATIAL = new Set(['H9003', 'H9006', 'H5921', 'H0413', 'H8478', 'H0996', 'G1722', 'G1909', 'G1519', 'G1537', 'G0575', 'G5259', 'G3844', 'G4314']);
+const SPATIAL = new Set(['H9003', 'H9006', 'H4480', 'H5921', 'H0413', 'H8478', 'H0996', 'H5704', 'G1722', 'G1909', 'G1519', 'G1537', 'G0575', 'G5259', 'G3844', 'G4314',
+  'G4862', 'G3326', 'G2596']);
+/** 方位词前面的介词（「在洪水之后」「到城外」「从地上」）：方位词是原文的介词时，前面空着的这些字并进来。 */
+const FRONT_PREPS = ['在', '到', '从', '往', '向', '于', '自'];
+/** 一个词的译文整个是方位词（אַחַר「之后」、ἔξω「外」）。 */
+const LOCALIZER_ONLY = new RegExp(`^(?:${LOCALIZERS.join('|')})$`);
+/** 「对、把」等和前一个字合成一个词时（「针对」「以为」）不是介词。 */
+const COMPOUNDS = new Set(['针对', '相对', '绝对', '反对', '面对', '应对', '以为', '认为', '成为', '作为', '因为', '行为', '称为', '更为', '大为', '极为', '甚为', '名为',
+  '方向', '志向', '倾向', '一向', '一把', '火把', '代替', '接替', '轮替', '供给', '不对', '对对']);
+/** 不定式前表目的的字（לְ、τοῦ、εἰς τό 加不定式：「要看」「好在全地上存活」「去修理」）。 */
+const PURPOSE = ['为要', '以便', '为了', '好', '要', '去', '来', '而', '使', '以'];
 /** 量词：跟在数词、指示词（这、那）后面的，记为它们的语法。 */
 const MEASURE = '个位只名座条张件头匹棵口支群次回句封块颗粒';
 const NUMERAL = /^[零一二三四五六七八九十百千万两几第半双]+$/;
+/** 译文以数词收尾（「另一个后裔」的「另一」）。 */
+const NUMERAL_END = /[一二三四五六七八九十百千万两几半双]$/;
 /** 词的译文旁边几个字内找它的虚词（冠词须紧挨着）。 */
 const NEAR = 3;
 
@@ -130,6 +148,7 @@ function variants(candidates: string[]): string[] {
     out.push(item);
     if ('和与同跟'.includes(item[0])) for (const alt of '和与同跟') if (alt !== item[0]) out.push(alt + item.slice(1));
     if (/的?时候$/.test(item)) out.push(item.replace(/的?时候$/, '时'));
+    if (item === '以至于') out.push('以致', '以至');
   }
   return [...new Set(out)];
 }
@@ -209,17 +228,23 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
     row.forEach((word, index) => {
       if (skip.has(word.id) || covered(word.id)) return;
       const morph = info.get(word.id)!;
-      const tiers = [variants(glossCandidates(word.glossZh)), variants(FUNCTION_WORDS[strongKey(word.strong ?? '')] ?? []), pronounCandidates(morph)];
+      // לְ、τοῦ 加不定式表目的：「要看」「好…存活」「去修理」
+      const key = strongKey(word.strong ?? '');
+      const purpose = (key === 'H9005' || (morph.cls === 'article' && morph.genitive)) && info.get(row[index + 1]?.id ?? '')?.infinitive ? PURPOSE : [];
+      const tiers = [variants(glossCandidates(word.glossZh)), variants([...(FUNCTION_WORDS[key] ?? []), ...purpose]), pronounCandidates(morph)];
       if (tiers.every((items) => items.length === 0)) return;
-      // 介词、冠词、否定、关系词、宾格标记、疑问词挂后面的词；代词词尾挂前面的词；连词、叹词与其余的两边都算
+      // 介词、冠词、否定、关系词、宾格标记、疑问词挂后面的词；代词词尾、表方向的 ה 挂前面的词；连词、叹词与其余的两边都算
       const proclitic = ['prep', 'article', 'neg', 'rel', 'object', 'interrog'].includes(morph.cls);
       const host = proclitic ? (hostRuns(index, 1).length > 0 ? hostRuns(index, 1) : hostRuns(index, -1))
-        : morph.cls === 'suffix' ? (hostRuns(index, -1).length > 0 ? hostRuns(index, -1) : hostRuns(index, 1))
+        : morph.cls === 'suffix' || morph.cls === 'dir' ? (hostRuns(index, -1).length > 0 ? hostRuns(index, -1) : hostRuns(index, 1))
           : [...hostRuns(index, -1), ...hostRuns(index, 1),
             ...(morph.cls === 'conj' ? row.filter((item) => info.get(item.id)!.cls === 'verb').flatMap((item) => runsOf(w, item.id)) : [])];
-      if (host.length === 0) return;
-      // 冠词可以隔着量词、「些」「被」等一两个字（「那些被分散的人」）；独立代词在中文里位置常与原文不同（名词句 גֵּר… אָנֹכִי「我…是寄居者」），整行都找、取最近的
-      const limit = morph.cls === 'article' ? 2 : morph.cls === 'pron' ? Infinity : NEAR;
+      // 整行一个词都没对上（「因为我与你同在」）：没有挂靠词，整行都找
+      const orphan = host.length === 0;
+      if (orphan && row.some((item) => runsOf(w, item.id).length > 0)) return;
+      // 冠词可以隔着量词、「些」「被」等一两个字（「那些被分散的人」）；独立代词、指示词在中文里位置常与原文不同
+      // （名词句 גֵּר… אָנֹכִי「我…是寄居者」、אֵלֶּה שְׁמוֹת「这些是…的名字」），整行都找、取最近的
+      const limit = morph.cls === 'article' ? 2 : morph.cls === 'pron' || morph.cls === 'demo' || orphan ? Infinity : NEAR;
       // 关系词的先行词（原文在它前面）：中文定语从句以「的」接在先行词前
       const antecedent = morph.cls === 'rel' ? hostRuns(index, -1) : [];
       tiers.forEach((candidates, tier) => {
@@ -240,7 +265,7 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
             const anywhere = (['conj', 'interj', 'interrog'].includes(morph.cls) && clauseStarts.has(ranges[0][0]))
               || (morph.cls === 'interrog' && clauseEnds.has(end))
               || (morph.cls === 'rel' && (clauseEnds.has(end) || antecedent.some(([a]) => a === end)));
-            const gap = anywhere ? 0 : gapTo(ranges, host);
+            const gap = anywhere || orphan ? 0 : gapTo(ranges, host);
             if (gap <= limit) {
               // 叹词（הִנֵּה「看哪」）在小句开头的优先于 glossZh 给的语境义（「这里」）
               const first = morph.cls === 'interj' && clauseStarts.has(ranges[0][0]) ? -1 : tier;
@@ -337,18 +362,52 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
       }
     }
   };
+  /** 介词宾语译文的起点：往前跨过同属这个介词短语的修饰语（原文在介词之后的词），前面空着的「在、到、从」并进介词。 */
+  const frontPrep = (prep: AlignWord, index: number, object: AlignWord) => {
+    const later = new Set(row.slice(index + 1).map((item) => item.id));
+    let start = runsOf(w, object.id)[0][0];
+    while (start > 0 && [...w[start - 1], ...g[start - 1]].some((id) => later.has(id))) start -= 1;
+    const item = FRONT_PREPS.find((candidate) => plain.startsWith(candidate, start - candidate.length) && free(start - candidate.length));
+    if (item) for (let j = 0; j < item.length; j += 1) w[start - item.length + j].add(prep.id);
+  };
   row.forEach((word, index) => {
     const morph = info.get(word.id)!;
-    // 处所介词：宾语译文后面的方位词（在…里、从…中）是介词意思的一部分，记为它的词义
-    if (morph.cls === 'prep' && SPATIAL.has(strongKey(word.strong ?? ''))) {
-      const object = row.slice(index + 1).find((item) => info.get(item.id)!.cls !== 'article' && runsOf(w, item.id).length > 0);
-      const end = object ? runsOf(w, object.id).at(-1)![1] : -1;
-      const place = end >= 0 ? LOCALIZERS.find((item) => plain.startsWith(item, end) && Array.from(item, (_, j) => end + j).every(free)) : undefined;
+    const object = row.slice(index + 1).find((item) => !['article', 'conj'].includes(info.get(item.id)!.cls) && runsOf(w, item.id).length > 0);
+    // 处所介词：宾语译文后面的方位词（在…里、从…中）是介词意思的一部分，记为它的词义；
+    // 宾语后面紧跟的语法字（「长老们那里」的「们」）跨过去
+    if (morph.cls === 'prep' && SPATIAL.has(strongKey(word.strong ?? '')) && object) {
+      // 宾语是连写形、后跟属格时，方位词常在属格词后面（מִפְּרִי עֵץ־הַגָּן「园子里树上的果子」）
+      const chain = [object];
+      for (let at = row.indexOf(object) + 1; at < row.length; at += 1) {
+        const item = row[at];
+        const itemInfo = info.get(item.id)!;
+        if (['article'].includes(itemInfo.cls)) continue;
+        const last = info.get(chain.at(-1)!.id)!;
+        if (runsOf(w, item.id).length === 0 || !(last.construct || (itemInfo.testament === 'nt' && itemInfo.genitive && itemInfo.cls === 'noun'))) break;
+        chain.push(item);
+      }
+      const localizerAfter = (item: AlignWord) => {
+        let end = runsOf(w, item.id).at(-1)![1];
+        while (end < plain.length && (g[end].has(item.id) || (free(end) && '们些'.includes(plain[end])))) end += 1;
+        const found = LOCALIZERS.find((candidate) => plain.startsWith(candidate, end) && Array.from(candidate, (_, j) => end + j).every(free));
+        return found ? { end, place: found } : undefined;
+      };
+      const hit = chain.map(localizerAfter).find(Boolean);
+      const end = hit?.end ?? -1;
+      const place = hit?.place;
+      // 「从那人身上」：介词已对上「上」，前面空着的「身」并进来
+      for (const [a] of runsOf(w, word.id)) if ('上边'.includes(plain[a]) && plain[a - 1] === '身' && free(a - 1)) w[a - 1].add(word.id);
       if (place) {
         for (let j = 0; j < place.length; j += 1) w[end + j].add(word.id);
         if (!lex.some((set) => set.has(word.id))) inferred.add(word.id);
+        // 介词自己没有对上前面的「在、到、从」时一并对上（「到长老们那里」）
+        if (runsOf(w, word.id).every(([a]) => a >= end)) frontPrep(word, index, object);
       }
     }
+    // 译文整个是方位词的介词、副词（אַחַר「之后」、ἔξω「外」）：宾语前面空着的「在、到、从」是它的一部分（「在洪水之后」「赶到城外」）
+    const own = runsOf(w, word.id);
+    if (['prep', 'other'].includes(morph.cls) && object && own.length > 0 && own.every(([a, b]) => LOCALIZER_ONLY.test(plain.slice(a, b)))
+      && runsOf(w, object.id)[0][0] < own[0][0]) frontPrep(word, index, object);
     const runs = runsOf(w, word.id);
     if (runs.length === 0) return;
     // 「那里」「这里」（שָׁם、ἐκεῖ）本身就是「在那里」：前面空着的「在」并进来
@@ -356,8 +415,23 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
       if (/^[那这]里$/.test(plain.slice(a, b)) && plain[a - 1] === '在' && free(a - 1)) w[a - 1].add(word.id);
     }
     // 数词、指示词后面的量词（一位、那个）
-    if (['article', 'demo'].includes(morph.cls) || runs.some(([a, b]) => NUMERAL.test(plain.slice(a, b)))) tail(word.id, runs, MEASURE, '量词');
-    if (morph.plural && ['noun', 'adj', 'pron', 'suffix', 'demo', 'rel', 'article'].includes(morph.cls)) tail(word.id, runs, '们些', '复数');
+    if (['article', 'demo'].includes(morph.cls) || runs.some(([a, b]) => NUMERAL_END.test(plain.slice(a, b)))) tail(word.id, runs, MEASURE, '量词');
+    // 旧约指示词的词法码不带数（HTm）：אֵלֶּה 按复数算
+    const plural = morph.plural || strongKey(word.strong ?? '') === 'H0428';
+    if (plural && ['noun', 'adj', 'pron', 'suffix', 'demo', 'rel', 'article'].includes(morph.cls)) tail(word.id, runs, '们些', '复数');
+    // 复数名词前的「一些」「各」「众」（「讲一些话」「各会堂」）
+    if (morph.plural && morph.cls === 'noun') before(word.id, runs, ['一些', '有些', '些', '各', '众'], '复数');
+    // 单数、不带冠词的名词前的「一个」「一位」（「行一件事」「一个公义…的人」）：可以隔着已对上的修饰语
+    if (morph.cls === 'noun' && !morph.plural && !row.slice(Math.max(0, index - 2), index).some((item) => info.get(item.id)!.cls === 'article')) {
+      for (let k = runs[0][0] - 1; k >= 1 && k >= runs[0][0] - 16 && !SENTENCE_STOP.test(plain[k]); k -= 1) {
+        if (free(k) && MEASURE.includes(plain[k]) && plain[k - 1] === '一' && free(k - 1) && !'另第每唯统万同这那此'.includes(plain[k - 2] ?? '')) {
+          markG(k - 1, word.id, '不定指');
+          markG(k, word.id, '不定指');
+          break;
+        }
+        if (free(k) && CJK.test(plain[k])) break;
+      }
+    }
     // 名词化：新约冠词加分词、形容词译成「…的人」「…之人」，「的人」记在冠词上（没有冠词记在词上）
     // 分词后面常带宾语（「求告你名的人」「听道的人」）：紧接的「人」，或往后到句读为止的「的人」「之人」
     if (morph.testament === 'nt' && (morph.participle || morph.cls === 'adj')) {
@@ -404,12 +478,22 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
         }
       }
       tail(word.id, runs, '着', '进行');
+      // 动词前紧挨着的「在」（「有卫兵在看守」）
+      if (!morph.participle && plain[runs[0][0] - 1] === '在' && free(runs[0][0] - 1)) markG(runs[0][0] - 1, word.id, '进行');
+    }
+    // 状语分词、不定式带出的「以后」「之后」「的时候」（「受洗以后」「他来到之后」「祝福他的时候」）
+    if ((morph.testament === 'nt' && morph.participle) || (morph.testament === 'ot' && morph.infinitive)) {
+      const end = runs.at(-1)![1];
+      const item = ['以后', '之后', '的时候', '时候', '后', '时'].find((candidate) => plain.startsWith(candidate, end) && Array.from(candidate, (_, j) => end + j).every(free));
+      if (item) {
+        for (let j = 0; j < item.length; j += 1) markG(end + j, word.id, morph.participle ? '分词' : '不定式');
+      }
     }
     // 将来的「要」「将」：紧挨着或隔着状语（「你要用肚子行走」），往前找到句读为止；只认限定动词
     if (morph.aspect === 'future' && !before(word.id, runs, ['将要', '要', '将', '必', '会'], '将来') && morph.person) {
       back(word.id, runs[0][0], ['将要', '要', '将', '必'], '将来');
     }
-    if (morph.passive) before(word.id, runs, ['被'], '被动', 2);
+    if (morph.passive) before(word.id, runs, ['被', '受到', '遭到'], '被动', 2);
     if (morph.volitive) {
       // 「让」「愿」「要」可以隔着主语、状语，往前找到句读为止
       if (!back(word.id, runs[0][0], morph.person === '2' ? ['要'] : ['但愿', '让', '愿', '要'], '意愿式')) {
@@ -444,28 +528,50 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
     const owner = row.find((word) => w[k - 1].has(word.id) && ['pron', 'suffix'].includes(info.get(word.id)!.cls));
     if (owner) markG(k, owner.id, '属格');
   }
+  // 「城里的显要」「脚上的尘土」：属格、连写形带出的「的」前面空着的方位词，记在同一个词上、同一来源
+  for (let k = 1; k + 1 < plain.length; k += 1) {
+    if (!free(k) || !'里上中内外下边'.includes(plain[k]) || !'的之'.includes(plain[k + 1]) || g[k + 1].size !== 1 || free(k - 1)) continue;
+    markG(k, [...g[k + 1]][0], [...kinds[k + 1]][0]);
+  }
   /** 位置 k 之后（中间已对上的字按四分之一算，三个字内）第一个对上词义的词。 */
   const nextWord = (k: number, accept: (word: AlignWord) => boolean): AlignWord | undefined => {
     let gap = 0;
     for (let j = k + 1; j < plain.length && gap <= NEAR && !SENTENCE_STOP.test(plain[j]); j += 1) {
       const found = row.find((word) => w[j].has(word.id) && accept(word));
       if (found) return found;
+      // 跨过动词就不是它的宾语了（「把精液糟蹋在地上」）
+      if (row.some((word) => w[j].has(word.id) && info.get(word.id)!.cls === 'verb')) return undefined;
       gap += w[j].size > 0 || g[j].size > 0 ? 0.25 : 1;
     }
     return undefined;
   };
   const nominal = (word: AlignWord) => ['noun', 'pron', 'suffix', 'adj', 'demo'].includes(info.get(word.id)!.cls);
   for (let k = 0; k < plain.length; k += 1) {
-    if (!free(k) || (k > 0 && free(k - 1) && CJK.test(plain[k - 1]))) continue;
+    if (!free(k) || (k > 0 && COMPOUNDS.has(plain.slice(k - 1, k + 1)))) continue;
     // 「把」提出宾语：新约须是宾格
     if (plain[k] === '把') {
       const object = nextWord(k, (word) => nominal(word) && (info.get(word.id)!.testament === 'ot' || info.get(word.id)!.nounCase === 'A'));
       if (object) markG(k, object.id, '宾语');
     }
-    // 新约与格带出的「对、向、给、为、替」（「向他显现」「向…弟兄问候」）
-    if ('对向给为替'.includes(plain[k])) {
+    // 新约与格带出的「对、向、给、为、替」，以及「和他同去」的「和」（「向他显现」「向…弟兄问候」）
+    if ('对向给为替和与同跟'.includes(plain[k])) {
       const recipient = nextWord(k, (word) => nominal(word) && info.get(word.id)!.nounCase === 'D');
       if (recipient) markG(k, recipient.id, '与格');
+      // 紧挨着的宾格代词（「向你们传福音」）
+      else if ('对向'.includes(plain[k])) {
+        const object = row.find((word) => w[k + 1]?.has(word.id) && info.get(word.id)!.cls === 'pron' && info.get(word.id)!.nounCase === 'A');
+        if (object) markG(k, object.id, '宾语');
+      }
+    }
+    // 与格的「在…身上」（「按手在他身上」「加在你们身上」）
+    if (plain[k] === '在') {
+      const recipient = nextWord(k, (word) => nominal(word) && info.get(word.id)!.nounCase === 'D');
+      const end = recipient ? runsOf(w, recipient.id).at(-1)![1] : -1;
+      let after = end;
+      while (recipient && after < plain.length && g[after].has(recipient.id)) after += 1;
+      if (recipient && plain.startsWith('身上', after) && free(after) && free(after + 1)) {
+        for (const at of [k, after, after + 1]) markG(at, recipient.id, '与格');
+      }
     }
   }
 

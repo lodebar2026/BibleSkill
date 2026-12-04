@@ -4,8 +4,12 @@
  * 只认对照要用到的，认不出的归 other。
  */
 
-/** interj：叹词（הִנֵּה、נָא、ἰδού）；interrog：疑问小品词（疑问的 הֲ）。 */
-export type WordClass = 'verb' | 'noun' | 'adj' | 'pron' | 'suffix' | 'article' | 'prep' | 'conj' | 'neg' | 'rel' | 'demo' | 'object' | 'interj' | 'interrog' | 'other';
+/**
+ * interj：叹词（הִנֵּה、נָא、ἰδού）；interrog：疑问小品词（疑问的 הֲ）；
+ * dir：表方向的 ה（אַרְצָה「往地上」）；para：不单独翻译的附加 ה、נ（H9012、H9013）。
+ */
+export type WordClass = 'verb' | 'noun' | 'adj' | 'pron' | 'suffix' | 'article' | 'prep' | 'conj' | 'neg' | 'rel' | 'demo' | 'object' | 'interj' | 'interrog'
+  | 'dir' | 'para' | 'other';
 
 export type MorphInfo = {
   testament: 'ot' | 'nt';
@@ -25,6 +29,8 @@ export type MorphInfo = {
   volitive?: boolean;
   /** 分词（体的「着」「正」只认分词与新约现在、未完成直说）。 */
   participle?: boolean;
+  /** 不定式（旧约附属形、独立形；新约 -N）。 */
+  infinitive?: boolean;
 };
 
 const HEBREW_PERFECTIVE = new Set(['p', 'w']);
@@ -50,6 +56,7 @@ function hebrew(morph: string): MorphInfo {
         info.participle = true;
       }
       if (HEBREW_VOLITIVE.has(form)) info.volitive = true;
+      if (form === 'c' || form === 'a') info.infinitive = true;
       if (HEBREW_PARTICIPLE.has(form)) {
         info.plural = plural(body[4]);
         info.construct = body[5] === 'c';
@@ -77,6 +84,10 @@ function hebrew(morph: string): MorphInfo {
     case 'S':
       if (body[1] === 'p') {
         Object.assign(info, { cls: 'suffix', person: body[2], plural: plural(body[4]), genitive: true });
+      } else if (body[1] === 'd') {
+        info.cls = 'dir';
+      } else if (body[1] === 'h' || body[1] === 'n') {
+        info.cls = 'para';
       }
       return info;
     case 'T':
@@ -111,6 +122,7 @@ function greek(morph: string): MorphInfo {
     else if (tense === 'F') info.aspect = 'future';
     if (voice === 'P') info.passive = true;
     if (mood === 'M') info.volitive = true;
+    if (mood === 'N') info.infinitive = true;
     if (mood === 'P') {
       info.participle = true;
       info.genitive = parts[2]?.[0] === 'G';

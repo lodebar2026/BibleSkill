@@ -45,6 +45,10 @@ test('词法要点：两约的词类、人称数、属格 / 连写形、体、�
   assert.equal(morphInfo({ id: 'n1', morph: 'V-APP-GSM' }).passive, true);
   assert.equal(morphInfo({ id: 'n1', morph: 'ADV' }).cls, 'other');
   assert.equal(morphInfo({ id: 'n1', morph: 'PRT-N' }).cls, 'neg');
+  assert.equal(morphInfo({ id: 'o1', morph: 'HVqc' }).infinitive, true);
+  assert.equal(morphInfo({ id: 'n1', morph: 'V-AAN' }).infinitive, true);
+  assert.equal(morphInfo({ id: 'o1', morph: 'HSd' }).cls, 'dir');
+  assert.equal(morphInfo({ id: 'o1', morph: 'HSh' }).cls, 'para');
 });
 
 const word = (id: string, morph: string, strong: string, glossZh: string | null = null) => ({ id, morph, strong, glossZh });
@@ -153,4 +157,28 @@ test('补全：与格的「向」、「把」提出宾格、名词化的「的�
   const plain6 = '“看哪，我女仆辟拉在这里，';
   assert.equal(show(plain6, wordCover({ renderings: [{ tokens: 'o2', zh: '女仆' }, { tokens: 'o4', zh: '辟拉' }] }, plain6, row6, row6)),
     '“[看哪=o1]，[我=o3][女仆=o2][辟拉=o4][在这里=o1]，');
+});
+
+test('补全：表方向的 ה、לְ 加不定式、方位词前的「在」、属格后的方位词、不定指、分词的「以后」、与格的「和」「在…身上」、整行没有挂靠词', () => {
+  const check = (plain: string, row: ReturnType<typeof word>[], renderings: Array<[string, string]>, expected: string) =>
+    assert.equal(show(plain, wordCover({ renderings: renderings.map(([tokens, zh]) => ({ tokens, zh })) }, plain, row, row)), expected);
+  // 创 37:28 带到埃及去：表方向的 ה 对「到…去」
+  check('带到埃及去了。', [word('o1', 'HVhw3mp', 'H0935'), word('o2', 'HNpl', 'H4714'), word('o3', 'HSd', 'H9011')], [['o1', '带'], ['o2', '埃及']],
+    '[带=o1][到=o3][埃及=o2][去=o3]了。');
+  check('要看', [word('o1', 'HR', 'H9005'), word('o2', 'HVqc', 'H7200')], [['o2', '看']], '[要=o1][看=o2]');
+  // 创 9:28 在洪水之后：אַחַר 译「之后」，宾语前的「在」并进来
+  check('在洪水之后', [word('o1', 'HR', 'H0310', '之后'), word('o2', 'HTd', 'H9009'), word('o3', 'HNcmsa', 'H3999')], [['o3', '洪水']],
+    '[在=o1][洪水=o3][之后=o1]');
+  check('城里的显要', [word('n1', 'N-GSF', 'G4172'), word('n2', 'N-APM', 'G4413')], [['n1', '城'], ['n2', '显要']], '[城=n1]{里的<n1}[显要=n2]');
+  check('我正行一件事', [word('n1', 'V-PNI-1S', 'G2038'), word('n2', 'N-ASN', 'G2041')], [['n1', '行'], ['n2', '事']], '{我<n1}{正<n1}[行=n1]{一件<n2}[事=n2]');
+  check('受洗以后，', [word('n1', 'V-APP-NSM', 'G0907')], [['n1', '受洗']], '[受洗=n1]{以后<n1}，');
+  check('和他们同去', [word('n1', 'P-DPM', 'G0846'), word('n2', 'V-2AAI-3S', 'G4905')], [['n2', '同去']], '{和<n1}[他=n1]{们<n1}[同去=n2]');
+  check('按手在他身上', [word('n1', 'V-AAP-NSM', 'G2007'), word('n2', 'N-APF', 'G5495'), word('n3', 'P-DSM', 'G0846')], [['n2', '手'], ['n1', '按']],
+    '[按=n1][手=n2]{在<n3}[他=n3]{身上<n3}');
+  // 宾语后面的「们」跨过去，方位词「那里」归介词
+  check('到长老们那里', [word('n1', 'PREP', 'G4314', '到'), word('n2', 'T-APM', 'G3588'), word('n3', 'A-APM', 'G4245')], [['n3', '长老']],
+    '[到=n1][长老=n3]{们<n3}[那里=n1]');
+  // 创 26:24 一个词都没有 rendering：整行都找
+  check('因为我与你同在', [word('o1', 'HTc', 'H3588'), word('o2', 'HR', 'H0854'), word('o3', 'HSp2ms', 'H9033'), word('o4', 'HPp1bs', 'H0595')], [],
+    '[因为=o1][我=o4][与=o2][你=o3][同在=o2]');
 });

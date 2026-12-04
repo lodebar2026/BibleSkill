@@ -145,7 +145,7 @@
   .bh .st { font-size: 11px; border-radius: 4px; padding: 0 5px; }
   .bh .st.ambiguous { background: var(--amb); color: var(--ink); border: 1px solid var(--accent); }
   .bh .st.needs-review { background: var(--rev); color: var(--ink); border: 1px solid var(--r-v); }
-  .bh .gist { font-size: 14px; flex: 1 1 100%; min-width: 0; user-select: text; cursor: text; }
+  .bh .gist { font-size: 18px; flex: 1 1 100%; min-width: 0; user-select: text; cursor: text; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
   .chip { display: flex; flex-direction: column; border: 1px solid var(--line); border-top: 4px solid var(--c); border-radius: 6px; padding: 0 2px 2px; background: color-mix(in srgb, var(--c) 6%, var(--panel)); --c: var(--r-none); }
   .chip > .rl { font-size: 11px; color: var(--c); font-weight: 600; padding: 1px 4px 0; min-height: 1.4em; direction: ltr; }
@@ -270,6 +270,12 @@
   .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 12px; }
   .legend span::before { content: ""; display: inline-block; width: 14px; height: 4px; margin-right: 4px; vertical-align: middle; background: var(--c); }
   .hl { background: var(--hl) !important; }
+  /* 词级对照的加亮（pop.ts）：结构图里与对照阅读一样，黄色涂在原文词上（盖过语气底色），译文的那几个字同样圆角涂底；
+     框头译文的底色描边（防箭头压字）会冲淡底色，加亮时去掉。「前置」块、强调词本来就是这个黄，另加一圈描边才分得出 */
+  .zw { border-radius: 4px; }
+  .zw.hl { text-shadow: none; }
+  .w.hl .g { background: var(--hl) !important; border-radius: 4px; }
+  .chip.front .w.hl .g, .w.emph.hl .g { box-shadow: 0 0 0 1.5px var(--ink); }
   .sel { outline: 2px solid var(--accent); }
   #pop { position: fixed; width: min(380px, calc(100vw - 16px)); overflow: auto; box-sizing: border-box; background: var(--panel); border: 1.5px solid var(--accent); border-radius: 10px; padding: 10px 12px; box-shadow: 0 8px 28px rgba(0,0,0,.18); display: none; font-size: 13px; direction: ltr; }
   #pop.show { display: block; }

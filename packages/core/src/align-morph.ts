@@ -29,12 +29,14 @@ export type MorphInfo = {
   volitive?: boolean;
   /** 分词（体的「着」「正」只认分词与新约现在、未完成直说）。 */
   participle?: boolean;
+  /** 旧约连接未完成式（וְ 加 yiqtol，OSHB 记 u）：接在祈使、意愿后面常表目的（「好让她生在我膝上」）。 */
+  conjunctive?: boolean;
   /** 不定式（旧约附属形、独立形；新约 -N）。 */
   infinitive?: boolean;
 };
 
 const HEBREW_PERFECTIVE = new Set(['p', 'w']);
-const HEBREW_FUTURE = new Set(['i', 'q']);
+const HEBREW_FUTURE = new Set(['i', 'q', 'u']);
 const HEBREW_VOLITIVE = new Set(['j', 'h', 'v']);
 const HEBREW_PARTICIPLE = new Set(['r', 's']);
 /** niphal、pual、hophal（以及亚兰文的被动词干）按被动算。 */
@@ -56,6 +58,7 @@ function hebrew(morph: string): MorphInfo {
         info.participle = true;
       }
       if (HEBREW_VOLITIVE.has(form)) info.volitive = true;
+      if (form === 'u') info.conjunctive = true;
       if (form === 'c' || form === 'a') info.infinitive = true;
       if (HEBREW_PARTICIPLE.has(form)) {
         info.plural = plural(body[4]);

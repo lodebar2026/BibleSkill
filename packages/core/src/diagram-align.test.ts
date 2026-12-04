@@ -49,6 +49,7 @@ test('词法要点：两约的词类、人称数、属格 / 连写形、体、�
   assert.equal(morphInfo({ id: 'n1', morph: 'V-AAN' }).infinitive, true);
   assert.equal(morphInfo({ id: 'o1', morph: 'HSd' }).cls, 'dir');
   assert.equal(morphInfo({ id: 'o1', morph: 'HSh' }).cls, 'para');
+  assert.equal(morphInfo({ id: 'o1', morph: 'HVqu3fs' }).conjunctive, true);
 });
 
 const word = (id: string, morph: string, strong: string, glossZh: string | null = null) => ({ id, morph, strong, glossZh });
@@ -193,4 +194,10 @@ test('补全：旧约名词化的「的人」（数词、יֵשׁ 不算），�
   const row2 = [word('o1', 'HD', 'H0194', '假如'), word('o2', 'HVNi3mp', 'H4672'), word('o3', 'HD', 'H8033')];
   const plain2 = '假如在那里有四十个被找到呢？';
   assert.ok(show(plain2, wordCover({ renderings: [{ tokens: 'o2', zh: '找到' }, { tokens: 'o3', zh: '在那里' }] }, plain2, row2, row2)).startsWith('[假如=o1]'));
+});
+
+test('补全：连接未完成式前的「好让」记为意愿式（创 30:3）', () => {
+  const row = [word('o1', 'HC', 'H9002'), word('o2', 'HVqu3fs', 'H3205', '生')];
+  const plain = '好让她生在我膝上，';
+  assert.equal(show(plain, wordCover({ renderings: [{ tokens: 'o2', zh: '生' }] }, plain, row, row)), '{好让<o2}{她<o2}[生=o2]在我膝上，');
 });

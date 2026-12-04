@@ -500,8 +500,10 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
         for (let j = 0; j < item.length; j += 1) markG(end + j, word.id, morph.participle ? '分词' : '不定式');
       }
     }
+    // 连接未完成式表目的：「好让」「好叫」「以便」记为意愿式（创 30:3「好让她生在我膝上」）
+    const purposed = morph.conjunctive && (back(word.id, runs[0][0], ['好让', '好叫', '好使', '以便'], '意愿式') || back(word.id, runs[0][0], ['让', '叫'], '意愿式'));
     // 将来的「要」「将」：紧挨着或隔着状语（「你要用肚子行走」），往前找到句读为止；只认限定动词
-    if (morph.aspect === 'future' && !before(word.id, runs, ['将要', '要', '将', '必', '会'], '将来') && morph.person) {
+    if (!purposed && morph.aspect === 'future' && !before(word.id, runs, ['将要', '要', '将', '必', '会'], '将来') && morph.person) {
       back(word.id, runs[0][0], ['将要', '要', '将', '必'], '将来');
     }
     if (morph.passive) before(word.id, runs, ['被', '受到', '遭到'], '被动', 2);

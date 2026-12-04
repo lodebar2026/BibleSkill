@@ -8,6 +8,7 @@
 import { HEBREW_STEMS } from './clause-type.js';
 import { clauseOfWord, clauseWords, containerOf, embedSlots } from './clause-words.js';
 import { cellFields, coverCuts, rowWords, wordCover, type WordCell } from './diagram-align.js';
+import { alignmentCells, ensureAlignment } from './alignment-store.js';
 import { type BibleDb, type SyntaxNode, type Token, type TokenSyntax } from './db.js';
 import { parseTokenRange } from './ids.js';
 import { chapterFromBcv, parseClauseId, toBcv, type ScriptureRange } from './ref.js';
@@ -353,10 +354,9 @@ function surfaceOf(range: string, tokens: Token[]): string {
     .map((token, index, list) => token.surface + (index < list.length - 1 ? token.after : '')).join('').trim();
 }
 
-function annotatedText(text: ClauseText, tokens: Token[], row: Token[], routine: (rendering: RenderingLike) => boolean): DiagramText {
+function annotatedText(text: ClauseText, tokens: Token[], cover: WordCell[], routine: (rendering: RenderingLike) => boolean): DiagramText {
   const segments = parseFormatted(text.formatted);
   const plain = segments.map((segment) => segment.text).join('');
-  const cover = wordCover(text, plain, tokens, row);
   const marks: Array<{ start: number; end: number; note: string; source: string }> = [];
   const loose: string[] = [];
   const reason = readerNote(text, segments);
@@ -456,6 +456,8 @@ export type DiagramInput = {
   narrative?: boolean;
   /** 全卷里常见的说明（noteKey，写了 COMMON_NOTE_BOOK 处以上）；不给时只按本图范围算。 */
   commonNotes?: Set<string>;
+  /** 存好的词级对照（alignment.json，行键 → 每字对照）；没有或与译文长度对不上的行现算。 */
+  alignments?: Map<string, WordCell[]>;
 };
 
 const KIND_ZH: Record<string, string> = { textual: '异文', punctuation: '断句', syntax: '句法', lexical: '词义', other: '其他' };
@@ -942,8 +944,14 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
 
   const clauseIds = new Set(input.clauses.map((clause) => clause.id));
   const wordsOf = clauseWords(input.clauses, tokens);
-  // 每行译文所译的词（词级对照补全虚词、分出语法带出的字时用）
+  // 每行译文的词级对照：用存好的（alignment.json），没有的按这一行所译的词现算
   const rowsOf = rowWords(input.texts, input.clauses, tokens);
+  const coverOf = (text: ClauseText): WordCell[] => {
+    const key = `${text.bcv}${text.sub}`;
+    const plain = parseFormatted(text.formatted).map((segment) => segment.text).join('');
+    const stored = input.alignments?.get(key);
+    return stored && stored.length === plain.length ? stored : wordCover(text, plain, tokens, rowsOf.get(key));
+  };
   // 嵌在母句中间的子句一律放占位符，标出原文顺序，连同它下面的从句（徒 9:38b 的 ⟨38c 38d⟩）；
   // 修饰母句谓语的（状语分词、状语从句，如徒 8:25b、9:38c）连线直接指到动词，修饰名词等的（关系从句夹在名词短语里）指到占位符
   const modifiesVerb = (clauseId: string, container: ClauseEntity) => {
@@ -1196,8 +1204,7 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     let gist: DiagramText = [];
     // 译文并进前句的子句（span 0）框头不写译文，也不另加说明
     if (text && text.translationSpan > 0) {
-      const cover = wordCover(text, segments.map((segment) => segment.text).join(''), tokens, rowsOf.get(clause.id));
-      gist = [...diagramText(segments, cover), ...(text.translationSpan > 1 ? [{ text: '（合译）', aside: true as const }] : [])];
+      gist = [...diagramText(segments, coverOf(text)), ...(text.translationSpan > 1 ? [{ text: '（合译）', aside: true as const }] : [])];
     }
     const paraTitle = text ? paraTitleText(text.paraTitle) : undefined;
 
@@ -1294,7 +1301,7 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
         if (title !== undefined && clause) {
           verse.paragraphs.push({ title, wordId: clause.firstWordId, at: verse.translation.length });
         }
-        verse.translation.push(...annotatedText(text, tokens, rowsOf.get(`${text.bcv}${text.sub}`) ?? [], routine));
+        verse.translation.push(...annotatedText(text, tokens, coverOf(text), routine));
       }
       verses.push(verse);
     }
@@ -1358,7 +1365,12 @@ export async function loadDiagram(db: BibleDb, store: WorkFileStore, range: Scri
   const clauses: ClauseEntity[] = [];
   const texts: ClauseText[] = [];
   const poetry: PoetryContent = emptyPoetry();
+  const alignments = new Map<string, WordCell[]>();
   for (let chapter = chapterFromBcv(range.startBcv); chapter <= chapterFromBcv(range.endBcv); chapter += 1) {
+    // 词级对照：核对 alignment.json，译文改过的行重算并写回（整章，免得只画一段时漏算别的行）
+    const chapterTokens = db.tokensInRange(toBcv(range.bookId, chapter, 0), toBcv(range.bookId, chapter, 999));
+    const aligned = await ensureAlignment(store, range.bookName, chapter, chapterTokens, { write: true });
+    alignmentCells(aligned.file).forEach((cells, key) => alignments.set(key, cells));
     const startBcv = Math.max(toBcv(range.bookId, chapter, 0), range.startBcv);
     const endBcv = Math.min(toBcv(range.bookId, chapter, 999), range.endBcv);
     const inRange = (bcv: number) => bcv >= startBcv && bcv <= endBcv;
@@ -1392,12 +1404,13 @@ export async function loadDiagram(db: BibleDb, store: WorkFileStore, range: Scri
     texts,
     tokens,
     morphExpansion: (code) => db.morphExpansion(code),
+    alignments,
   });
   const quoteTranslations = new Map<string, string[]>();
   for (const quote of poetry.quotes) {
     quoteTranslations.set(quote.ot, await otTranslation(store, quote.ot));
   }
-  const poetryView = buildPoetryView({ poetry, tokens, clauses, texts, diagramClauses: data.clauses, quoteTranslations });
+  const poetryView = buildPoetryView({ poetry, tokens, clauses, texts, diagramClauses: data.clauses, quoteTranslations, alignments });
   const lexicon: Record<string, DiagramLexiconEntry[]> = {};
   for (const strong of new Set(tokens.map((token) => token.strong))) {
     const entries = db.lookupLexicon(strong);

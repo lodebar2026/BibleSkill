@@ -18,7 +18,11 @@ export type AlignWord = Pick<Token, 'id' | 'morph' | 'strong' | 'glossZh'>;
 
 /** 每个位置（UTF-16 下标）所译的原文词：w 词义，g 语法带出的。 */
 /** 每个位置所译的原文词：w 词义，g 语法带出的，k 语法的来源（复数、属格、完成体…）。 */
-export type CoverSets = { w: Array<Set<string>>; g: Array<Set<string>>; k: Array<Set<string>> };
+export type CoverSets = {
+  w: Array<Set<string>>; g: Array<Set<string>>; k: Array<Set<string>>;
+  /** 没有 rendering、靠推断对上词义的词（虚词、代词等；方位词并进来的介词也算）。 */
+  inferred: Set<string>;
+};
 
 /** 常见虚词的中文（glossZh 没有或对不上时用）；键是去掉字母后缀、补足四位的 Strong 号。 */
 const FUNCTION_WORDS: Record<string, string[]> = {
@@ -158,6 +162,7 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
   const w = lex.map((set) => new Set(set));
   const g: Array<Set<string>> = plain.split('').map(() => new Set<string>());
   const kinds: Array<Set<string>> = plain.split('').map(() => new Set<string>());
+  const inferred = new Set<string>();
   const info = new Map(row.map((word) => [word.id, morphInfo(word)]));
   const covered = (id: string) => w.some((set) => set.has(id));
   const free = (offset: number) => offset >= 0 && offset < plain.length && w[offset].size === 0 && g[offset].size === 0;
@@ -248,6 +253,7 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
     for (const option of options) {
       if (done.has(option.id) || !option.ranges.every(([a, b]) => Array.from({ length: b - a }, (_, k) => a + k).every(free))) continue;
       done.add(option.id);
+      inferred.add(option.id);
       option.ranges.forEach(([a, b]) => { for (let k = a; k < b; k += 1) w[k].add(option.id); });
     }
     if (done.size === 0) break;
@@ -312,7 +318,10 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
       const object = row.slice(index + 1).find((item) => info.get(item.id)!.cls !== 'article' && runsOf(w, item.id).length > 0);
       const end = object ? runsOf(w, object.id).at(-1)![1] : -1;
       const place = end >= 0 ? LOCALIZERS.find((item) => plain.startsWith(item, end) && Array.from(item, (_, j) => end + j).every(free)) : undefined;
-      if (place) for (let j = 0; j < place.length; j += 1) w[end + j].add(word.id);
+      if (place) {
+        for (let j = 0; j < place.length; j += 1) w[end + j].add(word.id);
+        if (!lex.some((set) => set.has(word.id))) inferred.add(word.id);
+      }
     }
     const runs = runsOf(w, word.id);
     if (runs.length === 0) return;
@@ -396,5 +405,5 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
     markG(k, verb.word.id, '人称');
     if (plural) markG(k + 1, verb.word.id, '人称');
   }
-  return { w, g, k: kinds };
+  return { w, g, k: kinds, inferred };
 }

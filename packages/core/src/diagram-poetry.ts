@@ -5,7 +5,7 @@
 import { clauseWords } from './clause-words.js';
 import type { Token } from './db.js';
 import type { ChipRole, DiagramClause, DiagramText } from './diagram.js';
-import { cellFields, coverCuts, rowWords, wordCover } from './diagram-align.js';
+import { cellFields, coverCuts, rowWords, wordCover, type WordCell } from './diagram-align.js';
 import { parseTokenRange } from './ids.js';
 import { acrosticLetters, colaById, colonGender, type Colon } from './poetry.js';
 import { PATTERN_ORDER_LABELS, patternSummary, strophePattern } from './poetry-pattern.js';
@@ -76,9 +76,10 @@ export type DiagramPoetry = {
 };
 
 /** 一句译文按换行切成几行（补词标记保留），各段按词级对照切开、带所译的原文词（w）。 */
-function textLines(text: ClauseText, tokens: Token[], row: Token[]): DiagramText[] {
+function textLines(text: ClauseText, tokens: Token[], row: Token[], stored?: WordCell[]): DiagramText[] {
   const segments = parseFormatted(text.formatted);
-  const cover = wordCover(text, segments.map((segment) => segment.text).join(''), tokens, row);
+  const plain = segments.map((segment) => segment.text).join('');
+  const cover = stored && stored.length === plain.length ? stored : wordCover(text, plain, tokens, row);
   const lines: DiagramText[] = [[]];
   let offset = 0;
   for (const segment of segments) {
@@ -131,6 +132,8 @@ export type PoetryViewInput = {
   diagramClauses: DiagramClause[];
   /** 已有的旧约译文（新约引用旧约时悬停显示），按引用出处给。 */
   quoteTranslations?: Map<string, string[]>;
+  /** 存好的词级对照（同 DiagramInput.alignments）。 */
+  alignments?: Map<string, WordCell[]>;
 };
 
 export function buildPoetryView(input: PoetryViewInput): DiagramPoetry | undefined {
@@ -256,7 +259,7 @@ export function buildPoetryView(input: PoetryViewInput): DiagramPoetry | undefin
       if (lineIds.length === 0) {
         return;
       }
-      const lines = textLines(textByKey.get(group[0])!, tokens, rowsOf.get(group[0]) ?? []);
+      const lines = textLines(textByKey.get(group[0])!, tokens, rowsOf.get(group[0]) ?? [], input.alignments?.get(group[0]));
       const parts = lines.length === lineIds.length ? lines : [lines.flat()];
       parts.forEach((part, k) => {
         const id = lineIds[Math.min(k, lineIds.length - 1)];

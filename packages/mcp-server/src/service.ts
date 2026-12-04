@@ -57,6 +57,7 @@ import {
 } from './consistency.js';
 import { checkClauseAnalysis, checkTranslations, readingGroups, type SeedOverride, type VerseError } from './validate.js';
 import { collectDisputes } from './disputes.js';
+import { buildLexicalReport, collectLexicalUses } from './lexical-stats.js';
 import { ambiguityHints } from './ambiguity.js';
 import { reviewChapter, verseRanges, type HumanReviewItem, type ReviewIssue } from './review.js';
 import { analysisPoetryBriefing, chapterContext, submitPoetry, translationPoetryBriefing } from './poetry-briefing.js';
@@ -706,14 +707,24 @@ export async function consistencyReport(deps: Deps, range: ScriptureRange | null
       others: [...counts].map(([zh, clauses]) => ({ zh, count: clauses.length, avoided: preference.avoid.includes(zh), examples: clauses.slice(0, 5) })),
     }];
   });
+  // 按词义：去掉语法带出的字（复数「们」、完成体「了」等）再统计，实词、虚词分开（lexical-stats.ts）
+  const lexical = buildLexicalReport(await collectLexicalUses(deps.store, deps.db, books));
   return {
     scope: range ? bookById(range.bookId).name : '全部',
     senses: memory.size,
     oneToMany: report.oneToMany.slice(0, 200),
     manyToOne: report.manyToOne.slice(0, 200),
+    lexical: {
+      counts: lexical.counts,
+      content: { oneToMany: lexical.content.oneToMany.slice(0, 200), manyToOne: lexical.content.manyToOne.slice(0, 200) },
+      function: { oneToMany: lexical.function.oneToMany.slice(0, 100), manyToOne: lexical.function.manyToOne.slice(0, 100) },
+      grammar: lexical.grammar,
+    },
     preferenceConflicts: preferenceConflicts.length > 0 ? preferenceConflicts.slice(0, 200) : undefined,
     guidance: '一词多译：先判断是否原文义项不同（senseKey 已按 Macula 义项分开，仍可能需人工再分）或合理的中文同义变化；同一义项内的非同义分叉才需统一。多词一译：虚词归并正常，实词误并要修。判定后用 upsert_glossary 固化。'
-      + 'preferenceConflicts：与 terms.yaml 术语偏好不同的译法（avoided 为偏好里明确不要的）；确认要统一的，用 replace_rendering 批量替换。',
+      + 'preferenceConflicts：与 terms.yaml 术语偏好不同的译法（avoided 为偏好里明确不要的）；确认要统一的，用 replace_rendering 批量替换。'
+      + 'lexical：按词义统计（去掉复数「们」、完成体「了」等语法带出的字，「他们」与「他」算同一译法），content 是实词（按 senseKey），function 是虚词、代词等（按 Strong，inferred 是靠推断对上、没有 rendering 的次数），grammar 是各语法来源译成了哪些字；'
+      + '一词多译以 lexical.content 为准（oneToMany 里只差语法字的分叉不用统一），虚词不强求统一。',
   };
 }
 

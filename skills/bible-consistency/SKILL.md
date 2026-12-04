@@ -9,12 +9,12 @@ description: 圣经译文的用词统一审校。当用户要求检查「用词�
 
 执行顺序：
 
-1. `consistency_report(range)` 取报告。
-2. 逐条判定 **一词多译**（同一 senseKey 多种译法）：
+1. `consistency_report(range)` 取报告。一词多译、多词一译以 `lexical` 部分为准：它按词义统计，复数「们」、完成体「了」、属格「的」等语法带出的字不算（「他们」与「他」是同一译法）；`lexical.content` 是实词，`lexical.function` 是虚词、代词（大多靠推断对上，只作参考），`lexical.grammar` 是各语法来源译成了哪些字。顶层的 `oneToMany`、`manyToOne` 按 rendering 原样统计，只差语法字的分叉不用管。
+2. 逐条判定 **一词多译**（`lexical.content.oneToMany`，同一 senseKey 多种译法）：
    - 原文义项其实不同（如本义与比喻义）→ 正常。给各义项分别建术语条目（`senseKey` 指定义项），或保持原样并说明。
    - 合理的中文同义变化 → 一般仍应统一；确有语域需要的保留，并说明。
    - 同一义项内非同义的分叉 → 定一个译法，写入术语表（`preferred`，专名用 `locked`），列出需要改译的子句。
-3. 逐条判定 **多词一译**（不同原文实词同一中文译法）：
+3. 逐条判定 **多词一译**（`lexical.content.manyToOne`，不同原文实词同一中文译法）：
    - 近义词归并 → 视需要区分。
    - 实词误并（意思不同却译成同一个词）→ 给出区分方案，写入术语表。
 4. 逐条看 **与术语偏好不同的译法**（`preferenceConflicts`，对照工作目录的 terms.yaml）：`avoided` 为偏好里明确不要的译法，一般应统一；其余按第 2 步判断是否属于义项不同。

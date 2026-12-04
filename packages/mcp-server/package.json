@@ -17,6 +17,10 @@
     "./ext-client": {
       "types": "./dist/ext-client.d.ts",
       "import": "./dist/ext-client.js"
+    },
+    "./lexical": {
+      "types": "./dist/lexical-entry.d.ts",
+      "import": "./dist/lexical-entry.js"
     }
   },
   "bin": {

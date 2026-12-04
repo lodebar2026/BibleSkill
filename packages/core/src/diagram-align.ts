@@ -30,6 +30,11 @@ const joined = (set: Set<string>) => [...set].sort().join(' ');
  * 给了 row（这一行译文所译子句的词，原文顺序）时补上没有 rendering 的词、分出语法带出的字。
  */
 export function wordCover(text: Pick<ClauseText, 'renderings'>, plain: string, tokens: Pick<Token, 'id'>[], row?: AlignWord[]): WordCell[] {
+  return alignRow(text, plain, tokens, row).cells;
+}
+
+/** 同 wordCover，另给出靠推断对上的词（没有 rendering 的虚词、代词等）。 */
+export function alignRow(text: Pick<ClauseText, 'renderings'>, plain: string, tokens: Pick<Token, 'id'>[], row?: AlignWord[]): { cells: WordCell[]; inferred: string[] } {
   const lex: Array<Set<string>> = Array.from({ length: plain.length }, () => new Set<string>());
   const positions = resolveAlignment(plain, text.renderings);
   const skip = new Set<string>();
@@ -49,10 +54,10 @@ export function wordCover(text: Pick<ClauseText, 'renderings'>, plain: string, t
     }
   });
   if (!row || row.length === 0) {
-    return lex.map((set) => ({ w: joined(set), g: '', k: '' }));
+    return { cells: lex.map((set) => ({ w: joined(set), g: '', k: '' })), inferred: [] };
   }
-  const { w, g, k } = completeCover(plain, lex, row, skip);
-  return w.map((set, offset) => ({ w: joined(set), g: joined(g[offset]), k: [...k[offset]].join('、') }));
+  const { w, g, k, inferred } = completeCover(plain, lex, row, skip);
+  return { cells: w.map((set, offset) => ({ w: joined(set), g: joined(g[offset]), k: [...k[offset]].join('、') })), inferred: [...inferred].sort() };
 }
 
 /** 片段上的对照字段：有才给。 */

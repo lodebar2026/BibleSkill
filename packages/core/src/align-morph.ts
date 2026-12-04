@@ -14,6 +14,8 @@ export type MorphInfo = {
   plural?: boolean;
   /** 新约属格；旧约代词词尾（「他的」）。 */
   genitive?: boolean;
+  /** 新约名词性词与分词的格：N 主格、G 属格、D 与格、A 宾格、V 呼格。 */
+  nounCase?: 'N' | 'G' | 'D' | 'A' | 'V';
   /** 旧约连写形（construct）：后面的词是它的属格（「神的灵」的「的」由「灵」的连写形带出）。 */
   construct?: boolean;
   /** 体：完成（不定过去、完成、过去完成；qatal、wayyiqtol）、进行（现在、未完成、分词）、将来（将来；yiqtol、weqatal）。 */
@@ -112,6 +114,7 @@ function greek(morph: string): MorphInfo {
     if (mood === 'P') {
       info.participle = true;
       info.genitive = parts[2]?.[0] === 'G';
+      if (/^[NGDAV]/.test(parts[2] ?? '')) info.nounCase = parts[2][0] as MorphInfo['nounCase'];
       info.plural = parts[2]?.[1] === 'P';
     } else if (/^[123][SP]/.test(parts[2] ?? '')) {
       info.person = parts[2][0] as MorphInfo['person'];
@@ -125,6 +128,7 @@ function greek(morph: string): MorphInfo {
     const [person, rest] = /^[123]/.test(code) ? [code[0] as MorphInfo['person'], code.slice(1)] : [undefined, code];
     if (person) info.person = person;
     info.genitive = rest[0] === 'G';
+    if (/^[NGDAV]/.test(rest)) info.nounCase = rest[0] as MorphInfo['nounCase'];
     info.plural = rest[1] === 'P';
     return info;
   }

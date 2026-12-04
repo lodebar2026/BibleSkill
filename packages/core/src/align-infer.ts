@@ -91,6 +91,7 @@ const FUNCTION_WORDS: Record<string, string[]> = {
   G2400: ['看哪', '看'],
   G3778: ['这些', '这', '此'],
   G1565: ['那些', '那'],
+  G5100: ['有一个', '有一位', '有些', '有人', '一个', '一位', '一些', '几个', '某', '人'],
 };
 
 const CJK = /[㐀-鿿豈-﫿]/;
@@ -132,6 +133,9 @@ function variants(candidates: string[]): string[] {
   }
   return [...new Set(out)];
 }
+
+/** 候选去掉「…」后的形式（比较是否同一译法）。 */
+const renderingKeyOf = (candidate: string) => candidate.replace(/…/g, '');
 
 function pronounCandidates(info: MorphInfo): string[] {
   if (info.cls !== 'pron' && info.cls !== 'suffix') return [];
@@ -180,7 +184,7 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
   }
 
   // 1. 没有 rendering 的词按候选就近对上；分几轮，上一轮对上的词可作下一轮的挂靠词（אִתּוֹ：介词对上了，词尾「他」才有着落）
-  type Option = { id: string; ranges: Range[]; tier: number; length: number; distance: number; order: number };
+  type Option = { id: string; ranges: Range[]; tier: number; length: number; distance: number; order: number; text: string };
   /** 与挂靠词之间隔了几个字：已对上别的词的字（修饰语）按四分之一个算（「给亚伯拉罕的兄弟拿鹤」）。 */
   const gapTo = (ranges: Range[], host: Range[]): number => {
     const from = Math.min(...ranges.map(([a]) => a));
@@ -211,7 +215,8 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
       const proclitic = ['prep', 'article', 'neg', 'rel', 'object', 'interrog'].includes(morph.cls);
       const host = proclitic ? (hostRuns(index, 1).length > 0 ? hostRuns(index, 1) : hostRuns(index, -1))
         : morph.cls === 'suffix' ? (hostRuns(index, -1).length > 0 ? hostRuns(index, -1) : hostRuns(index, 1))
-          : [...hostRuns(index, -1), ...hostRuns(index, 1)];
+          : [...hostRuns(index, -1), ...hostRuns(index, 1),
+            ...(morph.cls === 'conj' ? row.filter((item) => info.get(item.id)!.cls === 'verb').flatMap((item) => runsOf(w, item.id)) : [])];
       if (host.length === 0) return;
       // 冠词可以隔着量词、「些」「被」等一两个字（「那些被分散的人」）；独立代词在中文里位置常与原文不同（名词句 גֵּר… אָנֹכִי「我…是寄居者」），整行都找、取最近的
       const limit = morph.cls === 'article' ? 2 : morph.cls === 'pron' ? Infinity : NEAR;
@@ -223,9 +228,13 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
           if (!head) continue;
           for (let at = plain.indexOf(head); at >= 0; at = plain.indexOf(head, at + 1)) {
             const ranges = partRanges(plain, candidate, at);
-            if (!ranges || ranges.at(-1)![1] - ranges[0][0] > candidate.length + 12) continue;
+            if (!ranges) continue;
+            // 被隔开的候选一般跨不过 12 个字；疑问的「难道…吗」「岂…吗」首尾呼应，只要在同一句里（中间没有句号、问号、叹号）
+            const spanText = plain.slice(ranges[0][0], ranges.at(-1)![0]);
+            if (morph.cls === 'interrog' ? /[。？！?!]/.test(spanText) : ranges.at(-1)![1] - ranges[0][0] > candidate.length + 12) continue;
             if (!ranges.every(([a, b]) => Array.from({ length: b - a }, (_, k) => a + k).every(free))) continue;
             const end = ranges.at(-1)![1];
+            if (morph.cls === 'article' && /^[这那]$/.test(candidate) && /[里样么边儿]/.test(plain[end] ?? '')) continue;
             // 句首的连词、叹词（וַ、כִּי、הִנֵּה、καί）常挂在中文句末的动词上，离得远：小句开头也算挨着；
             // 疑问的 הֲ 对句末的「吗」「呢」；关系词的「的」在从句末，接着先行词或在小句末
             const anywhere = (['conj', 'interj', 'interrog'].includes(morph.cls) && clauseStarts.has(ranges[0][0]))
@@ -233,7 +242,9 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
               || (morph.cls === 'rel' && (clauseEnds.has(end) || antecedent.some(([a]) => a === end)));
             const gap = anywhere ? 0 : gapTo(ranges, host);
             if (gap <= limit) {
-              options.push({ id: word.id, ranges, tier, length: candidate.length, distance: gap, order: index });
+              // 叹词（הִנֵּה「看哪」）在小句开头的优先于 glossZh 给的语境义（「这里」）
+              const first = morph.cls === 'interj' && clauseStarts.has(ranges[0][0]) ? -1 : tier;
+              options.push({ id: word.id, ranges, tier: first, length: candidate.length, distance: gap, order: index, text: renderingKeyOf(candidate) });
             }
           }
         }
@@ -247,11 +258,26 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
       if (!known || option.length > known.length) best.set(key, { ...option, tier: Math.min(option.tier, known?.tier ?? option.tier) });
       else known.tier = Math.min(known.tier, option.tier);
     }
-    options.splice(0, options.length, ...best.values());
+    // 同一个词的长候选完全盖住短候选（「难道…吗」盖住「吗」）：取长的，档次按其中最靠前的算
+    const merged = [...best.values()];
+    const covers = (big: Option, small: Option) => big.id === small.id && big.length > small.length
+      && small.ranges.every(([a, b]) => big.ranges.some(([x, y]) => x <= a && b <= y));
+    const kept = merged.filter((option) => !merged.some((other) => covers(other, option)));
+    kept.forEach((option) => {
+      const tiers = merged.filter((other) => covers(option, other)).map((other) => other.tier);
+      option.tier = Math.min(option.tier, ...tiers);
+    });
+    options.splice(0, options.length, ...kept);
     options.sort((a, b) => a.tier - b.tier || b.length - a.length || a.distance - b.distance || a.order - b.order);
     const done = new Set<string>();
+    // 叹词可以对上两处不同的译法（הִנֵּה 译「看哪……在这里」）
+    const picked = new Map<string, string[]>();
     for (const option of options) {
-      if (done.has(option.id) || !option.ranges.every(([a, b]) => Array.from({ length: b - a }, (_, k) => a + k).every(free))) continue;
+      if (!option.ranges.every(([a, b]) => Array.from({ length: b - a }, (_, k) => a + k).every(free))) continue;
+      const earlier = picked.get(option.id) ?? [];
+      const again = info.get(option.id)!.cls === 'interj' && earlier.length === 1 && !earlier.includes(option.text) && option.distance <= NEAR;
+      if (done.has(option.id) && !again) continue;
+      picked.set(option.id, [...earlier, option.text]);
       done.add(option.id);
       inferred.add(option.id);
       option.ranges.forEach(([a, b]) => { for (let k = a; k < b; k += 1) w[k].add(option.id); });
@@ -332,6 +358,23 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
     // 数词、指示词后面的量词（一位、那个）
     if (['article', 'demo'].includes(morph.cls) || runs.some(([a, b]) => NUMERAL.test(plain.slice(a, b)))) tail(word.id, runs, MEASURE, '量词');
     if (morph.plural && ['noun', 'adj', 'pron', 'suffix', 'demo', 'rel', 'article'].includes(morph.cls)) tail(word.id, runs, '们些', '复数');
+    // 名词化：新约冠词加分词、形容词译成「…的人」「…之人」，「的人」记在冠词上（没有冠词记在词上）
+    // 分词后面常带宾语（「求告你名的人」「听道的人」）：紧接的「人」，或往后到句读为止的「的人」「之人」
+    if (morph.testament === 'nt' && (morph.participle || morph.cls === 'adj')) {
+      const end = runs.at(-1)![1];
+      const owner = row.slice(Math.max(0, index - 2), index).reverse().find((item) => info.get(item.id)!.cls === 'article') ?? word;
+      const fits = (at: number, item: string) => plain.startsWith(item, at) && Array.from(item, (_, j) => at + j).every(free);
+      let at = fits(end, '人') ? end : -1;
+      let length = 1;
+      for (let k = end; at < 0 && k < plain.length && k < end + 12 && !SENTENCE_STOP.test(plain[k]); k += 1) {
+        const item = ['的人', '之人'].find((candidate) => fits(k, candidate));
+        if (item) {
+          at = k;
+          length = item.length;
+        }
+      }
+      if (at >= 0) for (let j = 0; j < length; j += 1) markG(at + j, owner.id, '名词化');
+    }
     if (morph.genitive && morph.cls !== 'article') tail(word.id, runs, '的之', '属格');
     // 作定语的分词、形容词后面的「的」（「在地上爬行的」「活的圣言」）
     else if ((morph.participle || morph.cls === 'adj') && !NUMERAL.test(plain.slice(...runs.at(-1)!))) tail(word.id, runs, '的', '定语');
@@ -346,7 +389,11 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
     // 全称的「都」（כֹּל、πᾶς）：往后找到句读为止
     if (['H3605', 'G3956', 'G0537'].includes(strongKey(word.strong ?? ''))) ahead(word.id, runs.at(-1)![1], '都', '全称');
     if (morph.cls !== 'verb') return;
-    if (morph.aspect === 'perfective') tail(word.id, runs, '了过', '完成体');
+    if (morph.aspect === 'perfective') {
+      tail(word.id, runs, '了过', '完成体');
+      // 「已经」「曾」可以隔着状语（「他已经死了」「曾对以色列子孙说」）
+      back(word.id, runs[0][0], ['已经', '曾经', '已', '曾'], '完成体');
+    }
     if (morph.aspect === 'progressive') {
       // 「正在水面上盘旋」：「正」可以隔着状语，往前找到句读为止
       for (let k = runs[0][0] - 1; k >= 0 && k >= runs[0][0] - 10 && !SENTENCE_STOP.test(plain[k]); k -= 1) {
@@ -391,10 +438,45 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
     });
     if (dependent) markG(k, dependent.id, '属格');
   }
+  // 代词、代词词尾紧接的「的」（「我的宝座」：μοι 是与格，表所属）
+  for (let k = 1; k < plain.length; k += 1) {
+    if (!free(k) || !'的之'.includes(plain[k])) continue;
+    const owner = row.find((word) => w[k - 1].has(word.id) && ['pron', 'suffix'].includes(info.get(word.id)!.cls));
+    if (owner) markG(k, owner.id, '属格');
+  }
+  /** 位置 k 之后（中间已对上的字按四分之一算，三个字内）第一个对上词义的词。 */
+  const nextWord = (k: number, accept: (word: AlignWord) => boolean): AlignWord | undefined => {
+    let gap = 0;
+    for (let j = k + 1; j < plain.length && gap <= NEAR && !SENTENCE_STOP.test(plain[j]); j += 1) {
+      const found = row.find((word) => w[j].has(word.id) && accept(word));
+      if (found) return found;
+      gap += w[j].size > 0 || g[j].size > 0 ? 0.25 : 1;
+    }
+    return undefined;
+  };
+  const nominal = (word: AlignWord) => ['noun', 'pron', 'suffix', 'adj', 'demo'].includes(info.get(word.id)!.cls);
+  for (let k = 0; k < plain.length; k += 1) {
+    if (!free(k) || (k > 0 && free(k - 1) && CJK.test(plain[k - 1]))) continue;
+    // 「把」提出宾语：新约须是宾格
+    if (plain[k] === '把') {
+      const object = nextWord(k, (word) => nominal(word) && (info.get(word.id)!.testament === 'ot' || info.get(word.id)!.nounCase === 'A'));
+      if (object) markG(k, object.id, '宾语');
+    }
+    // 新约与格带出的「对、向、给、为、替」（「向他显现」「向…弟兄问候」）
+    if ('对向给为替'.includes(plain[k])) {
+      const recipient = nextWord(k, (word) => nominal(word) && info.get(word.id)!.nounCase === 'D');
+      if (recipient) markG(k, recipient.id, '与格');
+    }
+  }
 
   // 3. 限定动词的人称带出的主语：还空着的「我、你、他…（们）」记在人称、数相同的动词上（取后面最近的，没有再取前面的）
-  const verbs = row.map((word) => ({ word, morph: info.get(word.id)!, runs: runsOf(w, word.id) }))
-    .filter((item) => item.morph.cls === 'verb' && item.morph.person && item.runs.length > 0);
+  const finite = row.map((word) => info.get(word.id)!).find((morph) => morph.cls === 'verb' && morph.person);
+  const verbs = row.map((word) => {
+    const morph = info.get(word.id)!;
+    // 新约主格分词（「他们来到耶路撒冷」的 παραγενόμενοι）：人称跟句中的限定动词（没有算第三人称），数跟分词
+    const subject = morph.cls === 'verb' && morph.participle && morph.nounCase === 'N' ? { ...morph, person: finite?.person ?? '3' as const } : morph;
+    return { word, morph: subject, runs: runsOf(w, word.id) };
+  }).filter((item) => item.morph.cls === 'verb' && item.morph.person && item.runs.length > 0);
   const PERSON: Record<string, string> = { 我: '1', 你: '2', 他: '3', 她: '3', 它: '3' };
   for (let k = 0; k < plain.length; k += 1) {
     if (!free(k) || !PERSON[plain[k]]) continue;

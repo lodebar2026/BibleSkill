@@ -40,7 +40,7 @@ test('词法要点：两约的词类、人称数、属格 / 连写形、体、�
   assert.equal(morphInfo({ id: 'o1', morph: 'HVNi3ms' }).passive, true);
   assert.equal(morphInfo({ id: 'o1', morph: 'HNcfsc' }).construct, true);
   assert.deepEqual(morphInfo({ id: 'o1', morph: 'HSp3mp' }), { testament: 'ot', cls: 'suffix', person: '3', plural: true, genitive: true });
-  assert.deepEqual(morphInfo({ id: 'n1', morph: 'P-1GP' }), { testament: 'nt', cls: 'pron', person: '1', genitive: true, plural: true });
+  assert.deepEqual(morphInfo({ id: 'n1', morph: 'P-1GP' }), { testament: 'nt', cls: 'pron', person: '1', genitive: true, nounCase: 'G', plural: true });
   assert.equal(morphInfo({ id: 'n1', morph: 'V-2AAI-1S' }).aspect, 'perfective');
   assert.equal(morphInfo({ id: 'n1', morph: 'V-APP-GSM' }).passive, true);
   assert.equal(morphInfo({ id: 'n1', morph: 'ADV' }).cls, 'other');
@@ -126,4 +126,31 @@ test('补全：多轮匹配与同义换字（אִתּוֹ「与他在一起」�
   const row3 = [word('o1', 'HD', 'H8033', '那里'), word('o2', 'HVqi3ms', 'H3427')];
   assert.equal(show('他在那里住', wordCover({ renderings: [{ tokens: 'o1', zh: '那里' }, { tokens: 'o2', zh: '住' }] }, '他在那里住', row3, row3)),
     '{他<o2}[在那里=o1][住=o2]');
+});
+
+test('补全：与格的「向」、「把」提出宾格、名词化的「的人」、「已经」、长的「难道…吗」、叹词对两处', () => {
+  // 徒 9:17 向你显现：σοι 与格；徒 9:41 把手伸给她：χεῖρα 宾格
+  const row = [word('n1', 'P-2DS', 'G4771'), word('n2', 'V-APP-NSM', 'G3708', '显现')];
+  assert.equal(show('向你显现', wordCover({ renderings: [{ tokens: 'n1', zh: '你' }, { tokens: 'n2', zh: '显现' }] }, '向你显现', row, row)),
+    '{向<n1}[你=n1][显现=n2]');
+  const row2 = [word('n1', 'V-2AAP-NSM', 'G1325', '伸给'), word('n2', 'N-ASF', 'G5495', '手'), word('n3', 'P-DSF', 'G0846')];
+  assert.equal(show('把手伸给她', wordCover({ renderings: [{ tokens: 'n1', zh: '伸给' }, { tokens: 'n2', zh: '手' }] }, '把手伸给她', row2, row2)),
+    '{把<n2}[手=n2][伸给=n1][她=n3]');
+  // 徒 9:14 求告你名的人：τοὺς ἐπικαλουμένους，「的人」记在冠词上；徒 14:19 他已经死了
+  const row3 = [word('n1', 'T-APM', 'G3588'), word('n2', 'V-PMP-APM', 'G1941', '求告'), word('n3', 'T-ASN', 'G3588'), word('n4', 'N-ASN', 'G3686', '名'), word('n5', 'P-2GS', 'G4771')];
+  const renderings3 = [{ tokens: 'n2', zh: '求告' }, { tokens: 'n4', zh: '名' }, { tokens: 'n5', zh: '你' }];
+  assert.equal(show('求告你名的人', wordCover({ renderings: renderings3 }, '求告你名的人', row3, row3)), '[求告=n2][你=n5][名=n4]{的人<n1}');
+  const row4 = [word('n1', 'P-ASM', 'G0846'), word('n2', 'V-RAN', 'G2348', '死')];
+  assert.equal(show('他已经死了', wordCover({ renderings: [{ tokens: 'n1', zh: '他' }, { tokens: 'n2', zh: '死' }] }, '他已经死了', row4, row4)),
+    '[他=n1]{已经<n2}[死=n2]{了<n2}');
+  // 创 30:2 难道我能代替那扣留你腹中果子的神吗（跨了二十多个字）
+  const row5 = [word('o1', 'HTi', 'H9008', '吗'), word('o2', 'HTr', 'H8478', '代替'), word('o3', 'HNcmpa', 'H0430G', '神')];
+  const plain5 = '难道我能代替那扣留你腹中果子的神吗？';
+  assert.equal(show(plain5, wordCover({ renderings: [{ tokens: 'o2', zh: '代替' }, { tokens: 'o3', zh: '神' }] }, plain5, row5, row5)),
+    '[难道=o1]我能[代替=o2]那扣留你腹中果子的[神=o3][吗=o1]？');
+  // 创 30:3 看哪，我女仆辟拉在这里：הִנֵּה 对「看哪」与「在这里」两处
+  const row6 = [word('o1', 'HTj', 'H2009', '这里'), word('o2', 'HNcfsc', 'H0519', '使女'), word('o3', 'HSp1bs', 'H9020', '我'), word('o4', 'HNpf', 'H1090A', '辟拉')];
+  const plain6 = '“看哪，我女仆辟拉在这里，';
+  assert.equal(show(plain6, wordCover({ renderings: [{ tokens: 'o2', zh: '女仆' }, { tokens: 'o4', zh: '辟拉' }] }, plain6, row6, row6)),
+    '“[看哪=o1]，[我=o3][女仆=o2][辟拉=o4][在这里=o1]，');
 });

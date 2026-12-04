@@ -1,0 +1,276 @@
+/**
+ * 词级对照的补全：renderings 只覆盖实词，这里把其余的词尽量对到译文上，并把语法带出来的字与词义分开。
+ *
+ * 1. 词义（w）：没有 rendering 的词（虚词、代词、代词词尾、冠词等）按候选中文就近对到还没被占的字上。
+ *    候选依次是 glossZh（Macula 按语境给的中文，「在~上」表示被隔开）、常见虚词表、按人称数造的代词。
+ *    只在它挂靠的词（介词、连词、冠词看后面的词，代词词尾看前面的词，其余看两边）的译文旁边几个字内找，冠词须紧挨着。
+ * 2. 语法（g）：由词法带出、不是词本身意思的字，记在带出它的词上：
+ *    复数的「们」「些」、属格与代词词尾的「的」「之」、旧约连写形带出的「的」（「神的灵」记在「灵」上）、
+ *    完成体的「了」「过」、进行的「正」「正在」「着」、将来的「要」「将」「必」「会」、被动的「被」、意愿式的「吧」「让」「愿」，
+ *    以及限定动词的人称带出、原文没有代词的主语（「我实在看见了」的「我」）。
+ *    这些字在词的译法里（rendering 写「过了」「他们」）时也从词义里分出来。
+ */
+import { partRanges } from './align.js';
+import { morphInfo, type MorphInfo } from './align-morph.js';
+import type { Token } from './db.js';
+
+export type AlignWord = Pick<Token, 'id' | 'morph' | 'strong' | 'glossZh'>;
+
+/** 每个位置（UTF-16 下标）所译的原文词：w 词义，g 语法带出的。 */
+export type CoverSets = { w: Array<Set<string>>; g: Array<Set<string>> };
+
+/** 常见虚词的中文（glossZh 没有或对不上时用）；键是去掉字母后缀、补足四位的 Strong 号。 */
+const FUNCTION_WORDS: Record<string, string[]> = {
+  // 旧约
+  H9001: ['于是', '然后', '就', '便', '又', '和', '并', '而', '但', '也'],
+  H9002: ['于是', '然后', '就', '便', '又', '和', '与', '并', '而', '但', '也', '且', '及'],
+  H9003: ['在…里', '在…中', '在…上', '借着', '在', '里', '中', '用', '以', '凭', '借', '靠', '因', '当', '于'],
+  H9004: ['像', '如', '按', '照', '当', '约'],
+  H9005: ['给', '为', '向', '对', '到', '归', '作', '成', '去', '来'],
+  H9006: ['从', '自', '比', '出', '离', '由'],
+  H9009: ['这', '那'],
+  // 宾格标记：「把」「将」字句提出宾语
+  H0853: ['把', '将'],
+  H0834: ['所…的', '的', '所', '那'],
+  H3588: ['因为', '原来', '就是', '实在', '因', '当', '若', '必'],
+  H5921: ['在…上', '关于', '攻击', '在', '上', '对', '为', '向', '到'],
+  H0413: ['向', '对', '到', '往', '进'],
+  H3808: ['没有', '不', '没', '未', '无', '非'],
+  H0408: ['不要', '不可', '别', '勿'],
+  H0854: ['与', '同', '和', '跟'],
+  H5973: ['与', '同', '和', '跟'],
+  H1571: ['也', '又', '连'],
+  H2009: ['看哪', '看'],
+  H0518: ['如果', '若是', '若', '是否'],
+  H8478: ['在…下', '代替', '下'],
+  H0310: ['以后', '之后', '后'],
+  H0996: ['之间', '中间'],
+  H5704: ['直到', '直至', '到'],
+  H2088: ['这', '此'],
+  // 新约
+  G2532: ['和', '也', '又', '并', '就', '而', '且', '连', '与', '及', '便'],
+  G1161: ['然而', '可是', '于是', '但', '却', '就', '又', '而'],
+  G3588: ['这', '那'],
+  G1722: ['在…里', '在…中', '在…上', '借着', '在', '里', '中', '以', '用', '靠', '凭', '借', '当'],
+  G1519: ['到…去', '到', '进', '往', '向', '为', '入', '成'],
+  G1537: ['从', '出', '由'],
+  G0575: ['从', '离', '自'],
+  G4314: ['向', '对', '到', '往', '和', '同'],
+  G3754: ['因为', '就是', '说'],
+  G3756: ['没有', '不', '没', '未'],
+  G3361: ['不要', '不可', '没有', '不', '别', '未'],
+  G1063: ['因为', '原来'],
+  G3767: ['于是', '所以', '因此', '就'],
+  G5037: ['和', '又', '也', '并'],
+  G1909: ['在…上', '在', '上', '到', '向'],
+  G1223: ['借着', '藉着', '通过', '经过', '借', '藉', '因'],
+  G3326: ['以后', '和', '同', '与', '跟', '后'],
+  G5259: ['在…下', '被', '下'],
+  G4012: ['关于', '周围', '论', '为'],
+  G2443: ['为要', '好', '使', '叫', '让'],
+  G1487: ['如果', '是否', '若'],
+  G5613: ['像', '如', '当', '约'],
+  G3739: ['所…的', '的', '所', '那'],
+  G0235: ['但', '却', '而', '乃'],
+  G3844: ['那里', '从', '在', '旁', '比'],
+  G5228: ['为', '替'],
+  G2596: ['按着', '按', '照', '沿', '遍'],
+  G2193: ['直到', '到'],
+  G4253: ['以前', '前'],
+  G3753: ['当…时候', '的时候', '当', '时'],
+  G3752: ['当…时候', '的时候', '当', '时'],
+  G4862: ['和', '同', '与'],
+  G1437: ['如果', '若'],
+  G2400: ['看哪', '看'],
+  G3778: ['这些', '这', '此'],
+  G1565: ['那些', '那'],
+};
+
+const CJK = /[㐀-鿿豈-﫿]/;
+const SENTENCE_STOP = /[，。；：！？、”’」』\n]/;
+/** 词的译文旁边几个字内找它的虚词（冠词须紧挨着）。 */
+const NEAR = 3;
+
+function strongKey(strong: string): string {
+  const match = strong.match(/^([HG])0*(\d+)/);
+  return match ? `${match[1]}${match[2].padStart(4, '0')}` : '';
+}
+
+/** glossZh 拆成候选：「神/上帝」两个，「在~上」写成「在…上」，括号里的说明去掉。 */
+function glossCandidates(gloss: string | null): string[] {
+  if (!gloss) return [];
+  return gloss.split(/[/／、;；,，|]/)
+    .map((item) => item.replace(/[（(][^）)]*[）)]/g, '').replace(/[<>\[\]〈〉【】]/g, '').replace(/[~～]+/g, '…').trim().replace(/^…+|…+$/g, ''))
+    .filter((item) => CJK.test(item) && !item.split('…').some((part) => part === ''));
+}
+
+function pronounCandidates(info: MorphInfo): string[] {
+  if (info.cls !== 'pron' && info.cls !== 'suffix') return [];
+  const base = info.person === '1' ? ['我'] : info.person === '2' ? ['你'] : ['他', '她', '它'];
+  const plural = info.plural ? base.map((item) => `${item}们`) : [];
+  return [...plural, ...base, ...(info.person === '3' || !info.person ? ['其'] : []), '自己'];
+}
+
+type Range = [number, number];
+
+function distance(ranges: Range[], host: Range[]): number {
+  const from = Math.min(...ranges.map(([a]) => a));
+  const to = Math.max(...ranges.map(([, b]) => b));
+  return Math.min(...host.map(([a, b]) => Math.max(0, a - to, from - b)));
+}
+
+/** 一个词在 sets 里的连续段。 */
+function runsOf(sets: Array<Set<string>>, id: string): Range[] {
+  const runs: Range[] = [];
+  sets.forEach((set, offset) => {
+    if (!set.has(id)) return;
+    const last = runs.at(-1);
+    if (last && last[1] === offset) last[1] = offset + 1;
+    else runs.push([offset, offset + 1]);
+  });
+  return runs;
+}
+
+/**
+ * 补全一行译文的对照。plain 是这一行的纯文本，lex 是 renderings 定出的词义覆盖（每个下标的原文词 id），
+ * row 是这一行所译子句的词（原文顺序），skip 是有意不译（∅）的词。
+ */
+export function completeCover(plain: string, lex: Array<Set<string>>, row: AlignWord[], skip: Set<string>): CoverSets {
+  const w = lex.map((set) => new Set(set));
+  const g: Array<Set<string>> = plain.split('').map(() => new Set<string>());
+  const info = new Map(row.map((word) => [word.id, morphInfo(word)]));
+  const covered = (id: string) => w.some((set) => set.has(id));
+  const free = (offset: number) => offset >= 0 && offset < plain.length && w[offset].size === 0 && g[offset].size === 0;
+
+  // 1. 没有 rendering 的词按候选就近对上
+  type Option = { id: string; ranges: Range[]; tier: number; length: number; distance: number; order: number };
+  const options: Option[] = [];
+  const hostRuns = (index: number, step: 1 | -1): Range[] => {
+    for (let k = index + step; k >= 0 && k < row.length; k += step) {
+      const runs = runsOf(w, row[k].id);
+      if (runs.length > 0) return runs;
+    }
+    return [];
+  };
+  row.forEach((word, index) => {
+    if (skip.has(word.id) || covered(word.id)) return;
+    const morph = info.get(word.id)!;
+    const tiers = [glossCandidates(word.glossZh), FUNCTION_WORDS[strongKey(word.strong ?? '')] ?? [], pronounCandidates(morph)];
+    if (tiers.every((items) => items.length === 0)) return;
+    const proclitic = ['prep', 'conj', 'article', 'neg', 'rel', 'object'].includes(morph.cls);
+    const host = proclitic ? (hostRuns(index, 1).length > 0 ? hostRuns(index, 1) : hostRuns(index, -1))
+      : morph.cls === 'suffix' ? (hostRuns(index, -1).length > 0 ? hostRuns(index, -1) : hostRuns(index, 1))
+        : [...hostRuns(index, -1), ...hostRuns(index, 1)];
+    if (host.length === 0) return;
+    const limit = morph.cls === 'article' ? 0 : NEAR;
+    // 句首的连词（וַ、καί）常挂在中文句末的动词上，离得远：这一行开头的字也算挨着
+    const lineStart = plain.search(CJK);
+    tiers.forEach((candidates, tier) => {
+      for (const candidate of candidates) {
+        const head = candidate.split('…')[0];
+        if (!head) continue;
+        for (let at = plain.indexOf(head); at >= 0; at = plain.indexOf(head, at + 1)) {
+          const ranges = partRanges(plain, candidate, at);
+          if (!ranges || ranges.at(-1)![1] - ranges[0][0] > candidate.length + 12) continue;
+          if (!ranges.every(([a, b]) => Array.from({ length: b - a }, (_, k) => a + k).every(free))) continue;
+          const gap = morph.cls === 'conj' && ranges[0][0] === lineStart ? 0 : distance(ranges, host);
+          if (gap <= limit) {
+            options.push({ id: word.id, ranges, tier, length: candidate.length, distance: gap, order: index });
+          }
+        }
+      }
+    });
+  });
+  options.sort((a, b) => a.tier - b.tier || b.length - a.length || a.distance - b.distance || a.order - b.order);
+  const done = new Set<string>();
+  for (const option of options) {
+    if (done.has(option.id) || !option.ranges.every(([a, b]) => Array.from({ length: b - a }, (_, k) => a + k).every(free))) continue;
+    done.add(option.id);
+    option.ranges.forEach(([a, b]) => { for (let k = a; k < b; k += 1) w[k].add(option.id); });
+  }
+
+  // 2. 语法带出的字
+  const markG = (offset: number, id: string) => {
+    g[offset].add(id);
+    w[offset].delete(id);
+  };
+  /** 词自己译文末尾的字（不止一字时）或紧接在后、还空着的字是 chars 之一：记为语法。 */
+  const tail = (id: string, runs: Range[], chars: string) => {
+    for (const [a, b] of runs) {
+      if (b - a > 1 && chars.includes(plain[b - 1]) && w[b - 1].size === 1) markG(b - 1, id);
+      else if (free(b) && chars.includes(plain[b])) markG(b, id);
+    }
+  };
+  /** 紧接在词前、还空着的 words 之一（长的先试）：记为语法。 */
+  const before = (id: string, runs: Range[], words: string[], reach = 0) => {
+    const [start] = runs[0];
+    for (const item of words) {
+      for (let gap = 0; gap <= reach; gap += 1) {
+        const at = start - gap - item.length;
+        if (at >= 0 && plain.startsWith(item, at) && Array.from(item, (_, k) => at + k).every(free)) {
+          for (let k = 0; k < item.length; k += 1) markG(at + k, id);
+          return;
+        }
+      }
+    }
+    // 词自己的译法以它开头（rendering 写「被杀」）
+    const [a, b] = runs[0];
+    const own = words.find((item) => b - a > item.length && plain.startsWith(item, a) && w[a].size === 1);
+    if (own) for (let k = 0; k < own.length; k += 1) markG(a + k, id);
+  };
+  row.forEach((word, index) => {
+    const morph = info.get(word.id)!;
+    const runs = runsOf(w, word.id);
+    if (runs.length === 0) return;
+    if (morph.plural && ['noun', 'adj', 'pron', 'suffix', 'demo', 'rel'].includes(morph.cls)) tail(word.id, runs, '们些');
+    if (morph.genitive && morph.cls !== 'article') tail(word.id, runs, '的之');
+    if (morph.construct) {
+      // 连写形后面的词是属格：它译文后面的「的」由连写形带出
+      const next = row.slice(index + 1).find((item) => !['article', 'prep', 'conj'].includes(info.get(item.id)!.cls) && runsOf(w, item.id).length > 0);
+      const nextRuns = next ? runsOf(w, next.id) : [];
+      for (const [, b] of nextRuns) {
+        if (free(b) && '的之'.includes(plain[b])) markG(b, word.id);
+      }
+    }
+    if (morph.cls !== 'verb') return;
+    if (morph.aspect === 'perfective') tail(word.id, runs, '了过');
+    if (morph.aspect === 'progressive') {
+      // 「正在水面上盘旋」：「正」可以隔着状语，往前找到句读为止
+      for (let k = runs[0][0] - 1; k >= 0 && k >= runs[0][0] - 10 && !SENTENCE_STOP.test(plain[k]); k -= 1) {
+        if (plain[k] === '正' && free(k)) {
+          markG(k, word.id);
+          if (plain[k + 1] === '在' && free(k + 1)) markG(k + 1, word.id);
+          break;
+        }
+      }
+      tail(word.id, runs, '着');
+    }
+    if (morph.aspect === 'future') before(word.id, runs, ['将要', '要', '将', '必', '会']);
+    if (morph.passive) before(word.id, runs, ['被'], 2);
+    if (morph.volitive) {
+      before(word.id, runs, morph.person === '3' || morph.person === '1' ? ['让', '愿', '要'] : ['要']);
+      const end = runs.at(-1)![1];
+      for (let k = end; k < plain.length && k < end + 12 && !SENTENCE_STOP.test(plain[k]); k += 1) {
+        if (plain[k] === '吧' && free(k)) {
+          markG(k, word.id);
+          break;
+        }
+      }
+    }
+  });
+
+  // 3. 限定动词的人称带出的主语：还空着的「我、你、他…（们）」记在人称、数相同的动词上（取后面最近的，没有再取前面的）
+  const verbs = row.map((word) => ({ word, morph: info.get(word.id)!, runs: runsOf(w, word.id) }))
+    .filter((item) => item.morph.cls === 'verb' && item.morph.person && item.runs.length > 0);
+  const PERSON: Record<string, string> = { 我: '1', 你: '2', 他: '3', 她: '3', 它: '3' };
+  for (let k = 0; k < plain.length; k += 1) {
+    if (!free(k) || !PERSON[plain[k]]) continue;
+    const plural = plain[k + 1] === '们' && free(k + 1);
+    const match = verbs.filter((item) => item.morph.person === PERSON[plain[k]] && !!item.morph.plural === plural);
+    const verb = match.find((item) => item.runs[0][0] > k) ?? match.at(-1);
+    if (!verb) continue;
+    markG(k, verb.word.id);
+    if (plural) markG(k + 1, verb.word.id);
+  }
+  return { w, g };
+}

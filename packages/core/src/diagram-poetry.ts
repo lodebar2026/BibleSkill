@@ -5,7 +5,7 @@
 import { clauseWords } from './clause-words.js';
 import type { Token } from './db.js';
 import type { ChipRole, DiagramClause, DiagramText } from './diagram.js';
-import { coverCuts, wordCover } from './diagram-align.js';
+import { cellFields, coverCuts, rowWords, wordCover } from './diagram-align.js';
 import { parseTokenRange } from './ids.js';
 import { acrosticLetters, colaById, colonGender, type Colon } from './poetry.js';
 import { PATTERN_ORDER_LABELS, patternSummary, strophePattern } from './poetry-pattern.js';
@@ -76,9 +76,9 @@ export type DiagramPoetry = {
 };
 
 /** 一句译文按换行切成几行（补词标记保留），各段按词级对照切开、带所译的原文词（w）。 */
-function textLines(text: ClauseText, tokens: Token[]): DiagramText[] {
+function textLines(text: ClauseText, tokens: Token[], row: Token[]): DiagramText[] {
   const segments = parseFormatted(text.formatted);
-  const cover = wordCover(text, segments.map((segment) => segment.text).join(''), tokens);
+  const cover = wordCover(text, segments.map((segment) => segment.text).join(''), tokens, row);
   const lines: DiagramText[] = [[]];
   let offset = 0;
   for (const segment of segments) {
@@ -92,7 +92,7 @@ function textLines(text: ClauseText, tokens: Token[]): DiagramText[] {
           lines.at(-1)!.push({
             text: value,
             ...(segment.styleName === ADDED_STYLE ? { added: true as const, ...(segment.note ? { note: segment.note } : {}) } : {}),
-            ...(cover[cuts[i]] ? { w: cover[cuts[i]] } : {}),
+            ...cellFields(cover[cuts[i]]),
           });
         }
       });
@@ -240,6 +240,7 @@ export function buildPoetryView(input: PoetryViewInput): DiagramPoetry | undefin
   // 每行的中文：子句（合并组）的译文按换行，依次分给它跨过的各行
   const own = clauseWords(input.clauses, tokens);
   const zhOf = new Map<string, DiagramText>();
+  const rowsOf = rowWords(input.texts, input.clauses, tokens);
   const textByKey = new Map(input.texts.map((text) => [`${text.bcv}${text.sub}`, text]));
   const verseTexts = new Map<number, ClauseText[]>();
   input.texts.forEach((text) => verseTexts.set(text.bcv, [...(verseTexts.get(text.bcv) ?? []), text]));
@@ -255,7 +256,7 @@ export function buildPoetryView(input: PoetryViewInput): DiagramPoetry | undefin
       if (lineIds.length === 0) {
         return;
       }
-      const lines = textLines(textByKey.get(group[0])!, tokens);
+      const lines = textLines(textByKey.get(group[0])!, tokens, rowsOf.get(group[0]) ?? []);
       const parts = lines.length === lineIds.length ? lines : [lines.flat()];
       parts.forEach((part, k) => {
         const id = lineIds[Math.min(k, lineIds.length - 1)];

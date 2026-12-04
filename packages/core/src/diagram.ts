@@ -7,7 +7,7 @@
  */
 import { HEBREW_STEMS } from './clause-type.js';
 import { clauseOfWord, clauseWords, containerOf, embedSlots } from './clause-words.js';
-import { coverCuts, wordCover } from './diagram-align.js';
+import { cellFields, coverCuts, rowWords, wordCover, type WordCell } from './diagram-align.js';
 import { type BibleDb, type SyntaxNode, type Token, type TokenSyntax } from './db.js';
 import { parseTokenRange } from './ids.js';
 import { chapterFromBcv, parseClauseId, toBcv, type ScriptureRange } from './ref.js';
@@ -265,8 +265,11 @@ export type DiagramText = Array<{
   text: string; added?: true; note?: string; aside?: true; wordNote?: string; wordSource?: string; marker?: true;
   /** 节的译文片段来自哪一行译文（`${bcv}${sub}`）、在该行纯文本里从哪起：对照阅读里选中译文改译时据此定位。 */
   row?: string; at?: number;
-  /** 这段中文译的原文词 id（空格分隔，按 renderings 的词级对齐）；没有对照的不给。 */
-  w?: string;
+  /**
+   * 词级对照（diagram-align.ts）：w 是这段中文所译的原文词 id，g 是由哪些词的语法带出（复数的「们」、完成体的「了」等），
+   * 都是空格分隔；没有对照的不给。
+   */
+  w?: string; g?: string;
 }>;
 
 /**
@@ -282,7 +285,7 @@ export type DiagramVerse = {
 };
 
 /** 译文分段 → DiagramText：去掉换行，只留补词的说明（主译理由在详情的记录里）；按词级对照切开，各段带所译的原文词（w）。 */
-function diagramText(segments: Segment[], cover: string[]): DiagramText {
+function diagramText(segments: Segment[], cover: WordCell[]): DiagramText {
   const parts: DiagramText = [];
   let offset = 0;
   for (const segment of segments) {
@@ -293,7 +296,7 @@ function diagramText(segments: Segment[], cover: string[]): DiagramText {
         parts.push({
           text,
           ...(segment.styleName === ADDED_STYLE ? { added: true as const, ...(segment.note ? { note: segment.note } : {}) } : {}),
-          ...(cover[cuts[i]] ? { w: cover[cuts[i]] } : {}),
+          ...cellFields(cover[cuts[i]]),
         });
       }
     }
@@ -350,10 +353,10 @@ function surfaceOf(range: string, tokens: Token[]): string {
     .map((token, index, list) => token.surface + (index < list.length - 1 ? token.after : '')).join('').trim();
 }
 
-function annotatedText(text: ClauseText, tokens: Token[], routine: (rendering: RenderingLike) => boolean): DiagramText {
+function annotatedText(text: ClauseText, tokens: Token[], row: Token[], routine: (rendering: RenderingLike) => boolean): DiagramText {
   const segments = parseFormatted(text.formatted);
   const plain = segments.map((segment) => segment.text).join('');
-  const cover = wordCover(text, plain, tokens);
+  const cover = wordCover(text, plain, tokens, row);
   const marks: Array<{ start: number; end: number; note: string; source: string }> = [];
   const loose: string[] = [];
   const reason = readerNote(text, segments);
@@ -388,7 +391,7 @@ function annotatedText(text: ClauseText, tokens: Token[], routine: (rendering: R
           at: cuts[i],
           ...(segment.styleName === ADDED_STYLE ? { added: true as const, ...(segment.note ? { note: segment.note } : {}) } : {}),
           ...(wordNote ? { wordNote, wordSource } : {}),
-          ...(cover[cuts[i]] ? { w: cover[cuts[i]] } : {}),
+          ...cellFields(cover[cuts[i]]),
         });
       }
     }
@@ -939,6 +942,8 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
 
   const clauseIds = new Set(input.clauses.map((clause) => clause.id));
   const wordsOf = clauseWords(input.clauses, tokens);
+  // 每行译文所译的词（词级对照补全虚词、分出语法带出的字时用）
+  const rowsOf = rowWords(input.texts, input.clauses, tokens);
   // 嵌在母句中间的子句一律放占位符，标出原文顺序，连同它下面的从句（徒 9:38b 的 ⟨38c 38d⟩）；
   // 修饰母句谓语的（状语分词、状语从句，如徒 8:25b、9:38c）连线直接指到动词，修饰名词等的（关系从句夹在名词短语里）指到占位符
   const modifiesVerb = (clauseId: string, container: ClauseEntity) => {
@@ -1191,7 +1196,7 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     let gist: DiagramText = [];
     // 译文并进前句的子句（span 0）框头不写译文，也不另加说明
     if (text && text.translationSpan > 0) {
-      const cover = wordCover(text, segments.map((segment) => segment.text).join(''), tokens);
+      const cover = wordCover(text, segments.map((segment) => segment.text).join(''), tokens, rowsOf.get(clause.id));
       gist = [...diagramText(segments, cover), ...(text.translationSpan > 1 ? [{ text: '（合译）', aside: true as const }] : [])];
     }
     const paraTitle = text ? paraTitleText(text.paraTitle) : undefined;
@@ -1289,7 +1294,7 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
         if (title !== undefined && clause) {
           verse.paragraphs.push({ title, wordId: clause.firstWordId, at: verse.translation.length });
         }
-        verse.translation.push(...annotatedText(text, tokens, routine));
+        verse.translation.push(...annotatedText(text, tokens, rowsOf.get(`${text.bcv}${text.sub}`) ?? [], routine));
       }
       verses.push(verse);
     }

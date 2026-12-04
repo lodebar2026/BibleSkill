@@ -1,12 +1,17 @@
 /**
- * 译文与原文的词级对照：译文每个位置译的是哪些原文词（按 renderings 的对齐，见 align.ts）。
- * 结构图、对照阅读里译文片段带上这些词 id（DiagramText 的 w），悬停原文词加亮对应的中文，反过来也一样。
- * 只有给了 rendering 的词（实词）对得上；冠词、连词、代词词尾、补词等没有对照，那部分中文不带 w。
+ * 译文与原文的词级对照：译文每个位置译的是哪些原文词。
+ * 实词按 renderings 的对齐（align.ts）；没有 rendering 的虚词、代词等就近补上，语法带出的字（复数「们」等）另记（align-infer.ts）。
+ * 结构图、对照阅读里译文片段带上这些词 id（DiagramText 的 w、g），悬停原文词加亮对应的中文，反过来也一样。
  */
 import { partRanges, resolveAlignment } from './align.js';
+import { completeCover, type AlignWord } from './align-infer.js';
+import { clauseWords } from './clause-words.js';
 import type { Token } from './db.js';
 import { parseTokenRange } from './ids.js';
-import type { ClauseText } from './schemas.js';
+import type { ClauseEntity, ClauseText } from './schemas.js';
+
+/** 一个位置的对照：w 词义、g 语法带出的，都是原文词 id（空格分隔，按 id 排序），没有为 ''。 */
+export type WordCell = { w: string; g: string };
 
 /** rendering 的 tokens（`id` 或 `首-末`）所含的词 id；区间内的词不在 tokens 里时只取首末两词。 */
 function rangeIds(range: string, tokens: Pick<Token, 'id'>[]): string[] {
@@ -18,33 +23,49 @@ function rangeIds(range: string, tokens: Pick<Token, 'id'>[]): string[] {
   return inside.length > 0 ? inside : [first, last];
 }
 
+const joined = (set: Set<string>) => [...set].sort().join(' ');
+
 /**
- * 译文纯文本（补词不带括号）每个 UTF-16 下标上所译的原文词 id（空格分隔，按 id 排序），没有对照的为 ''。
- * at 与译文对不上的 rendering 照 resolveAlignment 重新定位；译作 ∅ 的不占位置。
+ * 译文纯文本（补词不带括号）每个 UTF-16 下标上的对照。at 与译文对不上的 rendering 照 resolveAlignment 重新定位；译作 ∅ 的不占位置。
+ * 给了 row（这一行译文所译子句的词，原文顺序）时补上没有 rendering 的词、分出语法带出的字。
  */
-export function wordCover(text: Pick<ClauseText, 'renderings'>, plain: string, tokens: Pick<Token, 'id'>[]): string[] {
-  const cover: string[][] = Array.from({ length: plain.length }, () => []);
+export function wordCover(text: Pick<ClauseText, 'renderings'>, plain: string, tokens: Pick<Token, 'id'>[], row?: AlignWord[]): WordCell[] {
+  const lex: Array<Set<string>> = Array.from({ length: plain.length }, () => new Set<string>());
   const positions = resolveAlignment(plain, text.renderings);
+  const skip = new Set<string>();
   text.renderings.forEach((rendering, index) => {
+    const ids = rangeIds(rendering.tokens, row && row.length > 0 ? row : tokens);
+    if (rendering.zh === '∅') {
+      ids.forEach((id) => skip.add(id));
+    }
     const start = positions[index];
     if (start === null) {
       return;
     }
-    const ids = rangeIds(rendering.tokens, tokens);
     for (const [from, to] of partRanges(plain, rendering.zh, start) ?? []) {
       for (let offset = from; offset < to; offset += 1) {
-        cover[offset].push(...ids);
+        ids.forEach((id) => lex[offset].add(id));
       }
     }
   });
-  return cover.map((ids) => [...new Set(ids)].sort().join(' '));
+  if (!row || row.length === 0) {
+    return lex.map((set) => ({ w: joined(set), g: '' }));
+  }
+  const { w, g } = completeCover(plain, lex, row, skip);
+  return w.map((set, offset) => ({ w: joined(set), g: joined(g[offset]) }));
+}
+
+/** 片段上的对照字段：有才给。 */
+export function cellFields(cell: WordCell | undefined): { w?: string; g?: string } {
+  return { ...(cell?.w ? { w: cell.w } : {}), ...(cell?.g ? { g: cell.g } : {}) };
 }
 
 /** [from, to) 里对照变化的位置，连同 from、to（升序、不重复）。 */
-export function coverCuts(cover: string[], from: number, to: number): number[] {
+export function coverCuts(cover: WordCell[], from: number, to: number): number[] {
+  const key = (offset: number) => `${cover[offset]?.w}|${cover[offset]?.g}`;
   const cuts = [from];
   for (let offset = from + 1; offset < to; offset += 1) {
-    if (cover[offset] !== cover[offset - 1]) {
+    if (key(offset) !== key(offset - 1)) {
       cuts.push(offset);
     }
   }
@@ -52,4 +73,24 @@ export function coverCuts(cover: string[], from: number, to: number): number[] {
     cuts.push(to);
   }
   return cuts;
+}
+
+/**
+ * 每行译文（`${bcv}${sub}`）所译的原文词：首句与并进来的后几句（translationSpan 句，同一节里按子句顺序）自身的词，按原文顺序。
+ */
+export function rowWords<T extends Pick<Token, 'id'>>(texts: ClauseText[], clauses: ClauseEntity[], tokens: T[]): Map<string, T[]> {
+  const own = clauseWords(clauses, tokens);
+  const byVerse = new Map<number, ClauseText[]>();
+  texts.forEach((text) => byVerse.set(text.bcv, [...(byVerse.get(text.bcv) ?? []), text]));
+  const rows = new Map<string, T[]>();
+  for (const verse of byVerse.values()) {
+    const ordered = [...verse].sort((a, b) => a.sub.length - b.sub.length || a.sub.localeCompare(b.sub));
+    ordered.forEach((head, index) => {
+      if (head.translationSpan === 0) return;
+      const group = ordered.slice(index, index + Math.max(1, head.translationSpan));
+      const words = group.flatMap((text) => own.get(`${text.bcv}${text.sub}`) ?? []);
+      rows.set(`${head.bcv}${head.sub}`, words.sort((a, b) => a.id.localeCompare(b.id)));
+    });
+  }
+  return rows;
 }

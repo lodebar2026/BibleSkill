@@ -273,7 +273,9 @@
   /* 词级对照的加亮（pop.ts）：结构图里与对照阅读一样，黄色涂在原文词上（盖过语气底色），译文的那几个字同样圆角涂底；
      框头译文的底色描边（防箭头压字）会冲淡底色，加亮时去掉。「前置」块、强调词本来就是这个黄，另加一圈描边才分得出 */
   .zw { border-radius: 4px; }
-  .zw.hl { text-shadow: none; }
+  .zw.hl, .zw.hlg { text-shadow: none; }
+  /* 语法带出的字（复数「们」、完成体「了」、动词人称带出的主语等）：浅一档的底色加虚下划线，与词本身的意思分开 */
+  .zw.hlg:not(.hl) { background: color-mix(in srgb, var(--hl) 40%, transparent); text-decoration: underline dashed var(--muted); text-underline-offset: 4px; }
   .w.hl .g { background: var(--hl) !important; border-radius: 4px; }
   .chip.front .w.hl .g, .w.emph.hl .g { box-shadow: 0 0 0 1.5px var(--ink); }
   .sel { outline: 2px solid var(--accent); }

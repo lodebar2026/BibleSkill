@@ -1,8 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { coverCuts, wordCover } from './diagram-align.js';
+import { morphInfo } from './align-morph.js';
+import { coverCuts, wordCover, type WordCell } from './diagram-align.js';
 
 const tokens = ['o1', 'o2', 'o3', 'o4'].map((id) => ({ id }));
+const lex = (cells: WordCell[]) => cells.map((cell) => cell.w);
+/** 按对照切开写成「[词义=id]{语法<id}其余」，便于看。 */
+function show(plain: string, cells: WordCell[]): string {
+  const cuts = coverCuts(cells, 0, plain.length);
+  return cuts.slice(0, -1).map((from, i) => {
+    const text = plain.slice(from, cuts[i + 1]);
+    const { w, g } = cells[from];
+    return w ? `[${text}=${w}]` : g ? `{${text}<${g}}` : text;
+  }).join('');
+}
 
 test('词级对照：区间展开成各词，被隔开的译法各段都算，∅ 与没有对照的字为空', () => {
   const plain = '他受了多少苦';
@@ -13,17 +24,63 @@ test('词级对照：区间展开成各词，被隔开的译法各段都算，�
       { tokens: 'o4', zh: '∅' },
     ],
   }, plain, tokens);
-  assert.deepEqual(cover, ['', 'o1 o2', '', 'o3', 'o3', 'o1 o2']);
+  assert.deepEqual(lex(cover), ['', 'o1 o2', '', 'o3', 'o3', 'o1 o2']);
   assert.deepEqual(coverCuts(cover, 0, plain.length), [0, 1, 2, 3, 5, 6]);
   assert.deepEqual(coverCuts(cover, 3, 5), [3, 5]);
 });
 
 test('词级对照：at 过期时重新定位；几个词合译成同一个中文词时都记上', () => {
-  const cover = wordCover({
-    renderings: [
-      { tokens: 'o2', zh: '天地', at: 5 },
-      { tokens: 'o1', zh: '天地' },
-    ],
-  }, '创造天地', tokens);
-  assert.deepEqual(cover, ['', '', 'o1 o2', 'o1 o2']);
+  const cover = wordCover({ renderings: [{ tokens: 'o2', zh: '天地', at: 5 }, { tokens: 'o1', zh: '天地' }] }, '创造天地', tokens);
+  assert.deepEqual(lex(cover), ['', '', 'o1 o2', 'o1 o2']);
+});
+
+test('词法要点：两约的词类、人称数、属格 / 连写形、体、被动、意愿式', () => {
+  assert.deepEqual(morphInfo({ id: 'o1', morph: 'HVqp3ms' }), { testament: 'ot', cls: 'verb', aspect: 'perfective', person: '3', plural: false });
+  assert.equal(morphInfo({ id: 'o1', morph: 'HVqj3ms' }).volitive, true);
+  assert.equal(morphInfo({ id: 'o1', morph: 'HVNi3ms' }).passive, true);
+  assert.equal(morphInfo({ id: 'o1', morph: 'HNcfsc' }).construct, true);
+  assert.deepEqual(morphInfo({ id: 'o1', morph: 'HSp3mp' }), { testament: 'ot', cls: 'suffix', person: '3', plural: true, genitive: true });
+  assert.deepEqual(morphInfo({ id: 'n1', morph: 'P-1GP' }), { testament: 'nt', cls: 'pron', person: '1', genitive: true, plural: true });
+  assert.equal(morphInfo({ id: 'n1', morph: 'V-2AAI-1S' }).aspect, 'perfective');
+  assert.equal(morphInfo({ id: 'n1', morph: 'V-APP-GSM' }).passive, true);
+  assert.equal(morphInfo({ id: 'n1', morph: 'ADV' }).cls, 'other');
+  assert.equal(morphInfo({ id: 'n1', morph: 'PRT-N' }).cls, 'neg');
+});
+
+const word = (id: string, morph: string, strong: string, glossZh: string | null = null) => ({ id, morph, strong, glossZh });
+
+test('补全：没有 rendering 的虚词按 glossZh、虚词表就近对上；连写形带出的「的」、完成体的「了」记为语法', () => {
+  // 创 1:2c 神的灵正在水面上盘旋（רוּחַ 连写形，מְרַחֶפֶת 分词）
+  const row = [
+    word('o0', 'HC', 'H9002'), word('o1', 'HNcfsc', 'H7307G'), word('o2', 'HNcmpa', 'H0430G'), word('o3', 'HVprfsa', 'H7363B'),
+    word('o4', 'HR', 'H5921A', '在~上'), word('o5', 'HNcmpc', 'H6440J'), word('o6', 'HTd', 'H9009'), word('o7', 'HNcmpa', 'H4325G'),
+  ];
+  const plain = '神的灵正在水面上盘旋。';
+  const renderings = [{ tokens: 'o1', zh: '灵' }, { tokens: 'o2', zh: '神' }, { tokens: 'o3', zh: '盘旋' }, { tokens: 'o5', zh: '面' }, { tokens: 'o7', zh: '水' }];
+  assert.equal(show(plain, wordCover({ renderings }, plain, row, row)), '[神=o2]{的<o1}[灵=o1]{正<o3}[在=o4][水=o7][面=o5][上=o4][盘旋=o3]。');
+  // 创 1:3c 就有了光（wayyiqtol 的 וַ 对「就」，「了」由 wayyiqtol 带出）
+  const row2 = [word('o1', 'Hc', 'H9001'), word('o2', 'HVqw3ms', 'H1961'), word('o3', 'HNcfsa', 'H0216')];
+  assert.equal(show('就有了光。', wordCover({ renderings: [{ tokens: 'o2', zh: '有' }, { tokens: 'o3', zh: '光' }] }, '就有了光。', row2, row2)),
+    '[就=o1][有=o2]{了<o2}[光=o3]。');
+});
+
+test('补全：代词按人称数对上，复数的「们」、属格的「的」、动词人称带出的主语记为语法', () => {
+  // 徒 7:34b 也听见了他们的叹息（αὐτῶν 没有 glossZh）；7:34c 于是我下来
+  const row = [
+    word('n1', 'CONJ', 'G2532', '也'), word('n2', 'T-GSM', 'G3588'), word('n3', 'N-GSM', 'G4726', '呻吟'), word('n4', 'P-GPM', 'G0846'),
+    word('n5', 'V-AAI-1S', 'G0191', '听见'),
+  ];
+  const plain = '也听见了他们的叹息，';
+  const renderings = [{ tokens: 'n3', zh: '叹息' }, { tokens: 'n5', zh: '听见' }];
+  assert.equal(show(plain, wordCover({ renderings }, plain, row, row)), '[也=n1][听见=n5]{了<n5}[他=n4]{们的<n4}[叹息=n3]，');
+  const row2 = [word('n1', 'CONJ', 'G2532', '于是'), word('n2', 'V-2AAI-1S', 'G2597', '下来')];
+  assert.equal(show('于是我下来，', wordCover({ renderings: [{ tokens: 'n2', zh: '下来' }] }, '于是我下来，', row2, row2)), '[于是=n1]{我<n2}[下来=n2]，');
+});
+
+test('补全：译法里带着的语法字也分出来；∅ 的词不再对；冠词须紧挨着', () => {
+  // rendering 写「他们」：「们」是复数带出的；ἐγένετο 译作 ∅ 不再去找；「那」离 λόγος 隔着字，冠词不对
+  const row = [word('n1', 'V-2ADI-3S', 'G1096'), word('n2', 'T-NSM', 'G3588'), word('n3', 'P-NPM', 'G0846'), word('n4', 'N-NSM', 'G3056', '话')];
+  const plain = '他们和那的话';
+  const renderings = [{ tokens: 'n1', zh: '∅' }, { tokens: 'n3', zh: '他们' }, { tokens: 'n4', zh: '话' }];
+  assert.equal(show(plain, wordCover({ renderings }, plain, row, row)), '[他=n3]{们<n3}和那的[话=n4]');
 });

@@ -4,8 +4,15 @@ import { D, words } from './model.js';
 
 const mark = (id: string, cls: string) => $$(`[data-id="${id}"]`).forEach((el) => el.classList.add(cls));
 const clear = (cls: string) => $$(`.${cls}`).forEach((el) => el.classList.remove(cls));
-/** 加亮这些原文词，以及译文里译它们的中文（data-w 含这些词 id 的片段）。 */
-const markWords = (ids: string[]) => ids.forEach((id) => $$(`[data-id="${id}"], [data-w~="${id}"]`).forEach((el) => el.classList.add('hl')));
+/** 加亮这些原文词与译它们的中文（data-w）；由它们的语法带出的字（data-g，复数「们」等）用浅一档的 hlg。 */
+const markWords = (ids: string[]) => ids.forEach((id) => {
+  $$(`[data-id="${id}"], [data-w~="${id}"]`).forEach((el) => el.classList.add('hl'));
+  $$(`[data-g~="${id}"]`).forEach((el) => el.classList.add('hlg'));
+});
+const clearWords = () => {
+  clear('hl');
+  clear('hlg');
+};
 let popId: string | null = null;
 let popAnchor: HTMLElement | null = null;
 let popTimer = 0;
@@ -111,7 +118,7 @@ function placePop(): void {
 export function bindWords(root?: ParentNode): void {
   for (const el of $$('[data-id]', root)) {
     el.addEventListener('mouseenter', () => markWords([el.dataset.id!]));
-    el.addEventListener('mouseleave', () => clear('hl'));
+    el.addEventListener('mouseleave', clearWords);
     if (!el.closest('#canvas')) {
       continue;
     }
@@ -129,23 +136,23 @@ export function bindWords(root?: ParentNode): void {
 }
 
 /**
- * 悬停译文里有词级对照的中文（data-w）：加亮它译的原文词与同一批词的其他中文（页首、逐节、框头、诗行）。
+ * 悬停译文里有词级对照的中文（data-w、data-g）：加亮它译的（或带出它的）原文词与同一批词的其他中文（页首、逐节、框头、诗行）。
  * 译文会随收起分支、切换诗行重画，挂在图的根元素上委托处理。
  */
 function bindAligned(): void {
   const host = scope as HTMLElement;
   let current: HTMLElement | null = null;
   host.addEventListener('mouseover', (event) => {
-    const el = (event.target as Element | null)?.closest?.<HTMLElement>('[data-w]') ?? null;
+    const el = (event.target as Element | null)?.closest?.<HTMLElement>('[data-w], [data-g]') ?? null;
     if (el === current) return;
-    if (current) clear('hl');
+    if (current) clearWords();
     current = el;
-    if (el) markWords(el.dataset.w!.split(' '));
+    if (el) markWords(`${el.dataset.w ?? ''} ${el.dataset.g ?? ''}`.split(' ').filter(Boolean));
   }, { signal });
   host.addEventListener('mouseout', (event) => {
     if (current && !current.contains(event.relatedTarget as Node | null)) {
       current = null;
-      clear('hl');
+      clearWords();
     }
   }, { signal });
 }

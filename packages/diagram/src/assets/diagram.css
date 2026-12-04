@@ -276,6 +276,14 @@
   .zw.hl, .zw.hlg { text-shadow: none; }
   /* 语法带出的字（复数「们」、完成体「了」、动词人称带出的主语等）：浅一档的底色加虚下划线，与词本身的意思分开 */
   .zw.hlg:not(.hl) { background: color-mix(in srgb, var(--hl) 40%, transparent); text-decoration: underline dashed var(--muted); text-underline-offset: 4px; }
+  /* 带出语法字的原文词：浅底虚框；原文词上方小字标语法的来源（复数、属格、完成体…，悬停时 pop.ts 写进 data-gk）。
+     译文的语法字一个字一个标签会挤在一起，只在原文词上标，语法字悬停另有 title */
+  .tok, .w { position: relative; }
+  .tok.hlg:not(.hl), .w.hlg:not(.hl) .g { background: color-mix(in srgb, var(--hl) 40%, transparent) !important; outline: 1.5px dashed var(--muted); outline-offset: -1px; border-radius: 4px; }
+  .tok[data-gk]::after, .w[data-gk]::before {
+    content: attr(data-gk); position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); margin-bottom: 1px; z-index: 5; pointer-events: none;
+    font-size: 10px; line-height: 1.4; font-weight: 500; white-space: nowrap; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; direction: ltr; text-indent: 0;
+  }
   .w.hl .g { background: var(--hl) !important; border-radius: 4px; }
   .chip.front .w.hl .g, .w.emph.hl .g { box-shadow: 0 0 0 1.5px var(--ink); }
   .sel { outline: 2px solid var(--accent); }

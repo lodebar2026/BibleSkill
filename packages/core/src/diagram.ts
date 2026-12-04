@@ -267,9 +267,9 @@ export type DiagramText = Array<{
   row?: string; at?: number;
   /**
    * 词级对照（diagram-align.ts）：w 是这段中文所译的原文词 id，g 是由哪些词的语法带出（复数的「们」、完成体的「了」等），
-   * 都是空格分隔；没有对照的不给。
+   * 都是空格分隔；gk 是语法的来源（复数、属格、完成体…，「、」分隔）。没有对照的不给。
    */
-  w?: string; g?: string;
+  w?: string; g?: string; gk?: string;
 }>;
 
 /**

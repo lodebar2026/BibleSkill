@@ -72,7 +72,7 @@ test('补全：代词按人称数对上，复数的「们」、属格的「的�
   ];
   const plain = '也听见了他们的叹息，';
   const renderings = [{ tokens: 'n3', zh: '叹息' }, { tokens: 'n5', zh: '听见' }];
-  assert.equal(show(plain, wordCover({ renderings }, plain, row, row)), '[也=n1][听见=n5]{了<n5}[他=n4]{们的<n4}[叹息=n3]，');
+  assert.equal(show(plain, wordCover({ renderings }, plain, row, row)), '[也=n1][听见=n5]{了<n5}[他=n4]{们<n4}{的<n4}[叹息=n3]，');
   const row2 = [word('n1', 'CONJ', 'G2532', '于是'), word('n2', 'V-2AAI-1S', 'G2597', '下来')];
   assert.equal(show('于是我下来，', wordCover({ renderings: [{ tokens: 'n2', zh: '下来' }] }, '于是我下来，', row2, row2)), '[于是=n1]{我<n2}[下来=n2]，');
 });
@@ -108,4 +108,22 @@ test('补全：处所介词宾语后的方位词归介词；数词后的量词�
   const row3 = [word('o1', 'HVhj3fs', 'H1876'), word('o2', 'HNcfsa', 'H0776G'), word('o3', 'HNcmsa', 'H1877')];
   const renderings = [{ tokens: 'o1', zh: '长出' }, { tokens: 'o2', zh: '地' }, { tokens: 'o3', zh: '青草' }];
   assert.equal(show('让地长出青草', wordCover({ renderings }, '让地长出青草', row3, row3)), '{让<o1}[地=o2][长出=o1][青草=o3]');
+});
+
+test('补全：多轮匹配与同义换字（אִתּוֹ「与他在一起」），中心语前的「的」，「都」，「在那里」；语法字记下来源', () => {
+  // 创 8:18 与他在一起的：介词 glossZh「和~在一起」换字成「与…在一起」，下一轮词尾「他」才有挂靠
+  const row = [word('o1', 'HR', 'H0854', '和~在一起'), word('o2', 'HSp3ms', 'H9023'), word('o3', 'HVqp3cp', 'H3318', '出来')];
+  const cells = wordCover({ renderings: [{ tokens: 'o3', zh: '出来' }] }, '与他在一起的都出来了', row, row);
+  assert.equal(show('与他在一起的都出来了', cells), '[与=o1][他=o2][在一起=o1]的都[出来=o3]{了<o3}');
+  assert.equal(cells[9].k, '完成体');
+  // 创 14:11 他们所有的粮食：「的」接在中心语「粮食」前，记在它的代词词尾上；「都」记在 כֹּל 上
+  const row2 = [word('o1', 'HNcmsc', 'H3605', '所有'), word('o2', 'HNcmsc', 'H0400'), word('o3', 'HSp3mp', 'H9038'), word('o4', 'HVqp3cp', 'H3947')];
+  const renderings = [{ tokens: 'o1', zh: '所有' }, { tokens: 'o2', zh: '粮食' }, { tokens: 'o3', zh: '他们' }, { tokens: 'o4', zh: '掳走' }];
+  const cells2 = wordCover({ renderings }, '他们所有的粮食都掳走', row2, row2);
+  assert.equal(show('他们所有的粮食都掳走', cells2), '[他=o3]{们<o3}[所有=o1]{的<o2}[粮食=o2]{都<o1}[掳走=o4]');
+  assert.deepEqual([cells2[1].k, cells2[4].k, cells2[7].k], ['复数', '连写形', '全称']);
+  // שָׁם「那里」前的「在」并进来
+  const row3 = [word('o1', 'HD', 'H8033', '那里'), word('o2', 'HVqi3ms', 'H3427')];
+  assert.equal(show('他在那里住', wordCover({ renderings: [{ tokens: 'o1', zh: '那里' }, { tokens: 'o2', zh: '住' }] }, '他在那里住', row3, row3)),
+    '{他<o2}[在那里=o1][住=o2]');
 });

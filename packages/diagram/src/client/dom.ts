@@ -14,7 +14,7 @@ export const $$ = <T extends Element = HTMLElement>(selector: string, root: Pare
 export const esc = (value: unknown) => String(value ?? '').replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]!);
 /** 文字里的希腊文、希伯来文换原文字体。 */
 export const orig = (value: string) => esc(value).replace(/[Ͱ-Ͽἀ-῿֐-׿][Ͱ-Ͽἀ-῿֐-׿̀-ͯʼ’᾽ ]*/g, (run) => `<span class="o">${run}</span>`);
-type ZhPart = { text: string; added?: true; note?: string; aside?: true; wordNote?: string; wordSource?: string; marker?: true; row?: string; at?: number; w?: string; g?: string };
+type ZhPart = { text: string; added?: true; note?: string; aside?: true; wordNote?: string; wordSource?: string; marker?: true; row?: string; at?: number; w?: string; g?: string; gk?: string };
 
 /** 一段译文：补词加点状下划线；有词级对照的包一层 data-w / data-g；节译文的片段外包一层记出处的 span；页首段落里有说明的译法加下划线（data-note 存说明，悬停、点击弹出），句末注标是上标「注」。 */
 function zhPart(part: ZhPart): string {
@@ -25,7 +25,7 @@ function zhPart(part: ZhPart): string {
     : part.aside ? `<span class="aside">${esc(part.text)}</span>` : esc(part.text);
   // 词级对照：data-w 是这段中文译的原文词 id，data-g 是由哪些词的语法带出（复数「们」等），悬停时与原文词互相加亮（pop.ts）
   const aligned = part.w || part.g
-    ? `<span class="zw"${part.w ? ` data-w="${esc(part.w)}"` : ''}${part.g ? ` data-g="${esc(part.g)}"` : ''}>${text}</span>` : text;
+    ? `<span class="zw"${part.w ? ` data-w="${esc(part.w)}"` : ''}${part.g ? ` data-g="${esc(part.g)}" data-gk="${esc(part.gk ?? '')}" title="${esc(`语法：${part.gk ?? ''}`)}"` : ''}>${text}</span>` : text;
   const noted = part.wordNote ? `<span class="wn" data-note="${esc(part.wordNote)}" data-source="${esc(part.wordSource ?? '')}">${aligned}</span>` : aligned;
   // 节译文的片段记着出自哪一行、行内从哪起（编辑器对照阅读里选中译文改译时用）
   return part.row ? `<span data-row="${esc(part.row)}" data-at="${part.at ?? 0}">${noted}</span>` : noted;

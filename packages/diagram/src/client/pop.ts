@@ -4,12 +4,24 @@ import { D, words } from './model.js';
 
 const mark = (id: string, cls: string) => $$(`[data-id="${id}"]`).forEach((el) => el.classList.add(cls));
 const clear = (cls: string) => $$(`.${cls}`).forEach((el) => el.classList.remove(cls));
-/** 加亮这些原文词与译它们的中文（data-w）；由它们的语法带出的字（data-g，复数「们」等）用浅一档的 hlg。 */
-const markWords = (ids: string[]) => ids.forEach((id) => {
-  $$(`[data-id="${id}"], [data-w~="${id}"]`).forEach((el) => el.classList.add('hl'));
-  $$(`[data-g~="${id}"]`).forEach((el) => el.classList.add('hlg'));
+/**
+ * 加亮这些原文词与译它们的中文（data-w）；由它们的语法带出的字（data-g，复数「们」等）用浅一档的 hlg，字上标出来源（data-gk）。
+ * grammar 给出时，这些词只是带出了悬停的那个语法字（不是它的词义）：原文词也用 hlg，并标出来源。
+ */
+const markWords = (ids: string[], grammar?: { ids: Set<string>; kind: string }) => ids.forEach((id) => {
+  const only = grammar?.ids.has(id);
+  const derived = $$(`[data-g~="${id}"]`);
+  // 原文词上方标出语法的来源：悬停的是语法字时只标它的，悬停原文词时标这个词在译文里带出的全部
+  const kind = only ? grammar!.kind : [...new Set(derived.flatMap((el) => (el.dataset.gk ?? '').split('、')).filter(Boolean))].join('、');
+  $$(`[data-id="${id}"]`).forEach((el) => {
+    el.classList.add(only ? 'hlg' : 'hl');
+    if (kind) el.dataset.gk = kind;
+  });
+  $$(`[data-w~="${id}"]`).forEach((el) => el.classList.add('hl'));
+  derived.forEach((el) => el.classList.add('hlg'));
 });
 const clearWords = () => {
+  $$('[data-id][data-gk]').forEach((el) => delete el.dataset.gk);
   clear('hl');
   clear('hlg');
 };
@@ -147,7 +159,11 @@ function bindAligned(): void {
     if (el === current) return;
     if (current) clearWords();
     current = el;
-    if (el) markWords(`${el.dataset.w ?? ''} ${el.dataset.g ?? ''}`.split(' ').filter(Boolean));
+    if (el) {
+      const lexical = (el.dataset.w ?? '').split(' ').filter(Boolean);
+      const grammar = (el.dataset.g ?? '').split(' ').filter((id) => id && !lexical.includes(id));
+      markWords([...lexical, ...grammar], { ids: new Set(grammar), kind: el.dataset.gk ?? '' });
+    }
   }, { signal });
   host.addEventListener('mouseout', (event) => {
     if (current && !current.contains(event.relatedTarget as Node | null)) {

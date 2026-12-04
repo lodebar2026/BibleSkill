@@ -10,8 +10,8 @@ import type { Token } from './db.js';
 import { parseTokenRange } from './ids.js';
 import type { ClauseEntity, ClauseText } from './schemas.js';
 
-/** 一个位置的对照：w 词义、g 语法带出的，都是原文词 id（空格分隔，按 id 排序），没有为 ''。 */
-export type WordCell = { w: string; g: string };
+/** 一个位置的对照：w 词义、g 语法带出的，都是原文词 id（空格分隔，按 id 排序）；k 是语法的来源（复数、属格…，「、」分隔）；没有为 ''。 */
+export type WordCell = { w: string; g: string; k: string };
 
 /** rendering 的 tokens（`id` 或 `首-末`）所含的词 id；区间内的词不在 tokens 里时只取首末两词。 */
 function rangeIds(range: string, tokens: Pick<Token, 'id'>[]): string[] {
@@ -49,20 +49,20 @@ export function wordCover(text: Pick<ClauseText, 'renderings'>, plain: string, t
     }
   });
   if (!row || row.length === 0) {
-    return lex.map((set) => ({ w: joined(set), g: '' }));
+    return lex.map((set) => ({ w: joined(set), g: '', k: '' }));
   }
-  const { w, g } = completeCover(plain, lex, row, skip);
-  return w.map((set, offset) => ({ w: joined(set), g: joined(g[offset]) }));
+  const { w, g, k } = completeCover(plain, lex, row, skip);
+  return w.map((set, offset) => ({ w: joined(set), g: joined(g[offset]), k: [...k[offset]].join('、') }));
 }
 
 /** 片段上的对照字段：有才给。 */
-export function cellFields(cell: WordCell | undefined): { w?: string; g?: string } {
-  return { ...(cell?.w ? { w: cell.w } : {}), ...(cell?.g ? { g: cell.g } : {}) };
+export function cellFields(cell: WordCell | undefined): { w?: string; g?: string; gk?: string } {
+  return { ...(cell?.w ? { w: cell.w } : {}), ...(cell?.g ? { g: cell.g, gk: cell.k } : {}) };
 }
 
 /** [from, to) 里对照变化的位置，连同 from、to（升序、不重复）。 */
 export function coverCuts(cover: WordCell[], from: number, to: number): number[] {
-  const key = (offset: number) => `${cover[offset]?.w}|${cover[offset]?.g}`;
+  const key = (offset: number) => `${cover[offset]?.w}|${cover[offset]?.g}|${cover[offset]?.k}`;
   const cuts = [from];
   for (let offset = from + 1; offset < to; offset += 1) {
     if (key(offset) !== key(offset - 1)) {

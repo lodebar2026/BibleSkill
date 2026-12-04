@@ -4,7 +4,8 @@
  * 只认对照要用到的，认不出的归 other。
  */
 
-export type WordClass = 'verb' | 'noun' | 'adj' | 'pron' | 'suffix' | 'article' | 'prep' | 'conj' | 'neg' | 'rel' | 'demo' | 'object' | 'other';
+/** interj：叹词（הִנֵּה、נָא、ἰδού）；interrog：疑问小品词（疑问的 הֲ）。 */
+export type WordClass = 'verb' | 'noun' | 'adj' | 'pron' | 'suffix' | 'article' | 'prep' | 'conj' | 'neg' | 'rel' | 'demo' | 'object' | 'interj' | 'interrog' | 'other';
 
 export type MorphInfo = {
   testament: 'ot' | 'nt';
@@ -77,7 +78,8 @@ function hebrew(morph: string): MorphInfo {
       }
       return info;
     case 'T':
-      info.cls = body[1] === 'd' ? 'article' : body[1] === 'o' ? 'object' : body[1] === 'r' ? 'rel' : body[1] === 'n' ? 'neg' : 'other';
+      // 小品词：d 冠词、o 宾格标记、r 关系词、n 否定、c 连词（כִּי、אִם）、j 叹词（הִנֵּה）、m 指示（זֶה）、i 疑问（הֲ）
+      info.cls = ({ d: 'article', o: 'object', r: 'rel', n: 'neg', c: 'conj', j: 'interj', m: 'demo', i: 'interrog' } as Record<string, WordClass>)[body[1]] ?? 'other';
       return info;
     case 'R':
       info.cls = 'prep';
@@ -129,6 +131,7 @@ function greek(morph: string): MorphInfo {
   if (head === 'PREP') info.cls = 'prep';
   else if (head === 'CONJ' || head === 'COND') info.cls = 'conj';
   else if (head === 'PRT' && parts[1] === 'N') info.cls = 'neg';
+  else if (head === 'INJ') info.cls = 'interj';
   return info;
 }
 

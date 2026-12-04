@@ -77,10 +77,35 @@ test('补全：代词按人称数对上，复数的「们」、属格的「的�
   assert.equal(show('于是我下来，', wordCover({ renderings: [{ tokens: 'n2', zh: '下来' }] }, '于是我下来，', row2, row2)), '[于是=n1]{我<n2}[下来=n2]，');
 });
 
-test('补全：译法里带着的语法字也分出来；∅ 的词不再对；冠词须紧挨着', () => {
-  // rendering 写「他们」：「们」是复数带出的；ἐγένετο 译作 ∅ 不再去找；「那」离 λόγος 隔着字，冠词不对
-  const row = [word('n1', 'V-2ADI-3S', 'G1096'), word('n2', 'T-NSM', 'G3588'), word('n3', 'P-NPM', 'G0846'), word('n4', 'N-NSM', 'G3056', '话')];
-  const plain = '他们和那的话';
-  const renderings = [{ tokens: 'n1', zh: '∅' }, { tokens: 'n3', zh: '他们' }, { tokens: 'n4', zh: '话' }];
-  assert.equal(show(plain, wordCover({ renderings }, plain, row, row)), '[他=n3]{们<n3}和那的[话=n4]');
+test('补全：译法里带着的语法字也分出来；∅ 的词不再对；冠词可隔一两个字，再远不对', () => {
+  // rendering 写「他们」：「们」是复数带出的；ἐγένετο 译作 ∅ 不再去找；「那」隔一个字仍对上冠词
+  const row = [word('n1', 'V-2ADI-3S', 'G1096'), word('n2', 'P-NPM', 'G0846'), word('n3', 'T-NSM', 'G3588'), word('n4', 'N-NSM', 'G3056', '话')];
+  const renderings = [{ tokens: 'n1', zh: '∅' }, { tokens: 'n2', zh: '他们' }, { tokens: 'n4', zh: '话' }];
+  assert.equal(show('他们和那的话', wordCover({ renderings }, '他们和那的话', row, row)), '[他=n2]{们<n2}和[那=n3]的[话=n4]');
+  assert.equal(show('那他们说的话', wordCover({ renderings }, '那他们说的话', row, row)), '那[他=n2]{们<n2}说的[话=n4]');
+});
+
+test('补全：句首叹词取长候选（看哪），疑问的 הֲ 对句末「吗」，关系词的「的」接在先行词前', () => {
+  const row = [word('o1', 'HTj', 'H2009', '看'), word('o2', 'HVqp1cs', 'H5414G', '赐给'), word('o3', 'HSp2mp', 'H9036')];
+  assert.equal(show('“看哪，我赐给你们', wordCover({ renderings: [{ tokens: 'o2', zh: '赐给' }] }, '“看哪，我赐给你们', row, row)),
+    '“[看哪=o1]，{我<o2}[赐给=o2][你=o3]{们<o3}');
+  const row2 = [word('o1', 'HTi', 'H9008'), word('o2', 'HVqp2ms', 'H3045'), word('o3', 'HNcmsa', 'H1697')];
+  assert.equal(show('你知道这事吗？', wordCover({ renderings: [{ tokens: 'o2', zh: '知道' }, { tokens: 'o3', zh: '事' }] }, '你知道这事吗？', row2, row2)),
+    '{你<o2}[知道=o2]这[事=o3][吗=o1]？');
+  // 创 1:7b 穹苍以下的水：אֲשֶׁר 的「的」接在先行词「水」前
+  const row3 = [word('o1', 'HNcmpa', 'H4325G'), word('o2', 'HTr', 'H0834A'), word('o3', 'HR', 'H8478', '以下'), word('o4', 'HNcmsa', 'H7549')];
+  const renderings = [{ tokens: 'o1', zh: '水' }, { tokens: 'o4', zh: '穹苍' }];
+  assert.equal(show('穹苍以下的水', wordCover({ renderings }, '穹苍以下的水', row3, row3)), '[穹苍=o4][以下=o3][的=o2][水=o1]');
+});
+
+test('补全：处所介词宾语后的方位词归介词；数词后的量词、意愿式隔开的「让」记为语法', () => {
+  // ἐν τῇ ἐρήμῳ → 在旷野里
+  const row = [word('n1', 'PREP', 'G1722', '在'), word('n2', 'T-DSF', 'G3588'), word('n3', 'N-DSF', 'G2048', '旷野')];
+  assert.equal(show('在旷野里', wordCover({ renderings: [{ tokens: 'n3', zh: '旷野' }] }, '在旷野里', row, row)), '[在=n1][旷野=n3][里=n1]');
+  // 创 1:9b 聚集到一个地方；1:11b 让地长出青草（jussive，「让」隔着主语）
+  const row2 = [word('o1', 'HAcmsa', 'H0259', '一'), word('o2', 'HNcmsa', 'H4725')];
+  assert.equal(show('一个地方', wordCover({ renderings: [{ tokens: 'o1', zh: '一' }, { tokens: 'o2', zh: '地方' }] }, '一个地方', row2, row2)), '[一=o1]{个<o1}[地方=o2]');
+  const row3 = [word('o1', 'HVhj3fs', 'H1876'), word('o2', 'HNcfsa', 'H0776G'), word('o3', 'HNcmsa', 'H1877')];
+  const renderings = [{ tokens: 'o1', zh: '长出' }, { tokens: 'o2', zh: '地' }, { tokens: 'o3', zh: '青草' }];
+  assert.equal(show('让地长出青草', wordCover({ renderings }, '让地长出青草', row3, row3)), '{让<o1}[地=o2][长出=o1][青草=o3]');
 });

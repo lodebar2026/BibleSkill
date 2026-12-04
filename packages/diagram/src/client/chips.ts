@@ -10,8 +10,8 @@ export function layoutChips(scope: ParentNode = document): void {
   for (const ws of $$('.chip > .ws', scope)) {
     $$('.lb', ws).forEach((lb) => lb.remove());
     ws.style.width = '';
-    const items = $$('.w', ws);
-    items.forEach((item) => item.classList.remove('ind'));
+    const items = $$('.w', ws).filter((item) => !item.hidden);
+    $$('.w', ws).forEach((item) => item.classList.remove('ind'));
     if (items.length < 2 || !items[0].dataset.pause) {
       continue;
     }

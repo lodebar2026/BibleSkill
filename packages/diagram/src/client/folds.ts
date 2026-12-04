@@ -4,6 +4,7 @@
  */
 import { $, $$, esc, punct, zh } from './dom.js';
 import { D, byId, clauseNo, descendants, firstWord, kids, words } from './model.js';
+import { layoutChips } from './chips.js';
 import { hidePop } from './pop.js';
 import { redraw } from './wires/draw.js';
 
@@ -81,6 +82,11 @@ function inlineFolded(box: HTMLElement): void {
       tail?.after(el);
       tail = el;
     }
+    // 切行用的停顿：取代占位符的用占位符的，否则同前一个词（子句边界）
+    const pause = slot?.dataset.pause ?? (el.previousElementSibling as HTMLElement | null)?.dataset.pause;
+    if (pause !== undefined) {
+      el.dataset.pause = String(Math.max(0, Number(pause)));
+    }
   }
   for (const slot of $$('.w.slot', box)) {
     slot.hidden = slot.dataset.clauses!.split(' ').every((id) => folded.has(id) || $(`[data-box="${id}"]`)?.hidden);
@@ -125,6 +131,8 @@ function applyFolds(): void {
       cid.before(button);
     }
   }
+  // 内联进来的段落、隐去的占位符改变了成分块的宽度，重新切行
+  layoutChips();
   hidePop();
   hideBranchButton();
   redraw();

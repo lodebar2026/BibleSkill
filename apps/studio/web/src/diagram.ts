@@ -172,7 +172,10 @@ export function setupDiagram(): void {
     }
     // 点到原文词：记为「词典」页要查的词（不切页签），选子句照旧
     const word = (event.target as Element | null)?.closest?.<HTMLElement>('#canvas [data-id], #textCard .tok[data-id]');
-    if (word && !getSelection()?.toString()) state.setDictWord(word.dataset.id!);
+    // 点到有词级对照的中文（data-w）：查它译的原文词（几个词合译时查第一个）
+    const aligned = word ? null : (event.target as Element | null)?.closest?.<HTMLElement>('#canvas [data-w], #textCard [data-w]');
+    const dictId = word?.dataset.id ?? aligned?.dataset.w!.split(' ')[0];
+    if (dictId && !getSelection()?.toString()) state.setDictWord(dictId);
     const poem = poemOf(event.target);
     if (poem?.clauseId) {
       state.select(poem.clauseId);

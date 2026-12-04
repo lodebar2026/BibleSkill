@@ -66,7 +66,8 @@ test('挂接：连线从首词指到母句里被修饰的词；修饰名词的�
   const [main, relative] = data.clauses;
   assert.equal(main.parentId, null);
   assert.equal(main.label, '主句');
-  assert.deepEqual(main.gist, [{ text: '直到另一个王兴起治理埃及，' }]);
+  // 有词级对照的中文单独成段，带所译原文词的 id（w）
+  assert.deepEqual(main.gist, [{ text: '直到另一个' }, { text: '王', w: 'n44007018004' }, { text: '兴起治理埃及，' }]);
   assert.deepEqual(relative.gist, [{ text: '他', added: true, note: '补出主语' }, { text: '不认识约瑟。' }]);
   assert.equal(relative.parentId, '44007018a');
   assert.equal(relative.targetWordId, 'n44007018004');
@@ -79,8 +80,11 @@ test('挂接：连线从首词指到母句里被修饰的词；修饰名词的�
   assert.equal(data.literalness, '第 3 档「平衡」');
   // 页首段落：整句的说明在句末标点前放注标
   // 片段记着出自哪一行、行内从哪起（句末标点从注标后接着算）
-  assert.deepEqual(data.verses[0].translation.map((part) => [part.row, part.at]), [['44007018a', 0], [undefined, undefined], ['44007018a', 12], ['44007018b', 0], ['44007018b', 1]]);
-  assert.deepEqual(data.verses.map((verse) => bare(verse.translation)), [[{ text: '直到另一个王兴起治理埃及' }, { text: '', marker: true, note: '取状语' }, { text: '，' },
+  assert.deepEqual(data.verses[0].translation.map((part) => [part.row, part.at]), [
+    ['44007018a', 0], ['44007018a', 5], ['44007018a', 6], [undefined, undefined], ['44007018a', 12], ['44007018b', 0], ['44007018b', 1],
+  ]);
+  assert.deepEqual(data.verses.map((verse) => bare(verse.translation)), [[
+    { text: '直到另一个' }, { text: '王', w: 'n44007018004' }, { text: '兴起治理埃及' }, { text: '', marker: true, note: '取状语' }, { text: '，' },
     { text: '他', added: true, note: '补出主语' }, { text: '不认识约瑟。' }]]);
 });
 
@@ -106,11 +110,13 @@ test('页首段落的译注：有说明的译法按 at 标在文字上（跨补�
   ];
   const data = buildDiagram({ title: '使徒行传 7:18', isOT: false, clauses: CLAUSES, texts, tokens: TOKENS, morphExpansion: () => null });
   assert.deepEqual(bare(data.verses[0].translation), [
-    { text: '直到' }, { text: '另一个王', wordNote: '照 NA28', wordSource: 'βασιλεὺς ἕτερος' }, { text: '兴起治理埃及' }, { text: '', marker: true, note: 'ἄχρι（不译）：并入“直到”' }, { text: '，' },
-    { text: '他', added: true, note: '补出主语', wordNote: '演示跨段', wordSource: 'Ἰωσήφ' }, { text: '不认识', wordNote: '演示跨段', wordSource: 'Ἰωσήφ' }, { text: '约瑟。' },
+    { text: '直到' }, { text: '另一个王', wordNote: '照 NA28', wordSource: 'βασιλεὺς ἕτερος', w: 'n44007018004 n44007018005' }, { text: '兴起治理埃及' },
+    { text: '', marker: true, note: 'ἄχρι（不译）：并入“直到”' }, { text: '，' },
+    { text: '他', added: true, note: '补出主语', wordNote: '演示跨段', wordSource: 'Ἰωσήφ', w: 'n44007018012' },
+    { text: '不认识', wordNote: '演示跨段', wordSource: 'Ἰωσήφ', w: 'n44007018012' }, { text: '约瑟。' },
   ]);
   // 框头的大意不带译注（框头另有「注 N」）
-  assert.deepEqual(data.clauses[0].gist, [{ text: '直到另一个王兴起治理埃及，' }]);
+  assert.deepEqual(data.clauses[0].gist, [{ text: '直到' }, { text: '另一个王', w: 'n44007018004 n44007018005' }, { text: '兴起治理埃及，' }]);
 });
 
 test('备注里的子句 id 写成「章:节+字母」，词 id 写成原文；普通数字、带连字符的范围不动', () => {
@@ -146,7 +152,7 @@ test('常规说明：过渡用的 וַיְהִי 译作 ∅ 的说明只列在�
   const data = buildDiagram({ title: '', isOT: true, clauses, texts, tokens, morphExpansion: () => null });
   assert.equal(data.words[tokens[1].id].renderingNote, undefined);
   assert.deepEqual(data.clauses[0].records.map((record) => record.tag).filter((tag) => tag !== '异文'), ['用词（常规）', '用词']);
-  assert.deepEqual(bare(data.verses[0].translation), [{ text: '在那' }, { text: '时候', wordNote: '指那段时期', wordSource: 'בָּעֵת' }, { text: '，' }]);
+  assert.deepEqual(bare(data.verses[0].translation), [{ text: '在那' }, { text: '时候', wordNote: '指那段时期', wordSource: 'בָּעֵת', w: 'o010380000031' }, { text: '，' }]);
 });
 
 test('常见说明：同一个词同样译法，本图里写了 3 处以上说明、或全卷常见（commonNotes）的，只列详情，不标', () => {
@@ -807,7 +813,7 @@ test('段落：节中段首（18b 起新段、带标题）——子句带 paragr
   assert.deepEqual(data.clauses.map((item) => item.paragraph), [{ title: null }, { title: '新王' }]);
   assert.deepEqual(data.verses[0].paragraphs, [
     { title: null, wordId: 'n44007018001', at: 0 },
-    { title: '新王', wordId: 'n44007018008', at: 3 }, // 18a 译文带句末注标，占三段
+    { title: '新王', wordId: 'n44007018008', at: 5 }, // 18a 译文按词级对照切开、带句末注标，占五段
   ]);
   assert.deepEqual(build().verses[0].paragraphs, []);
   assert.equal(build().clauses[0].paragraph, null);

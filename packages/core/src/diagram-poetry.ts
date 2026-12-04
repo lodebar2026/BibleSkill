@@ -5,6 +5,7 @@
 import { clauseWords } from './clause-words.js';
 import type { Token } from './db.js';
 import type { ChipRole, DiagramClause, DiagramText } from './diagram.js';
+import { coverCuts, wordCover } from './diagram-align.js';
 import { parseTokenRange } from './ids.js';
 import { acrosticLetters, colaById, colonGender, type Colon } from './poetry.js';
 import { PATTERN_ORDER_LABELS, patternSummary, strophePattern } from './poetry-pattern.js';
@@ -74,21 +75,38 @@ export type DiagramPoetry = {
   acrostic: Record<string, string>;
 };
 
-/** 一句译文按换行切成几行（补词标记保留）。 */
-function textLines(text: ClauseText): DiagramText[] {
+/** 一句译文按换行切成几行（补词标记保留），各段按词级对照切开、带所译的原文词（w）。 */
+function textLines(text: ClauseText, tokens: Token[]): DiagramText[] {
+  const segments = parseFormatted(text.formatted);
+  const cover = wordCover(text, segments.map((segment) => segment.text).join(''), tokens);
   const lines: DiagramText[] = [[]];
-  for (const segment of parseFormatted(text.formatted)) {
-    segment.text.split('\n').forEach((piece, index) => {
-      if (index > 0) {
-        lines.push([]);
-      }
-      const value = piece.trim();
-      if (value) {
-        lines.at(-1)!.push(segment.styleName === ADDED_STYLE ? { text: value, added: true, ...(segment.note ? { note: segment.note } : {}) } : { text: value });
-      }
-    });
+  let offset = 0;
+  for (const segment of segments) {
+    const cuts = coverCuts(cover, offset, offset + segment.text.length);
+    for (let i = 0; i + 1 < cuts.length; i += 1) {
+      segment.text.slice(cuts[i] - offset, cuts[i + 1] - offset).split('\n').forEach((value, index) => {
+        if (index > 0) {
+          lines.push([]);
+        }
+        if (value) {
+          lines.at(-1)!.push({
+            text: value,
+            ...(segment.styleName === ADDED_STYLE ? { added: true as const, ...(segment.note ? { note: segment.note } : {}) } : {}),
+            ...(cover[cuts[i]] ? { w: cover[cuts[i]] } : {}),
+          });
+        }
+      });
+    }
+    offset += segment.text.length;
   }
-  return lines;
+  // 行首、行尾的空白去掉（原先逐段 trim；切细后只修两头，段间空格保留）
+  return lines.map((line) => {
+    if (line.length > 0) {
+      line[0] = { ...line[0], text: line[0].text.trimStart() };
+      line[line.length - 1] = { ...line.at(-1)!, text: line.at(-1)!.text.trimEnd() };
+    }
+    return line.filter((part) => part.text);
+  });
 }
 
 /** 诗行的简写：节.行，如 3.2。 */
@@ -237,7 +255,7 @@ export function buildPoetryView(input: PoetryViewInput): DiagramPoetry | undefin
       if (lineIds.length === 0) {
         return;
       }
-      const lines = textLines(textByKey.get(group[0])!);
+      const lines = textLines(textByKey.get(group[0])!, tokens);
       const parts = lines.length === lineIds.length ? lines : [lines.flat()];
       parts.forEach((part, k) => {
         const id = lineIds[Math.min(k, lineIds.length - 1)];

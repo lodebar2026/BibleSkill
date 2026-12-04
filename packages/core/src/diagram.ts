@@ -7,6 +7,7 @@
  */
 import { HEBREW_STEMS } from './clause-type.js';
 import { clauseOfWord, clauseWords, containerOf, embedSlots } from './clause-words.js';
+import { coverCuts, wordCover } from './diagram-align.js';
 import { type BibleDb, type SyntaxNode, type Token, type TokenSyntax } from './db.js';
 import { parseTokenRange } from './ids.js';
 import { chapterFromBcv, parseClauseId, toBcv, type ScriptureRange } from './ref.js';
@@ -264,6 +265,8 @@ export type DiagramText = Array<{
   text: string; added?: true; note?: string; aside?: true; wordNote?: string; wordSource?: string; marker?: true;
   /** 节的译文片段来自哪一行译文（`${bcv}${sub}`）、在该行纯文本里从哪起：对照阅读里选中译文改译时据此定位。 */
   row?: string; at?: number;
+  /** 这段中文译的原文词 id（空格分隔，按 renderings 的词级对齐）；没有对照的不给。 */
+  w?: string;
 }>;
 
 /**
@@ -278,12 +281,25 @@ export type DiagramVerse = {
   paragraphs: Array<DiagramParagraph & { wordId: string; at: number }>;
 };
 
-/** 译文分段 → DiagramText：去掉换行，只留补词的说明（主译理由在详情的记录里）。 */
-function diagramText(segments: Segment[]): DiagramText {
-  return segments.map((segment) => {
-    const text = segment.text.replace(/\s*\n\s*/g, '');
-    return segment.styleName === ADDED_STYLE ? { text, added: true as const, ...(segment.note ? { note: segment.note } : {}) } : { text };
-  }).filter((part) => part.text);
+/** 译文分段 → DiagramText：去掉换行，只留补词的说明（主译理由在详情的记录里）；按词级对照切开，各段带所译的原文词（w）。 */
+function diagramText(segments: Segment[], cover: string[]): DiagramText {
+  const parts: DiagramText = [];
+  let offset = 0;
+  for (const segment of segments) {
+    const cuts = coverCuts(cover, offset, offset + segment.text.length);
+    for (let i = 0; i + 1 < cuts.length; i += 1) {
+      const text = segment.text.slice(cuts[i] - offset, cuts[i + 1] - offset).replace(/\s*\n\s*/g, '');
+      if (text) {
+        parts.push({
+          text,
+          ...(segment.styleName === ADDED_STYLE ? { added: true as const, ...(segment.note ? { note: segment.note } : {}) } : {}),
+          ...(cover[cuts[i]] ? { w: cover[cuts[i]] } : {}),
+        });
+      }
+    }
+    offset += segment.text.length;
+  }
+  return parts;
 }
 
 /**
@@ -337,6 +353,7 @@ function surfaceOf(range: string, tokens: Token[]): string {
 function annotatedText(text: ClauseText, tokens: Token[], routine: (rendering: RenderingLike) => boolean): DiagramText {
   const segments = parseFormatted(text.formatted);
   const plain = segments.map((segment) => segment.text).join('');
+  const cover = wordCover(text, plain, tokens);
   const marks: Array<{ start: number; end: number; note: string; source: string }> = [];
   const loose: string[] = [];
   const reason = readerNote(text, segments);
@@ -357,7 +374,8 @@ function annotatedText(text: ClauseText, tokens: Token[], routine: (rendering: R
   let offset = 0;
   for (const segment of segments) {
     const end = offset + segment.text.length;
-    const cuts = [...new Set([offset, end, ...marks.flatMap((mark) => [mark.start, mark.end]).filter((at) => at > offset && at < end)])].sort((a, b) => a - b);
+    const cuts = [...new Set([...coverCuts(cover, offset, end), ...marks.flatMap((mark) => [mark.start, mark.end]).filter((at) => at > offset && at < end)])]
+      .sort((a, b) => a - b);
     for (let i = 0; i + 1 < cuts.length; i += 1) {
       const piece = segment.text.slice(cuts[i] - offset, cuts[i + 1] - offset).replace(/\s*\n\s*/g, '');
       const covering = marks.filter((mark) => mark.start <= cuts[i] && mark.end >= cuts[i + 1]);
@@ -370,6 +388,7 @@ function annotatedText(text: ClauseText, tokens: Token[], routine: (rendering: R
           at: cuts[i],
           ...(segment.styleName === ADDED_STYLE ? { added: true as const, ...(segment.note ? { note: segment.note } : {}) } : {}),
           ...(wordNote ? { wordNote, wordSource } : {}),
+          ...(cover[cuts[i]] ? { w: cover[cuts[i]] } : {}),
         });
       }
     }
@@ -1172,7 +1191,8 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     let gist: DiagramText = [];
     // 译文并进前句的子句（span 0）框头不写译文，也不另加说明
     if (text && text.translationSpan > 0) {
-      gist = [...diagramText(segments), ...(text.translationSpan > 1 ? [{ text: '（合译）', aside: true as const }] : [])];
+      const cover = wordCover(text, segments.map((segment) => segment.text).join(''), tokens);
+      gist = [...diagramText(segments, cover), ...(text.translationSpan > 1 ? [{ text: '（合译）', aside: true as const }] : [])];
     }
     const paraTitle = text ? paraTitleText(text.paraTitle) : undefined;
 

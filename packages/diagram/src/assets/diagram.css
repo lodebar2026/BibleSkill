@@ -212,6 +212,12 @@
   .w.slot { justify-content: center; }
   .w.slot .g { font-family: ui-monospace, Menlo, monospace; font-size: 13px; font-weight: 700; color: var(--ink); border: 1.5px dashed var(--muted); border-radius: 5px; padding: 0 6px; direction: ltr; }
   &.ot .w.slot .g { font-size: 13px; }
+  /* 收起的分支（只看主句、收起分支）：在母句框里按原文位置显示整段原文与译文，灰显，点它展开 */
+  .w.slot[hidden] { display: none; }
+  .w.inl { border: 1px dashed var(--muted); color: var(--muted); max-width: 32em; }
+  .w.inl .g { white-space: normal; text-align: center; }
+  .box:not(.open) .w.inl .z, .box.open .w.inl .z { display: block; color: var(--muted); white-space: normal; text-align: center; }
+  .hide-z .w.inl .z { display: none !important; }
   .box.flash { box-shadow: 0 0 0 3px var(--hl); }
   [data-stem="qal"] { --st: var(--st-qal); } [data-stem="niphal"] { --st: var(--st-niphal); } [data-stem="piel"] { --st: var(--st-piel); }
   [data-stem="hiphil"] { --st: var(--st-hiphil); } [data-stem="hithpael"] { --st: var(--st-hithpael); }

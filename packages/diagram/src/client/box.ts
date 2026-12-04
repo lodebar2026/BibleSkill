@@ -81,6 +81,7 @@ function addSlots(chip: Clause['chips'][number], ws: HTMLElement): void {
     const w = document.createElement('span');
     w.className = 'w slot';
     w.dataset.slot = slot.id;
+    w.dataset.clauses = slot.clauseIds.join(' ');
     // 只列顶层的子句（母句不在这个占位符里的），下面的从句不列：徒 9:38b 末尾是 ⟨38e⟩ 不是 ⟨38e 38f⟩；
     // 还超过两个时写成范围；悬停看全部
     const nos = slot.clauseIds.map(clauseNo);

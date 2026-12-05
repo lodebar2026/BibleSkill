@@ -134,12 +134,16 @@ function extEntry(entry: ExtEntry, level: Detail): string {
       body = `<p class="error small">${esc(article!.error)}</p>`;
     } else {
       ({ toggle, body } = translatable(`full:${entry.resource}`, entry.title, htmlToText(article!.html), `<iframe class="lx-frame" sandbox="allow-same-origin" data-frame="${esc(entry.resource)}"></iframe>`));
+      body += `<button type="button" class="link small" data-article="${esc(entry.resource)}">收起全文</button>`;
     }
   } else if (level === 'definition' && entry.definition) {
     const text = [entry.glosses.join('; '), entry.definition].filter(Boolean).join('\n\n');
     ({ toggle, body } = translatable(`def:${entry.resource}`, entry.title, entry.resource.endsWith(ZH_SUFFIX) ? '' : text, `<div class="lx-def">${esc(entry.definition)}</div>`));
   }
-  return `<article class="lx-ext"><div class="lx-ext-head"><b>${esc(entry.title)}</b> <span class="lx-glosses">${glosses}</span>${toggle}</div>${body}</article>`;
+  const name = level === 'full'
+    ? `<button type="button" class="res-title" data-article="${esc(entry.resource)}" title="${articles.has(entry.resource) ? '收起' : '展开'}全文"><b>${esc(entry.title)}</b></button>`
+    : `<b>${esc(entry.title)}</b>`;
+  return `<article class="lx-ext"><div class="lx-ext-head">${name} <span class="lx-glosses">${glosses}</span>${toggle}</div>${body}</article>`;
 }
 
 function extSection(): string {
@@ -188,7 +192,11 @@ function bind(): void {
   }
   $('[data-ext-retry]', panel())?.addEventListener('click', () => void loadExt());
   for (const button of $$<HTMLButtonElement>('[data-article]', panel())) {
-    button.addEventListener('click', () => void loadArticle(button.dataset.article!));
+    button.addEventListener('click', () => {
+      // 已展开（或正在载入）时收起；展开全文的按钮只在没展开时出现
+      const resource = button.dataset.article!;
+      if (articles.delete(resource)) render(); else void loadArticle(resource);
+    });
   }
   for (const frame of $$<HTMLIFrameElement>('iframe[data-frame]', panel())) {
     const article = articles.get(frame.dataset.frame!);

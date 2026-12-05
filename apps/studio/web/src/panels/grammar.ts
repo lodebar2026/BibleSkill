@@ -75,7 +75,7 @@ function card(item: Item): string {
   const canOpen = item.owned && state.server?.grammar?.article;
   const title = item.resourceTitle ?? item.resourceId;
   return `<article class="grammar-item${item.owned ? '' : ' unowned'}" data-key="${esc(keyOf(item))}">
-    <header><b>${esc(title)}</b><span class="spacer"></span>${item.count > 1 ? `<span class="muted small" title="这篇里讨论本节的次数">×${item.count}</span>` : ''}
+    <header>${canOpen ? `<button type="button" class="res-title" data-open title="${open ? '收起' : '展开'}正文"><b>${esc(title)}</b></button>` : `<b>${esc(title)}</b>`}<span class="spacer"></span>${item.count > 1 ? `<span class="muted small" title="这篇里讨论本节的次数">×${item.count}</span>` : ''}
       ${canOpen ? `<button type="button" class="link" data-open>${open ? '收起' : '展开'}</button>` : ''}</header>
     <p class="small">${esc(item.articleTitle || item.articleName)}</p>
     ${item.owned ? '' : '<p class="muted small">本机没有这部书</p>'}

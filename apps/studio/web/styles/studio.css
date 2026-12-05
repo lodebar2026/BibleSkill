@@ -35,7 +35,7 @@ code:where(:not(.bs-diagram *)) { font-size: 12px; background: var(--accent-bg);
 #top { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .top-center, .top-side { display: flex; align-items: center; gap: 10px; }
 .top-right { justify-content: flex-end; }
-/* 顶栏图标按钮（黑夜模式切换），样式参照 BibleTranslation 的 .theme-btn */
+/* 顶栏图标按钮（黑夜模式切换） */
 #top .icon-btn { width: 30px; height: 30px; padding: 0; flex-shrink: 0; display: grid; place-items: center; color: var(--muted); transition: background .2s, color .2s; }
 #top .icon-btn:hover { background: var(--accent-bg); color: var(--text); border-color: var(--line); }
 #top .icon-btn svg { transition: transform .3s; }

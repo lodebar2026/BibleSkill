@@ -1,4 +1,4 @@
-/* 顶栏设置按钮的弹出面板（settings.ts），样式参照 BibleTranslation 的 .gear-pop / .twk-*，颜色用本页的 */
+/* 顶栏设置按钮的弹出面板（settings.ts），颜色用本页的变量 */
 .settings { position: relative; display: flex; }
 #top .icon-btn[aria-expanded="true"] { background: var(--accent-bg); color: var(--text); }
 .settings-pop {

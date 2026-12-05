@@ -109,7 +109,7 @@ export function localLexicon(db: BibleDb, tokenId: string): LocalLexicon {
 }
 
 type RawEntry = { resource?: string; resourceTitle?: string; title?: string; glosses?: string[]; definition?: string; html?: string; notFound?: boolean; reason?: string | null };
-type RawResult = { found?: boolean; reason?: string; lexicons?: unknown; logosLexicons?: unknown };
+type RawResult = { found?: boolean; reason?: string; lexicons?: unknown };
 
 /** 扩展返回的 JSON 里取词典列表：字段名 lexicons，或扩展自己的同类字段（数组，或 {available:false, reason}）。 */
 export function parseExtResult(text: string): ExtResult {

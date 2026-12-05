@@ -1,5 +1,5 @@
 /**
- * 顶栏的黑夜模式按钮（样式参照 BibleTranslation 的 theme-btn）：给 <html> 设 data-theme="light" / "dark"，
+ * 顶栏的黑夜模式按钮：给 <html> 设 data-theme="light" / "dark"，
  * studio.css 与结构图（diagram.css）都按它换配色。选过就记在界面偏好（prefs.ts）；没选过跟随系统，系统切换时跟着变。
  */
 import { $ } from './dom.js';

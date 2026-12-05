@@ -1,6 +1,5 @@
 /* 顶栏书卷菜单（ref-picker.ts）。 */
-/* 上一章、「书名 章」、下一章合成一组：外面一圈边框与底色，里面用细线隔开。
-   样式参照 BibleTranslation 的 .ref-btn / .ref-nav，颜色用本页的 */
+/* 上一章、「书名 章」、下一章合成一组：外面一圈边框与底色，里面用细线隔开，颜色用本页的变量。 */
 .ref-picker { position: relative; display: flex; align-items: stretch; height: 32px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 .ref-picker:has(#refBtn[aria-expanded="true"]) { border-color: var(--accent); }
 .ref-picker > button { background: none; border: 0; border-radius: 0; color: var(--muted); }

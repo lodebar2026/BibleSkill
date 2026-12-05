@@ -12,8 +12,11 @@
 }
 :root[data-theme="dark"] { --bg: #16181c; --panel: #1e2126; --line: #343a42; --text: #e6e8eb; --muted: #9aa1a9; --accent: #6ea0f5; --accent-bg: #263449; --ins: #1f3a29; --del: #43231f; --pick-bg: #3d3216; --pick-fg: #f3dca0; --pick-line: #6b5524; color-scheme: dark; }
 * { box-sizing: border-box; }
+/* 正文里的希腊文、希伯来文用 SBL 字体：只覆盖两希字符的两个字体排在最前面（src/fonts.ts 给 iframe 用的是同一份） */
+@font-face { font-family: "BS Greek"; src: local("SBL Greek"), local("SBLGreek"), local("SBL BibLit"), local("SBLBibLit"); unicode-range: U+0300-036F, U+0370-03FF, U+1F00-1FFF; size-adjust: 110%; }
+@font-face { font-family: "BS Hebrew"; src: local("SBL Hebrew"), local("SBLHebrew"), local("SBL BibLit"), local("SBLBibLit"); unicode-range: U+0590-05FF, U+FB1D-FB4F; size-adjust: 115%; }
 html, body { margin: 0; height: 100%; }
-body { font: 14px/1.5 -apple-system, "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif; background: var(--bg); color: var(--text); display: flex; flex-direction: column; }
+body { font: 14px/1.5 "BS Greek", "BS Hebrew", -apple-system, "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif; background: var(--bg); color: var(--text); display: flex; flex-direction: column; }
 button:where(:not(.bs-diagram *)), input:where(:not(.bs-diagram *)), select:where(:not(.bs-diagram *)), textarea:where(:not(.bs-diagram *)) { font: inherit; color: inherit; }
 button:where(:not(.bs-diagram *)) { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
 button:hover:where(:not(.bs-diagram *)) { border-color: var(--accent); }

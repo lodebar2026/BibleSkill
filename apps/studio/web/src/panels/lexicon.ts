@@ -10,6 +10,7 @@
 import { bookById, bookFromBcv } from '@bs/core/ref';
 import { api } from '../api.js';
 import { $, $$, chapterOfBcv, esc } from '../dom.js';
+import { ORIGINAL_FONT_FACES, ORIGINAL_FONTS } from '../fonts.js';
 import { getPref, setPref } from '../prefs.js';
 import { state } from '../state.js';
 import { currentTab } from '../tabs.js';
@@ -206,7 +207,8 @@ function bind(): void {
       const height = Math.max(doc?.body?.scrollHeight ?? 0, doc?.documentElement?.scrollHeight ?? 0);
       if (height > 0) frame.style.height = `${height + 8}px`;
     });
-    frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>body{font:14px/1.6 -apple-system,"PingFang SC",sans-serif;margin:0;color:${getComputedStyle(document.body).color}}</style></head><body>${article.html}</body></html>`;
+    frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>${ORIGINAL_FONT_FACES}
+body{font:14px/1.6 ${ORIGINAL_FONTS},-apple-system,"PingFang SC",sans-serif;margin:0;color:${getComputedStyle(document.body).color}}</style></head><body>${article.html}</body></html>`;
   }
   translations.bind(panel());
 }

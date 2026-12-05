@@ -1,19 +1,24 @@
 /**
  * 「语法」页：选中子句所在那一节在语法书里被讨论的地方（扩展工具按 config.json 的 grammar 取），按讨论主题分组。
  * 本机有的书可以「展开」看正文：默认只显示提到本节的小节（如 § 113 r），「显示整篇」看全篇；本节的「章:节」高亮。
- * 正文头上「原文 | 译文」切换（translate.ts）：译文由 AI 译成中文并存盘，只看本节与整篇各译各的。
+ * 扩展给了带格式的 HTML 时照原样排版（斜体、经文出处、原文字体），没有时按纯文本分段显示，两者都按段落块切小节。
+ * 正文头上「原文 | 译文」切换（translate.ts）：译文由 AI 译成中文并存盘，翻译时格式标签换成占位符、译完还原（rich-text.ts），
+ * 只看本节与整篇各译各的。
  */
-import { grammarExcerpt, verseRefPattern, type GrammarExcerpt } from '@bs/core/grammar';
+import { grammarSections, verseRefPattern, type BlockSection } from '@bs/core/grammar';
 import { api } from '../api.js';
 import { $, $$, esc, toast } from '../dom.js';
 import { state } from '../state.js';
 import { currentTab } from '../tabs.js';
+import { blocksOf, highlightRefs, sanitize, stripMarks, toMarked } from '../rich-text.js';
 import { Translations } from '../translate.js';
 
 type Item = { type: string; group?: string; resourceId: string; resourceTitle?: string; articleName: string; articleTitle?: string; count: number; owned: boolean };
 type Result = { reference?: string; items: Item[]; glossary: Record<string, string>; error?: string };
-type Article = { title: string; text: string; error?: string };
-type Open = { article: Article | null; excerpt?: GrammarExcerpt; full: boolean };
+type Article = { title: string; text: string; html?: string; error?: string };
+/** blocks：正文的段落块（清理过、未高亮）；shown：各块高亮后的 HTML；sections：按小节字母切好的小节。 */
+type Body = { blocks: Element[]; shown: string[]; sections: BlockSection[]; matched: boolean };
+type Open = { article: Article | null; body?: Body; full: boolean };
 
 const TYPE_NAMES: Record<string, string> = { Morphology: '词法', Syntax: '句法', Discourse: '话语', Vocabulary: '词汇', Phonology: '语音', Semantics: '语义' };
 
@@ -39,34 +44,71 @@ function groups(items: Item[]): Array<[string, Item[]]> {
   return [...map].map(([type, list]) => [type, list.sort((a, b) => Number(b.owned) - Number(a.owned) || b.count - a.count)]);
 }
 
-/** 转义后把本节的「章:节」包成 <mark>（转义不动数字与冒号，可以直接在转义后的文本上找）。 */
-function highlighted(text: string): string {
-  return esc(text).replace(verseRefPattern(bcv!), (match) => `<mark>${match}</mark>`);
+/** 正文转成段落块：有 HTML 用 HTML（清理过），没有时纯文本按空行分段，每段一个 <p>。 */
+function bodyOf(article: Article): Body {
+  let root: Element;
+  if (article.html) {
+    root = sanitize(article.html);
+  } else {
+    root = document.createElement('div');
+    for (const paragraph of article.text.split(/\n\s*\n/).map((item) => item.trim()).filter(Boolean)) {
+      root.append(Object.assign(document.createElement('p'), { className: 'plain', textContent: paragraph }));
+    }
+  }
+  const blocks = blocksOf(root);
+  const sections = grammarSections(blocks.map((block) => block.textContent ?? ''), bcv!);
+  const shown = blocks.map((block) => {
+    const copy = block.cloneNode(true) as Element;
+    highlightRefs(copy, verseRefPattern(bcv!));
+    return copy.outerHTML;
+  });
+  return { blocks, shown, sections, matched: sections.some((section) => section.hit) };
 }
 
 /** 当前显示的小节（只看本节时是提到本节的那几节）。 */
-function visibleSections(open: Open): GrammarExcerpt['sections'] {
-  const { excerpt } = open;
-  return excerpt?.matched && !open.full ? excerpt.sections.filter((part) => part.hit) : excerpt?.sections ?? [];
+function visibleSections(open: Open): BlockSection[] {
+  const body = open.body!;
+  return body.matched && !open.full ? body.sections.filter((section) => section.hit) : body.sections;
 }
 
-function visibleText(open: Open): string {
-  return visibleSections(open).map((part) => (part.label ? `${part.label}\n\n${part.text}` : part.text)).join('\n\n');
+/** 交给模型翻译的内容：显示着的各小节（小节字母单独一段），格式标签换成占位符。 */
+const marked = new Map<string, ReturnType<typeof toMarked>>();
+function markedOf(key: string, open: Open): ReturnType<typeof toMarked> {
+  let value = marked.get(key);
+  if (!value) {
+    const root = document.createElement('div');
+    for (const section of visibleSections(open)) {
+      if (section.label) root.append(Object.assign(document.createElement('p'), { textContent: section.label }));
+      root.append(...section.blocks.map((index) => open.body!.blocks[index].cloneNode(true)));
+    }
+    value = toMarked(root);
+    marked.set(key, value);
+  }
+  return value;
+}
+
+/** 译文还原成带格式的 HTML 并高亮本节；占位符对不上时退回纯文字。 */
+function translatedHtml(key: string, open: Open, text: string): string {
+  const restored = markedOf(key, open).restore(text);
+  if (restored === null) return `<p class="plain">${esc(stripMarks(text))}</p><p class="muted small">（模型改动了格式标记，只显示文字）</p>`;
+  const root = document.createElement('div');
+  root.innerHTML = restored;
+  highlightRefs(root, verseRefPattern(bcv!));
+  return root.innerHTML;
 }
 
 function articleBody(open: Open, item: Item): string {
   if (!open.article) return '<p class="muted small">载入中…</p>';
-  const { article, excerpt } = open;
-  if (article.error) return `<p class="error small">${esc(article.error)} <button type="button" class="link" data-reload>重试</button></p>`;
-  const section = (label: string | null, text: string, hit: boolean) => `<div class="grammar-section${hit ? ' hit' : ''}">${label ? `<b class="label">${esc(label)}</b>` : ''}<p class="text">${highlighted(text)}</p></div>`;
-  const original = visibleSections(open).map((part) => section(part.label, part.text, part.hit && open.full)).join('');
+  const { article, body } = open;
+  if (article.error || !body) return `<p class="error small">${esc(article.error ?? '取不到正文')} <button type="button" class="link" data-reload>重试</button></p>`;
+  const original = visibleSections(open).map((section) => `<div class="grammar-section${section.hit && open.full ? ' hit' : ''}">${section.label ? `<b class="label">${esc(section.label)}</b>` : ''}${section.blocks.map((index) => body.shown[index]).join('')}</div>`).join('');
   const key = `${keyOf(item)}|${open.full ? 'full' : 'excerpt'}`;
-  const toggle = excerpt?.matched
+  const toggle = body.matched
     ? `<button type="button" class="link" data-full>${open.full ? '只看本节' : '显示整篇'}</button>`
     : '<span class="muted small">没找到提到本节的小节，显示整篇</span>';
   return `<div class="grammar-article">
     <header class="row"><b class="small">${esc(article.title || item.articleTitle || item.articleName)}</b><span class="spacer"></span>${toggle} <button type="button" class="link" data-copy>复制</button> ${translations.toggle(key)}</header>
-    ${translations.body(key, { title: article.title || item.articleTitle || '', text: visibleText(open) }, original, highlighted)}
+    <div class="grammar-body">${translations.body(key, { title: article.title || item.articleTitle || '', text: markedOf(key, open).text }, original, (text) => translatedHtml(key, open, text))}</div>
   </div>`;
 }
 
@@ -155,7 +197,7 @@ async function fetchArticle(item: Item): Promise<void> {
   const article = await api<Article>(`/api/grammar/article?resource=${encodeURIComponent(item.resourceId)}&ref=${encodeURIComponent(item.articleName)}`)
     .catch((error: Error) => ({ title: '', text: '', error: error.message }));
   if (id !== request || !opened.has(key)) return;
-  opened.set(key, { article, excerpt: article.error ? undefined : grammarExcerpt(article.text, bcv!), full: false });
+  opened.set(key, { article, body: article.error ? undefined : bodyOf(article), full: false });
   render();
 }
 
@@ -172,6 +214,7 @@ async function load(verse: number | null, refresh = false): Promise<void> {
   const id = request;
   result = null;
   opened.clear();
+  marked.clear();
   translations.clear();
   render();
   if (verse === null || !state.server?.grammar?.configured) return;

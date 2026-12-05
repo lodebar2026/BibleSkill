@@ -12,13 +12,6 @@ export type TranslateKind = 'grammar' | 'lexicon';
 type Translation = { text?: string; model?: string; cached?: boolean; error?: string };
 type Source = { title: string; text: string };
 
-/** 词典的 HTML 词条转成带分段的纯文本（给模型翻译用）。 */
-export function htmlToText(html: string): string {
-  const marked = html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|h[1-6]|tr|blockquote|section|dd|dt)>/gi, '$&\n');
-  const text = new DOMParser().parseFromString(marked, 'text/html').body.textContent ?? '';
-  return text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-}
-
 /** 已经主要是中文的内容（如简体中文版词典）不用翻译。 */
 export const mostlyChinese = (text: string) => (text.match(/[一-鿿]/g)?.length ?? 0) > text.replace(/\s/g, '').length * 0.3;
 

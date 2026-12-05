@@ -34,4 +34,5 @@ test('正文：取 title 与 text；取不到时给原因', () => {
   assert.equal(parseGrammarArticle(JSON.stringify({ notFound: true, reason: '本机没有' })).error, '本机没有');
   assert.equal(parseGrammarArticle(JSON.stringify({ available: false })).error, '取不到这篇');
   assert.deepEqual(parseGrammarArticle('plain text'), { title: '', text: 'plain text' });
+  assert.deepEqual(parseGrammarArticle(JSON.stringify({ title: 't', text: 'x', html: '<p>x</p>' })), { title: 't', text: 'x', html: '<p>x</p>' });
 });

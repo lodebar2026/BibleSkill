@@ -3,8 +3,11 @@
  * - 表头：原形、音译、Strong、本处词形、词法。
  * - UBS 语义：逐义项（语义域、简义、LN 号），本处用的义项标「本处」，列前几处出处，点了打开那一章。
  * - STEPBible 简明词典：折叠。
- * - 扩展词典（config.json 有 lexicon 时）：简义 / 释义 / 详细三档，详细档每部词典「展开全文」，在沙箱 iframe 里显示。
- * - 英文的释义、全文与 STEPBible 释义有「原文 | 译文」切换（translate.ts），译文由 AI 译成中文并存盘；中文版词典不加。
+ * - 扩展词典（config.json 有 lexicon 时）：简义 / 释义 / 详细三档。释义、详细两档列的是同一份（释义档的）词典；
+ *   详细档进来就取各部全文，在沙箱 iframe 里显示。每部词典的标题行：词典名（点了收起 / 展开）、「原文 | 译文」、「收起 / 展开」，
+ *   简义在标题下面一行，再下面是释义或全文。
+ * - 「原文 | 译文」切换（translate.ts）放在各部词典自己的标题行里，三档都有：译文由 AI 译成中文并存盘；中文版词典不加。
+ *   全文翻译时格式标签换成占位符、译完还原（rich-text.ts），格式、链接与原文字体都保留，译文直接排在面板里。
  * 面板只在可见时去取；词变了丢掉过期的结果。
  */
 import { bookById, bookFromBcv } from '@bs/core/ref';
@@ -14,7 +17,8 @@ import { ORIGINAL_FONT_FACES, ORIGINAL_FONTS } from '../fonts.js';
 import { getPref, setPref } from '../prefs.js';
 import { state } from '../state.js';
 import { currentTab } from '../tabs.js';
-import { Translations, htmlToText, mostlyChinese } from '../translate.js';
+import { sanitize, stripMarks, toMarked } from '../rich-text.js';
+import { Translations, mostlyChinese } from '../translate.js';
 
 type Sense = { id: string; code: string; gloss: string; def: string; domains: string[]; subDomains: string[]; coreDomains: string[]; refs: string[]; here: boolean; places: Array<{ bcv: number }>; verses: number };
 type Local = {
@@ -41,6 +45,10 @@ let ext: ExtResult | null = null;
 const articles = new Map<string, Article | null>();
 let request = 0;
 const translations = new Translations('lexicon', () => render());
+/** 收起的词典（resource）；换词时清空。 */
+const collapsed = new Set<string>();
+/** 各部全文清理后换成占位符的结果（翻译用），按 resource 存；换词时清空。 */
+const markedFull = new Map<string, ReturnType<typeof toMarked>>();
 
 /** 词条标题带上词，同一部词典里不同词的同样释义也分开存。 */
 const sourceTitle = (dictionary: string) => `${dictionary} · ${local?.lemma ?? ''} ${local?.strong ?? ''}`.trim();
@@ -115,36 +123,66 @@ function ubsSection(word: Local): string {
 function stepSection(word: Local): string {
   if (word.step.length === 0) return '';
   return `<section class="lx-sec"><h3>STEPBible 简明词典</h3>${word.step.map((entry) => {
-    const part = translatable(`step:${entry.strong}`, 'STEPBible', entry.definition, `<div class="lx-def">${esc(entry.definition)}</div>`);
-    return `<details${translations.touched(`step:${entry.strong}`) ? ' open' : ''}><summary><span class="o">${esc(entry.lemma)}</span> <span class="muted small">${esc(entry.strong)}</span> ${esc(entry.gloss)}</summary>`
-      + `${part.toggle ? `<div class="lx-tr-row">${part.toggle}</div>` : ''}${part.body}</details>`;
+    const key = `step:${entry.strong}`;
+    const part = translatable(key, 'STEPBible', entry.definition, `<div class="lx-def">${esc(entry.definition)}</div>`);
+    // 切换放在可折叠的标题行（summary）右侧；点它不会开合
+    return `<details class="lx-step"${translations.touched(key) ? ' open' : ''}><summary>${part.toggle}<span class="o">${esc(entry.lemma)}</span> <span class="muted small">${esc(entry.strong)}</span> ${esc(entry.gloss)}</summary>${part.body}</details>`;
   }).join('')}</section>`;
+}
+
+function fullMarked(resource: string, html: string): ReturnType<typeof toMarked> {
+  let value = markedFull.get(resource);
+  if (!value) {
+    value = toMarked(sanitize(html));
+    markedFull.set(resource, value);
+  }
+  return value;
+}
+
+/** 释义或全文（详细）；没有内容时为空。 */
+function entryBody(entry: ExtEntry, level: Detail): { toggle: string; body: string } {
+  if (level === 'definition') {
+    if (!entry.definition) return { toggle: '', body: '' };
+    const text = [entry.glosses.join('; '), entry.definition].filter(Boolean).join('\n\n');
+    return translatable(`def:${entry.resource}`, entry.title, entry.resource.endsWith(ZH_SUFFIX) ? '' : text, `<div class="lx-def">${esc(entry.definition)}</div>`);
+  }
+  const article = articles.get(entry.resource);
+  if (article === undefined || article === null) return { toggle: '', body: '<p class="muted small">载入中…</p>' };
+  if (article.error) return { toggle: '', body: `<p class="error small">${esc(article.error)} <button type="button" class="link" data-article="${esc(entry.resource)}">重试</button></p>` };
+  const original = `<iframe class="lx-frame" sandbox="allow-same-origin" data-frame="${esc(entry.resource)}"></iframe>`;
+  if (entry.resource.endsWith(ZH_SUFFIX)) return { toggle: '', body: original };
+  const marked = fullMarked(entry.resource, article.html);
+  const key = `full:${entry.resource}`;
+  if (mostlyChinese(stripMarks(marked.text))) return { toggle: '', body: original };
+  return {
+    toggle: translations.toggle(key),
+    body: translations.body(key, { title: sourceTitle(entry.title), text: marked.text }, original, (text) => {
+      const restored = marked.restore(text);
+      return restored === null
+        ? `<div class="lx-def">${esc(stripMarks(text))}</div><p class="muted small">（模型改动了格式标记，只显示文字）</p>`
+        : `<div class="lx-rich">${restored}</div>`;
+    }),
+  };
 }
 
 function extEntry(entry: ExtEntry, level: Detail): string {
   const glosses = entry.glosses.length ? esc(entry.glosses.join('；')) : '<span class="muted">—</span>';
-  let body = '';
-  let toggle = '';
-  if (level === 'full') {
-    const article = articles.get(entry.resource);
-    if (!articles.has(entry.resource)) {
-      body = `<button type="button" class="link small" data-article="${esc(entry.resource)}">展开全文</button>`;
-    } else if (article === null) {
-      body = '<p class="muted small">载入中…</p>';
-    } else if (article!.error) {
-      body = `<p class="error small">${esc(article!.error)}</p>`;
-    } else {
-      ({ toggle, body } = translatable(`full:${entry.resource}`, entry.title, htmlToText(article!.html), `<iframe class="lx-frame" sandbox="allow-same-origin" data-frame="${esc(entry.resource)}"></iframe>`));
-      body += `<button type="button" class="link small" data-article="${esc(entry.resource)}">收起全文</button>`;
-    }
-  } else if (level === 'definition' && entry.definition) {
-    const text = [entry.glosses.join('; '), entry.definition].filter(Boolean).join('\n\n');
-    ({ toggle, body } = translatable(`def:${entry.resource}`, entry.title, entry.resource.endsWith(ZH_SUFFIX) ? '' : text, `<div class="lx-def">${esc(entry.definition)}</div>`));
+  if (level === 'gloss') {
+    // 简义档：每部词典自己的「原文 | 译文」在它的标题行里，译的是这一部的简义
+    const part = entry.resource.endsWith(ZH_SUFFIX) || entry.glosses.length === 0
+      ? { toggle: '', body: `<div class="lx-glosses">${glosses}</div>` }
+      : translatable(`gloss:${entry.resource}`, entry.title, entry.glosses.join('; '), `<div class="lx-glosses">${glosses}</div>`);
+    return `<article class="lx-ext"><div class="lx-ext-head"><b>${esc(entry.title)}</b><span class="spacer"></span>${part.toggle}</div>${part.body}</article>`;
   }
-  const name = level === 'full'
-    ? `<button type="button" class="res-title" data-article="${esc(entry.resource)}" title="${articles.has(entry.resource) ? '收起' : '展开'}全文"><b>${esc(entry.title)}</b></button>`
+  const folded = collapsed.has(entry.resource);
+  const { toggle, body } = entryBody(entry, level);
+  const foldable = Boolean(body);
+  const name = foldable
+    ? `<button type="button" class="res-title" data-collapse="${esc(entry.resource)}" title="${folded ? '展开' : '收起'}"><b>${esc(entry.title)}</b></button>`
     : `<b>${esc(entry.title)}</b>`;
-  return `<article class="lx-ext"><div class="lx-ext-head">${name} <span class="lx-glosses">${glosses}</span>${toggle}</div>${body}</article>`;
+  const foldButton = foldable ? `<button type="button" class="link small" data-collapse="${esc(entry.resource)}">${folded ? '展开' : '收起'}</button>` : '';
+  return `<article class="lx-ext"><div class="lx-ext-head">${name}<span class="spacer"></span>${folded ? '' : toggle}${foldButton}</div>
+    <div class="lx-glosses">${glosses}</div>${folded ? '' : body}</article>`;
 }
 
 function extSection(): string {
@@ -153,11 +191,14 @@ function extSection(): string {
   }
   const level = detail();
   const tabs = DETAILS.map(([key, label]) => `<button type="button" data-detail="${key}" aria-pressed="${key === level}">${label}</button>`).join('');
-  let body: string;
+  let body = '';
   if (!ext) body = '<p class="muted small">载入中…</p>';
   else if (ext.error) body = `<p class="error small">${esc(ext.error)} <button type="button" class="link" data-ext-retry>重试</button></p>`;
   else if (ext.lexicons.length === 0) body = '<p class="muted small">扩展词典里没有这个词。</p>';
-  else body = dedupe(ext.lexicons).map((entry) => extEntry(entry, level)).join('');
+  if (ext?.lexicons.length && !ext.error) {
+    const list = dedupe(ext.lexicons);
+    body = list.map((entry) => extEntry(entry, level)).join('');
+  }
   return `<section class="lx-sec"><h3>扩展词典 <span class="lx-levels">${tabs}</span></h3>${body}</section>`;
 }
 
@@ -186,17 +227,23 @@ function bind(): void {
     button.addEventListener('click', () => {
       const before = detail();
       setPref(DETAIL_KEY, button.dataset.detail!);
-      // 简义与释义是两次不同的调用；详细档沿用简义的列表
-      if ((before === 'definition') !== (detail() === 'definition')) void loadExt();
-      else render();
+      // 简义与释义是两次不同的调用；详细档沿用释义档的列表（词典更全），进来就取各部全文
+      if ((before === 'gloss') !== (detail() === 'gloss')) void loadExt();
+      else {
+        render();
+        if (detail() === 'full') loadAllArticles();
+      }
     });
   }
   $('[data-ext-retry]', panel())?.addEventListener('click', () => void loadExt());
   for (const button of $$<HTMLButtonElement>('[data-article]', panel())) {
+    button.addEventListener('click', () => void loadArticle(button.dataset.article!));
+  }
+  for (const button of $$<HTMLButtonElement>('[data-collapse]', panel())) {
     button.addEventListener('click', () => {
-      // 已展开（或正在载入）时收起；展开全文的按钮只在没展开时出现
-      const resource = button.dataset.article!;
-      if (articles.delete(resource)) render(); else void loadArticle(resource);
+      const resource = button.dataset.collapse!;
+      if (!collapsed.delete(resource)) collapsed.add(resource);
+      render();
     });
   }
   for (const frame of $$<HTMLIFrameElement>('iframe[data-frame]', panel())) {
@@ -225,11 +272,19 @@ async function loadExt(): Promise<void> {
   ext = null;
   articles.clear();
   render();
-  const level = detail() === 'definition' ? 'definition' : 'gloss';
+  const level = detail() === 'gloss' ? 'gloss' : 'definition';
   const result = await api<ExtResult>(`/api/lexicon/ext?id=${encodeURIComponent(word)}&detail=${level}`).catch((error: Error) => ({ lexicons: [], error: error.message }));
   if (id !== request) return;
   ext = result;
   render();
+  if (detail() === 'full') loadAllArticles();
+}
+
+/** 详细档：还没取的全文都去取（本机的扩展很快，一起发）。 */
+function loadAllArticles(): void {
+  for (const entry of dedupe(ext?.lexicons ?? [])) {
+    if (!articles.has(entry.resource)) void loadArticle(entry.resource);
+  }
 }
 
 async function loadArticle(resource: string): Promise<void> {
@@ -252,6 +307,8 @@ async function load(wordId: string): Promise<void> {
   localError = null;
   ext = null;
   articles.clear();
+  collapsed.clear();
+  markedFull.clear();
   translations.clear();
   render();
   try {

@@ -19,7 +19,8 @@ export type GrammarItem = {
 };
 
 export type GrammarResult = { reference?: string; items: GrammarItem[]; glossary: Record<string, string>; error?: string };
-export type GrammarArticle = { title: string; text: string; error?: string };
+/** html：扩展给了带格式的正文时有（请求时带 format: 'html'，扩展不认就只给 text）。 */
+export type GrammarArticle = { title: string; text: string; html?: string; error?: string };
 
 const asText = (value: unknown) => (typeof value === 'string' ? value : undefined);
 
@@ -84,7 +85,8 @@ export function parseGrammarArticle(text: string): GrammarArticle {
   if (parsed.available === false || parsed.notFound === true) {
     return { title: asText(parsed.title) ?? '', text: '', error: asText(parsed.reason) ?? '取不到这篇' };
   }
-  return { title: asText(parsed.title) ?? '', text: asText(parsed.text) ?? '' };
+  const html = asText(parsed.html);
+  return { title: asText(parsed.title) ?? '', text: asText(parsed.text) ?? '', ...(html ? { html } : {}) };
 }
 
 export class Grammar {
@@ -127,7 +129,7 @@ export class Grammar {
     const cached = this.articles.get(key);
     if (cached) return cached;
     try {
-      const article = parseGrammarArticle(await (await this.servers.get(grammar.server)).callText(grammar.article.tool, { ...grammar.article.args, resource, ref }));
+      const article = parseGrammarArticle(await (await this.servers.get(grammar.server)).callText(grammar.article.tool, { ...grammar.article.args, resource, ref, format: 'html' }));
       if (!article.error) this.articles.set(key, article);
       return article;
     } catch (error) {

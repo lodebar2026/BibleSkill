@@ -147,9 +147,12 @@ article.grammar-item.unowned { opacity: 0.6; }
 .tr-body { margin: 4px 0; }
 .tr-text { white-space: pre-wrap; word-break: break-word; }
 .tr-meta { margin: 4px 0 0; }
-.lx-ext-head { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
-.lx-ext-head .tr-toggle { margin-left: auto; }
-.lx-tr-row { display: flex; justify-content: flex-end; margin: 2px 0; }
+.lx-ext-head { display: flex; gap: 6px; align-items: center; }
+.lx-ext > .lx-glosses { display: block; margin: 2px 0; }
+.lx-rich { margin: 4px 0; overflow-x: auto; }
+.lx-step summary .tr-toggle { float: right; }
+.grammar-body .plain { white-space: pre-wrap; word-break: break-word; margin: 4px 0; }
+.grammar-body p { margin: 4px 0; }
 
 [data-panel="chat"]:not([hidden]) { display: flex; flex-direction: column; gap: 6px; }
 #sessionSelect { width: 100%; }

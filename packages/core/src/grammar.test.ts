@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { grammarExcerpt, grammarToolHint, verseRefPattern } from './grammar.js';
+import { grammarExcerpt, grammarSections, grammarToolHint, verseRefPattern } from './grammar.js';
 
 const GEN_31_15 = 1031015;
 
@@ -35,4 +35,9 @@ test('调用说明写明工具与参数，没有正文工具时不提', () => {
   const listOnly = grammarToolHint({ server: 'ext', tool: 'refs' }, 'chat');
   assert.doesNotMatch(listOnly, /articleName/);
   assert.match(listOnly, /用户问某节的语法点/);
+});
+
+test('按块切小节：块下标不含小节字母那一块，空块跳过', () => {
+  const sections = grammarSections(['§ 1', 'a', 'x Gn 31:15', '', 'b', 'more text', 'and more'], GEN_31_15);
+  assert.deepEqual(sections.map((item) => [item.label, item.blocks, item.hit]), [[null, [0], false], ['a', [2], true], ['b', [5, 6], false]]);
 });

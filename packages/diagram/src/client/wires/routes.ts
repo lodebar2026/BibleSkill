@@ -62,6 +62,16 @@ function trunkKey(clause: Clause): string {
   return trunks.get(clause.id)!;
 }
 
+/** 与这一句的连线汇成同一条主干的子句（含它自己），按原文先后。 */
+export function trunkMembers(id: string): string[] {
+  const clause = byId.get(id);
+  if (!clause?.parentId || !byId.has(clause.parentId)) {
+    return [id];
+  }
+  const key = trunkKey(clause);
+  return D.clauses.filter((item) => item.parentId === clause.parentId && trunkKey(item) === key).map((item) => item.id);
+}
+
 // 连线指到母句里被修饰的词；嵌入子句的占位符只标原文位置，不作箭头终点
 // （徒 10:17e 修饰 ἄνδρες，与 17f 共用占位符 ⟨17e 17f⟩，曾指到占位符上，看着像指向自己）
 const targetOf = (clause: Clause, parentBox: HTMLElement) =>

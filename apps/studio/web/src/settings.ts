@@ -1,7 +1,7 @@
 /**
  * 顶栏的设置按钮与弹出面板。
  * 结构图工具栏里的选项不再显示在图上方：挂好图后把那些按钮整个搬进面板（按钮上的监听照旧有效），
- * 有开关状态的（aria-pressed）做成一行一个开关，展开 / 收起这类操作排成一组小按钮。
+ * 有开关状态的（aria-pressed，含「展开详情」）做成一行一个开关；没有开关状态的操作按钮（现在没有）排成一组小按钮。
  * 面板顶上是当前工作目录与「更换…」（main.ts 管选目录）。
  */
 import { $ } from './dom.js';
@@ -39,7 +39,7 @@ export function adoptDiagramOptions(host: HTMLElement): void {
     return row;
   });
   actions.append(...buttons.filter((item) => !item.hasAttribute('aria-pressed')));
-  body.replaceChildren(...rows, actions);
+  body.replaceChildren(...rows, ...(actions.childElementCount > 0 ? [actions] : []));
 }
 
 /** 图拆掉、没有图时调用。 */

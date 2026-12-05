@@ -115,7 +115,7 @@
   .bh .ty { font-size: 12px; font-weight: 700; color: var(--muted); border: 1.5px solid var(--muted); border-radius: 4px; padding: 0 5px; font-family: ui-monospace, Menlo, monospace; }
   .bh .mk { font-size: 11px; border-radius: 4px; padding: 0 5px; color: var(--ink); background: var(--soft); border: 1px dashed var(--muted); }
   .forest.ot-forms { padding-inline-start: 30px; }
-  .hide-forms .bh .ty, .hide-forms .bh .mk, .hide-forms #wires .spine { display: none; }
+  .hide-forms .bh .ty, .hide-forms .bh .mk, .hide-forms #wires .spine, .hide-forms #hits path[data-branch="#top"] { display: none; }
   /* 叙事主线与分支：线宽、颜色同修饰线（#wires path） */
   #wires .spine { stroke-linecap: round; }
   .forms-legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 6px; }
@@ -130,8 +130,10 @@
   #wires path.lit, svg.inner path.lit { stroke: var(--focus); stroke-width: 3.5; }
   #tips path.tip.lit, svg.inner path.tip.lit, #wires path.tip.lit { fill: var(--focus); stroke: none; }
   .box.lit { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
-  #bfold { position: absolute; display: none; font: inherit; font-size: 12px; border: 1px solid var(--muted); background: var(--panel); color: var(--ink); border-radius: 4px; padding: 1px 8px; cursor: pointer; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,.15); direction: ltr; }
-  #bfold.on { display: block; }
+  #bfold { position: absolute; display: none; gap: 4px; direction: ltr; }
+  #bfold.on { display: flex; }
+  #bfold button { font: inherit; font-size: 12px; border: 1px solid var(--muted); background: var(--panel); color: var(--ink); border-radius: 4px; padding: 1px 8px; cursor: pointer; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,.15); }
+  #bfold button[hidden] { display: none; }
   .box[hidden] { display: none; }
   /* 只有一个词的引语框架（εἰπόντες、לֵאמֹר）放在母句同一行的行尾，省竖向空间 */
   .row { display: flex; align-items: flex-start; gap: 10px 36px; flex-wrap: wrap; }

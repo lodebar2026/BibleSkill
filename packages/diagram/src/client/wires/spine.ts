@@ -6,6 +6,9 @@ import type { Layout } from './layout.js';
 
 export type Spine = { x: number; roots: Array<[number, number]> } | null;
 
+/** 主线（脊线与接头）的分支名：点它收起 / 展开所有顶层句的子分支（folds.ts）。 */
+export const TOP_BRANCH = '#top';
+
 /** 主线的位置：脊线横坐标，各主线句接头的纵坐标与框的起始边。 */
 export function spineOf(L: Layout): Spine {
   const { base, rtl, start } = L;
@@ -40,8 +43,10 @@ export function drawSpine(L: Layout, spine: Spine): void {
     return;
   }
   const { x, roots } = spine;
-  L.path(L.svg, `M${x},${roots[0][0]} L${x},${roots.at(-1)![0]}`, 'spine');
+  L.path(L.svg, `M${x},${roots[0][0]} L${x},${roots.at(-1)![0]}`, 'spine', TOP_BRANCH);
+  L.hitArea([[x, roots[0][0]], [x, roots.at(-1)![0]]], TOP_BRANCH);
   for (const [y, edge] of roots) {
-    L.path(L.svg, `M${x},${y} L${edge},${y}`, 'spine');
+    L.path(L.svg, `M${x},${y} L${edge},${y}`, 'spine', TOP_BRANCH);
+    L.hitArea([[x, y], [edge, y]], TOP_BRANCH);
   }
 }

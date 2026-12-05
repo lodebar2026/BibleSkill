@@ -5,15 +5,15 @@
 import type { DiagramData } from '@bs/core';
 import { layoutChips } from './chips.js';
 import { setupCopy } from './copy.js';
-import { $, $$, setScope } from './dom.js';
-import { resetFolds, setupFolds } from './folds.js';
+import { $, setScope } from './dom.js';
+import { foldToRoots, resetFolds, setupFolds } from './folds.js';
 import { renderForest } from './forest.js';
 import { initModel, poemMode, setPoemMode } from './model.js';
 import { renderMarks, resetMarks } from './poetry/marks.js';
 import { bindWords, resetPop, setupPop } from './pop.js';
 import { renderSkeleton } from './skeleton.js';
 import { renderText } from './text.js';
-import { setOpen, setupToolbar } from './toolbar.js';
+import { setupToolbar } from './toolbar.js';
 import { cancelRedraw, redraw } from './wires/draw.js';
 import { resetTrunks } from './wires/routes.js';
 
@@ -61,10 +61,10 @@ export function mountDiagram(host: HTMLElement, data: DiagramData, options: Moun
   setupPop();
   setupCopy();
   if (options.hash === '#open') {
-    $$('.box').forEach((box) => setOpen(box, true));
+    $('#details').click();
   }
   if (options.hash === '#roots') {
-    $('#foldAll').click();
+    foldToRoots();
   }
   return () => {
     abort.abort();

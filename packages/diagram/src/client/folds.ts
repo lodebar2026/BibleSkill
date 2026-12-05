@@ -1,12 +1,15 @@
 /**
  * 分支展开/收起：一支 = 一个子句连同它的下属。收起的支在母句框头留一个「▸ 编号」按钮，框里按原文位置显示这一支的原文与译文，点哪个都能展开。
- * 鼠标移到连线上：加亮这一支（线与子句框），在鼠标旁给出「收起」按钮。
+ * 鼠标移到连线上：加亮这一支（线与子句框），在鼠标旁给出「收起」「收起子分支」「展开分支」（整张图）；点连线同「收起子分支」（toggleTrunk）。
+ * 顶层句没有连线，点叙事主线（脊线）就收起 / 展开所有顶层句的子分支。
  */
 import { $, $$, esc, punct, zh } from './dom.js';
 import { D, byId, clauseNo, descendants, firstWord, kids, words } from './model.js';
 import { layoutChips } from './chips.js';
 import { hidePop } from './pop.js';
 import { redraw } from './wires/draw.js';
+import { trunkMembers } from './wires/routes.js';
+import { TOP_BRANCH } from './wires/spine.js';
 
 const folded = new Set<string>();
 /** 重新挂图时清掉上一张图收起的分支。 */
@@ -29,6 +32,40 @@ export function toggleKids(id: string): void {
   const all = kids.get(id)!;
   const shut = all.every((kid) => folded.has(kid));
   all.forEach((kid) => (shut ? folded.delete(kid) : folded.add(kid)));
+  applyFolds();
+}
+
+/**
+ * 收起子分支：点一条连线，与它共用同一个箭头（汇成同一条主干）的几句（同一段引语、并列的几句、角色相同的相邻几句，见 wires/routes.ts）
+ * 都留着，它们的子孙一律收起——只看这一层的几句（创 24:34a 仆人的复述、42b 他的祷告各句说了什么）。已经是这样时再点，这几句的子孙全部展开。
+ */
+function trunkOf(id: string): { keep: string[]; fold: string[] } {
+  // 叙事主线（TOP_BRANCH）：所有顶层句算一组
+  const keep = id === TOP_BRANCH ? D.clauses.filter((clause) => !clause.parentId || !byId.has(clause.parentId)).map((clause) => clause.id) : trunkMembers(id);
+  return { keep, fold: keep.flatMap((member) => kids.get(member) ?? []) };
+}
+
+/** 现在正是收起子分支的样子：共用箭头的几句都露着，它们下面的都收了。 */
+function trunkShown(id: string): boolean {
+  const { keep, fold } = trunkOf(id);
+  return fold.length > 0 && fold.every((kid) => folded.has(kid)) && keep.every((kid) => !folded.has(kid));
+}
+
+/** 共用箭头的几句下面有可收的分支时才给「收起子分支」。 */
+function hasTrunk(id: string): boolean {
+  return trunkOf(id).fold.length > 0;
+}
+
+export function toggleTrunk(id: string): void {
+  const shown = trunkShown(id);
+  const { keep, fold } = trunkOf(id);
+  keep.forEach((member) => {
+    folded.delete(member);
+    descendants(member).forEach((kid) => folded.delete(kid));
+  });
+  if (!shown) {
+    fold.forEach((kid) => folded.add(kid));
+  }
   applyFolds();
 }
 
@@ -164,7 +201,14 @@ function showBranchButton(id: string, event: MouseEvent): void {
   if (hoverBranch !== id) {
     const branchButton = $('#bfold');
     const base = $('#canvas').getBoundingClientRect();
-    branchButton.textContent = `收起 ${branchLabel(id)}`;
+    // 主线不是某一支，没有「收起」，只有收起 / 展开顶层句的子分支
+    const fold = $('[data-act="fold"]', branchButton);
+    fold.hidden = id === TOP_BRANCH;
+    fold.textContent = id === TOP_BRANCH ? '' : `收起 ${branchLabel(id)}`;
+    const trunk = $('[data-act="trunk"]', branchButton);
+    trunk.hidden = !hasTrunk(id);
+    trunk.textContent = trunkShown(id) ? '展开子分支' : '收起子分支';
+    $('[data-act="unfold"]', branchButton).hidden = folded.size === 0;
     branchButton.style.left = `${event.clientX - base.left + 8}px`;
     branchButton.style.top = `${event.clientY - base.top + 8}px`;
     branchButton.classList.add('on');
@@ -173,17 +217,26 @@ function showBranchButton(id: string, event: MouseEvent): void {
   }
 }
 
+/** 直接挂在主句上的子句（连线是顶层的线）。 */
+const onRoot = (id: string) => {
+  const parentId = byId.get(id)?.parentId;
+  return Boolean(parentId && byId.has(parentId) && !byId.get(parentId)!.parentId);
+};
+
+/** 只看顶层叙事（页面地址带 #roots 时）：整张图的主句和直接挂在主句上的子句都留着，再往下的子孙分支都收起。 */
+export function foldToRoots(): void {
+  folded.clear();
+  D.clauses.filter((clause) => onRoot(clause.id)).forEach((clause) => (kids.get(clause.id) ?? []).forEach((kid) => folded.add(kid)));
+  applyFolds();
+}
+
+/** 展开分支：整张图收起的分支全部展开。 */
+function unfoldAll(): void {
+  folded.clear();
+  applyFolds();
+}
+
 export function setupFolds(): void {
-  // 只看主句：收起主句下的每一支
-  $('#foldAll').addEventListener('click', () => {
-    folded.clear();
-    D.clauses.filter((clause) => clause.parentId && byId.has(clause.parentId) && !byId.get(clause.parentId)!.parentId).forEach((clause) => folded.add(clause.id));
-    applyFolds();
-  });
-  $('#unfoldAll').addEventListener('click', () => {
-    folded.clear();
-    applyFolds();
-  });
   // 移开连线后稍等再收，好让鼠标移到按钮上
   const branchButton = $('#bfold');
   const leaveBranch = () => {
@@ -197,10 +250,25 @@ export function setupFolds(): void {
     }
   });
   $('#hits').addEventListener('mouseout', leaveBranch);
+  // 点连线：收起 / 展开共用这个箭头的几句的子孙
+  $('#hits').addEventListener('click', (event) => {
+    const id = (event.target as Element).getAttribute?.('data-branch');
+    if (id && hasTrunk(id)) {
+      toggleTrunk(id);
+    }
+  });
   branchButton.addEventListener('mouseenter', () => clearTimeout(branchTimer));
   branchButton.addEventListener('mouseleave', leaveBranch);
-  branchButton.addEventListener('click', () => {
-    if (hoverBranch) {
+  branchButton.addEventListener('click', (event) => {
+    const act = (event.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
+    if (!hoverBranch || !act) {
+      return;
+    }
+    if (act === 'trunk') {
+      toggleTrunk(hoverBranch);
+    } else if (act === 'unfold') {
+      unfoldAll();
+    } else if (hoverBranch !== TOP_BRANCH) {
       folded.add(hoverBranch);
       applyFolds();
     }

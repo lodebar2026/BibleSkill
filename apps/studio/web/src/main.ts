@@ -15,6 +15,7 @@ import { setupChatPanel } from './panels/chat.js';
 import { setupClausePanel } from './panels/clause.js';
 import { setupComparePanel } from './panels/compare.js';
 import { setupLexiconPanel } from './panels/lexicon.js';
+import { setupGrammarPanel } from './panels/grammar.js';
 import { setupReviewPanel } from './panels/review.js';
 import { setupTranslationPanel } from './panels/translation.js';
 import { state, type ServerState } from './state.js';
@@ -127,6 +128,7 @@ async function setup(): Promise<void> {
   setupReviewPanel();
   setupComparePanel();
   setupLexiconPanel();
+  setupGrammarPanel();
   addEventListener('bs:open-verse', (event) => void openVerse((event as CustomEvent<{ bcv: number }>).detail.bcv));
   setupChatPanel();
   setupRefPicker((range) => void openRange(range));

@@ -17,7 +17,7 @@ export function openWorkspace(workdir: string): Workspace {
   }
   const config = resolveConfig({ ...process.env, BS_WORKDIR: resolved, BS_DATA_DB: '' });
   const db = new BibleDb(config.dataDb);
-  const deps = createDeps(db, new WorkFileStore(config.workdir), config.criticalText, config.models, config.lxx);
+  const deps = createDeps(db, new WorkFileStore(config.workdir), config);
   return { workdir: config.workdir, config, deps, close: () => db.close() };
 }
 

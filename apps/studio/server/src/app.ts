@@ -11,6 +11,9 @@ import { promisify } from 'node:util';
 import { loadDiagram, parseScriptureRange, type ScriptureRange } from '@bs/core';
 import { DIAGRAM_ASSETS } from '@bs/diagram';
 import { Comparison } from './compare.js';
+import { ExtServers } from './ext-servers.js';
+import { Grammar } from './grammar.js';
+import { TRANSLATE_KINDS, Translator } from './translate.js';
 import { acceptReview, applyEdit, type EditRequest } from './edit.js';
 import { Lexicon } from './lexicon.js';
 import { HttpError, openSse, readJson, sendJson, sendText } from './http.js';
@@ -22,7 +25,7 @@ import { openWorkspace, readState, writeState, type Workspace } from './workspac
 const WEB_DIR = fileURLToPath(new URL('../../web/dist/', import.meta.url));
 const STATIC: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 
-type Opened = { ws: Workspace; comparison: Comparison; lexicon: Lexicon; runner: Runner; watcher: WorkdirWatcher };
+type Opened = { ws: Workspace; ext: ExtServers; comparison: Comparison; lexicon: Lexicon; grammar: Grammar; translator: Translator; runner: Runner; watcher: WorkdirWatcher };
 
 export type StudioOptions = { token: string; workdir?: string; env?: NodeJS.ProcessEnv };
 
@@ -56,7 +59,11 @@ export function createStudio(options: StudioOptions): { server: Server; close():
       throw new HttpError(409, '还有译读或对话在跑，等它结束再换工作目录');
     }
     const ws = openWorkspace(workdir);
-    const next: Opened = { ws, comparison: new Comparison(ws, env), lexicon: new Lexicon(ws, env), runner: new Runner(ws, env), watcher: new WorkdirWatcher(ws.workdir) };
+    const ext = new ExtServers(ws.workdir, env);
+    const next: Opened = {
+      ws, ext, comparison: new Comparison(ws, ext), lexicon: new Lexicon(ws, ext), grammar: new Grammar(ws, ext), translator: new Translator(ws, env),
+      runner: new Runner(ws, env), watcher: new WorkdirWatcher(ws.workdir),
+    };
     void closeOpened(opened);
     opened = next;
     writeState({ workdir: ws.workdir });
@@ -66,8 +73,7 @@ export function createStudio(options: StudioOptions): { server: Server; close():
     if (!item) return;
     item.watcher.close();
     await item.runner.close();
-    await item.comparison.close();
-    await item.lexicon.close();
+    await item.ext.close();
     item.ws.close();
   };
   if (options.workdir) {
@@ -86,6 +92,7 @@ export function createStudio(options: StudioOptions): { server: Server; close():
     models: opened?.ws.config.models ?? null,
     comparison: opened ? { configured: opened.comparison.configured, calls: opened.comparison.calls, order: opened.ws.config.comparison?.order ?? [] } : null,
     lexicon: opened ? { configured: opened.lexicon.configured } : null,
+    grammar: opened ? { configured: opened.grammar.configured, article: opened.grammar.canFetchArticle } : null,
     busy: opened?.runner.busy ?? false,
   });
 
@@ -177,6 +184,27 @@ export function createStudio(options: StudioOptions): { server: Server; close():
         const resource = query('resource');
         if (!id || !resource) return sendJson(response, 400, { error: '缺少 id 或 resource' });
         return sendJson(response, 200, await need().lexicon.article(id, resource));
+      }
+      case 'GET /api/grammar': {
+        const bcv = Number(query('bcv'));
+        if (!bcv) return sendJson(response, 400, { error: '缺少 bcv' });
+        return sendJson(response, 200, await need().grammar.lookup(bcv, query('refresh') === '1'));
+      }
+      case 'GET /api/grammar/article': {
+        const resource = query('resource');
+        const ref = query('ref');
+        if (!resource || !ref) return sendJson(response, 400, { error: '缺少 resource 或 ref' });
+        return sendJson(response, 200, await need().grammar.article(resource, ref));
+      }
+      case 'POST /api/translate':
+      case 'POST /api/translation': {
+        const body = await readJson<{ kind?: string; title?: string; text?: string; model?: string; refresh?: boolean }>(request);
+        const kind = TRANSLATE_KINDS.find((item) => item === body.kind);
+        if (!kind) return sendJson(response, 400, { error: `kind 应为 ${TRANSLATE_KINDS.join(' / ')}` });
+        const { translator } = need();
+        return sendJson(response, 200, route === 'POST /api/translation'
+          ? translator.saved(kind, body.title ?? '', body.text ?? '')
+          : await translator.translate(kind, body.title ?? '', body.text ?? '', { model: body.model, refresh: body.refresh }));
       }
       case 'POST /api/jobs': {
         const { session, turn, open } = need().runner.startJob(await readJson<JobRequest>(request));

@@ -17,6 +17,8 @@
 #        的「对照」页用；每次调用的参数补上 {bcv}，几次调用并行、先到先显示；testament 为 ot / nt 时只在旧约 / 新约调用。
 #        "lexicon": {"server", "tool", "args"} 声明按词查学术词典的扩展工具，结构图编辑器的「词典」页用；参数补上
 #        {wordId（Macula 词 id）, detail: gloss | definition | full, resource?}，返回格式见 README「词典」。
+#        "grammar": {"server", "tool", "args"?, "article"?: {"tool", "args"?}} 声明按节反查语法书的扩展工具（参数补上 {bcv}；
+#        article 取某篇正文，参数补上 {resource, ref}），分析 briefing、结构图编辑器的「语法」页与对话用，返回格式见 README。
 # --style / --terms：个人风格（style.md）与术语偏好（terms.yaml），拷进工作目录（覆盖已有的）。
 #        不给时若 ~/.config/bibleskill/ 下有同名文件、且工作目录里还没有，就拷过去。
 # --analyze-model / --translate-model：子句分析、翻译用的模型（写进 config.json 的 models，pnpm passage 按它调用），
@@ -167,6 +169,18 @@ if (extConfig.criticalText) {
     console.log(`configured lexicon: ${extConfig.lexicon.server}/${extConfig.lexicon.tool}`);
   } else {
     delete config.lexicon;
+  }
+  fs.writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
+}
+// 可选：声明按节反查语法书的扩展工具，分析 briefing、结构图编辑器的「语法」页与对话用
+{
+  const configFile = path.join(workdir, 'config.json');
+  const config = fs.existsSync(configFile) ? JSON.parse(fs.readFileSync(configFile, 'utf8')) : {};
+  if (extConfig.grammar) {
+    config.grammar = extConfig.grammar;
+    console.log(`configured grammar: ${extConfig.grammar.server}/${extConfig.grammar.tool}${extConfig.grammar.article ? ` + ${extConfig.grammar.article.tool}` : ''}`);
+  } else {
+    delete config.grammar;
   }
   fs.writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
 }

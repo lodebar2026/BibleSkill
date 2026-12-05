@@ -13,6 +13,7 @@ export type ServerState = {
   models: { analyze: string; translate: string; chat: string } | null;
   comparison: { configured: boolean; calls: number; order: string[] } | null;
   lexicon: { configured: boolean } | null;
+  grammar: { configured: boolean; article: boolean } | null;
   busy: boolean;
 };
 

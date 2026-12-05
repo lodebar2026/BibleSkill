@@ -2,7 +2,7 @@
 import { $, $$ } from './dom.js';
 import { isCollapsed, setCollapsed } from './panes.js';
 
-export type Tab = 'clause' | 'translation' | 'review' | 'compare' | 'lexicon' | 'chat';
+export type Tab = 'clause' | 'translation' | 'review' | 'compare' | 'lexicon' | 'grammar' | 'chat';
 
 export function showTab(tab: Tab, hint?: string): void {
   if (isCollapsed('side')) setCollapsed('side', false);

@@ -27,6 +27,17 @@ export type ComparisonTool = {
 };
 
 /**
+ * 语法书反查：扩展里能按节列出语法书中讨论这一节之处的工具（install.sh --ext 的 grammar）。
+ * 列表工具参数补上 { bcv }（英文节号编码），article 是取某篇正文的工具，参数补上 { resource, ref }；格式见 README「扩展 MCP」。
+ */
+export type GrammarTool = {
+  server: string;
+  tool: string;
+  args?: Record<string, unknown>;
+  article?: { tool: string; args?: Record<string, unknown> };
+};
+
+/**
  * 各任务用哪个 CLI 与模型，写法 `<cli>:<模型>[@思考级别]`，cli 为 claude 或 agy（core/agent.ts 按它调用）。
  * chat 是结构图编辑器（studio）里对话用的模型，没写时同 analyze。
  */
@@ -48,8 +59,9 @@ export function parseModelSpec(spec: string): ModelSpec {
 /**
  * lxx：能按经文范围取七十士译本的扩展工具（ext.json 的 lxx，写法同 criticalText）；新约引用旧约时 briefing 点名让模型调用。
  * lexicon：能按词查学术词典的扩展工具（写法同 lxx），结构图编辑器的「词典」页用。
+ * grammar：按节反查语法书的扩展工具，分析 briefing、编辑器「语法」页与对话用。
  */
-export type RuntimeConfig = { workdir: string; dataDb: string; criticalText?: CriticalTextTool; lxx?: CriticalTextTool; lexicon?: CriticalTextTool; comparison?: ComparisonTool; models: TaskModels };
+export type RuntimeConfig = { workdir: string; dataDb: string; criticalText?: CriticalTextTool; lxx?: CriticalTextTool; lexicon?: CriticalTextTool; comparison?: ComparisonTool; grammar?: GrammarTool; models: TaskModels };
 
 function taskModels(value: unknown): TaskModels {
   const given = (value ?? {}) as Partial<Record<keyof TaskModels, unknown>>;
@@ -62,15 +74,18 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): RuntimeConf
   const workdir = path.resolve(env.BS_WORKDIR ?? process.cwd());
   const configPath = path.join(workdir, 'config.json');
   const config = existsSync(configPath)
-    ? JSON.parse(readFileSync(configPath, 'utf8')) as { dataDb?: unknown; criticalText?: CriticalTextTool | CriticalTextTool[]; lxx?: CriticalTextTool; lexicon?: CriticalTextTool; comparison?: ComparisonTool; models?: unknown }
+    ? JSON.parse(readFileSync(configPath, 'utf8')) as { dataDb?: unknown; criticalText?: CriticalTextTool | CriticalTextTool[]; lxx?: CriticalTextTool; lexicon?: CriticalTextTool; comparison?: ComparisonTool; grammar?: GrammarTool; models?: unknown }
     : {};
   const criticalText = [config.criticalText ?? []].flat().find((item) => item?.server && item.tool);
   const lxx = config.lxx?.server && config.lxx.tool ? config.lxx : undefined;
   const lexicon = config.lexicon?.server && config.lexicon.tool ? config.lexicon : undefined;
   const comparison = config.comparison?.server && Array.isArray(config.comparison.calls) && config.comparison.calls.length > 0 ? config.comparison : undefined;
+  const grammar = config.grammar?.server && config.grammar.tool
+    ? { ...config.grammar, article: config.grammar.article?.tool ? config.grammar.article : undefined }
+    : undefined;
   const models = taskModels(config.models);
   if (env.BS_DATA_DB) {
-    return { workdir, dataDb: path.resolve(env.BS_DATA_DB), criticalText, lxx, lexicon, comparison, models };
+    return { workdir, dataDb: path.resolve(env.BS_DATA_DB), criticalText, lxx, lexicon, comparison, grammar, models };
   }
   if (!existsSync(configPath)) {
     throw new Error(`工作目录 ${workdir} 下没有 config.json，也没有设置 BS_DATA_DB：请先运行 scripts/install.sh`);
@@ -78,5 +93,5 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): RuntimeConf
   if (typeof config.dataDb !== 'string' || config.dataDb.length === 0) {
     throw new Error(`${configPath} 缺少 dataDb`);
   }
-  return { workdir, dataDb: path.resolve(workdir, config.dataDb), criticalText, lxx, lexicon, comparison, models };
+  return { workdir, dataDb: path.resolve(workdir, config.dataDb), criticalText, lxx, lexicon, comparison, grammar, models };
 }

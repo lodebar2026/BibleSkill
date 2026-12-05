@@ -7,6 +7,7 @@ export * from './content-word.js';
 export * from './db-schema.js';
 export * from './db.js';
 export * from './config.js';
+export * from './grammar.js';
 export * from './clause-type.js';
 export * from './align.js';
 export * from './segments.js';

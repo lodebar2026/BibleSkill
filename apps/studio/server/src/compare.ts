@@ -1,8 +1,8 @@
 /**
  * 译本对照：按 config.json 的 comparison 调扩展 MCP 工具（ext.json 里登记，如私有扩展的按节取各译本），本仓库不含任何译本或来源。
- * 扩展服务器按工作目录 .mcp.json 里的配置启动一次、常驻复用；结果按 (bcv, 第几次调用) 缓存。
+ * 扩展服务器由 ExtServers 启动、常驻复用；结果按 (bcv, 第几次调用) 缓存。
  */
-import { connectExt, workdirServer, type ExtClient } from '@bs/mcp-server/ext-client';
+import type { ExtServers } from './ext-servers.js';
 import type { Workspace } from './workspace.js';
 
 export type ComparisonEntry = {
@@ -18,10 +18,9 @@ export type ComparisonEntry = {
 export type ComparisonPart = { call: number; entries: ComparisonEntry[]; reference?: string; error?: string };
 
 export class Comparison {
-  private client: Promise<ExtClient> | null = null;
   private readonly cache = new Map<string, ComparisonPart>();
 
-  constructor(private readonly ws: Workspace, private readonly env: NodeJS.ProcessEnv) {}
+  constructor(private readonly ws: Workspace, private readonly servers: ExtServers) {}
 
   get configured(): boolean {
     return Boolean(this.ws.config.comparison);
@@ -29,21 +28,6 @@ export class Comparison {
 
   get calls(): number {
     return this.ws.config.comparison?.calls.length ?? 0;
-  }
-
-  private connect(): Promise<ExtClient> {
-    const comparison = this.ws.config.comparison!;
-    if (!this.client) {
-      const server = workdirServer(this.ws.workdir, comparison.server);
-      if (!server) {
-        return Promise.reject(new Error(`工作目录 .mcp.json 里没有 ${comparison.server} 服务器：重跑 install.sh --ext`));
-      }
-      this.client = connectExt(server, { cwd: this.ws.workdir, env: this.env, name: 'bibleskill-studio' });
-      this.client.catch(() => {
-        this.client = null;
-      });
-    }
-    return this.client;
   }
 
   /** 第 call 次调用的结果；工具出错时 error 里写原因，不抛出。 */
@@ -62,7 +46,7 @@ export class Comparison {
     }
     let part: ComparisonPart;
     try {
-      const text = await (await this.connect()).callText(tool, { ...args, bcv });
+      const text = await (await this.servers.get(comparison.server)).callText(tool, { ...args, bcv });
       part = parseResult(call, text);
     } catch (error) {
       return { call, entries: [], error: (error as Error).message };
@@ -72,12 +56,6 @@ export class Comparison {
       this.cache.set(key, part);
     }
     return part;
-  }
-
-  async close(): Promise<void> {
-    const client = this.client;
-    this.client = null;
-    await client?.then((item) => item.close()).catch(() => {});
   }
 }
 

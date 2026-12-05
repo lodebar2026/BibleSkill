@@ -4,6 +4,7 @@
  * - UBS 语义：逐义项（语义域、简义、LN 号），本处用的义项标「本处」，列前几处出处，点了打开那一章。
  * - STEPBible 简明词典：折叠。
  * - 扩展词典（config.json 有 lexicon 时）：简义 / 释义 / 详细三档，详细档每部词典「展开全文」，在沙箱 iframe 里显示。
+ * - 英文的释义、全文与 STEPBible 释义有「原文 | 译文」切换（translate.ts），译文由 AI 译成中文并存盘；中文版词典不加。
  * 面板只在可见时去取；词变了丢掉过期的结果。
  */
 import { bookById, bookFromBcv } from '@bs/core/ref';
@@ -12,6 +13,7 @@ import { $, $$, chapterOfBcv, esc } from '../dom.js';
 import { getPref, setPref } from '../prefs.js';
 import { state } from '../state.js';
 import { currentTab } from '../tabs.js';
+import { Translations, htmlToText, mostlyChinese } from '../translate.js';
 
 type Sense = { id: string; code: string; gloss: string; def: string; domains: string[]; subDomains: string[]; coreDomains: string[]; refs: string[]; here: boolean; places: Array<{ bcv: number }>; verses: number };
 type Local = {
@@ -37,6 +39,16 @@ let localError: string | null = null;
 let ext: ExtResult | null = null;
 const articles = new Map<string, Article | null>();
 let request = 0;
+const translations = new Translations('lexicon', () => render());
+
+/** 词条标题带上词，同一部词典里不同词的同样释义也分开存。 */
+const sourceTitle = (dictionary: string) => `${dictionary} · ${local?.lemma ?? ''} ${local?.strong ?? ''}`.trim();
+
+/** 可翻译的一块：返回切换按钮与正文；已经是中文的不加切换。 */
+function translatable(key: string, dictionary: string, text: string, original: string): { toggle: string; body: string } {
+  if (!text.trim() || mostlyChinese(text)) return { toggle: '', body: original };
+  return { toggle: translations.toggle(key), body: translations.body(key, { title: sourceTitle(dictionary), text }, original) };
+}
 
 const detail = (): Detail => {
   const value = getPref(DETAIL_KEY);
@@ -101,21 +113,33 @@ function ubsSection(word: Local): string {
 
 function stepSection(word: Local): string {
   if (word.step.length === 0) return '';
-  return `<section class="lx-sec"><h3>STEPBible 简明词典</h3>${word.step.map((entry) => `<details><summary><span class="o">${esc(entry.lemma)}</span> <span class="muted small">${esc(entry.strong)}</span> ${esc(entry.gloss)}</summary><div class="lx-def">${esc(entry.definition)}</div></details>`).join('')}</section>`;
+  return `<section class="lx-sec"><h3>STEPBible 简明词典</h3>${word.step.map((entry) => {
+    const part = translatable(`step:${entry.strong}`, 'STEPBible', entry.definition, `<div class="lx-def">${esc(entry.definition)}</div>`);
+    return `<details${translations.touched(`step:${entry.strong}`) ? ' open' : ''}><summary><span class="o">${esc(entry.lemma)}</span> <span class="muted small">${esc(entry.strong)}</span> ${esc(entry.gloss)}</summary>`
+      + `${part.toggle ? `<div class="lx-tr-row">${part.toggle}</div>` : ''}${part.body}</details>`;
+  }).join('')}</section>`;
 }
 
 function extEntry(entry: ExtEntry, level: Detail): string {
   const glosses = entry.glosses.length ? esc(entry.glosses.join('；')) : '<span class="muted">—</span>';
   let body = '';
+  let toggle = '';
   if (level === 'full') {
     const article = articles.get(entry.resource);
-    body = articles.has(entry.resource)
-      ? (article === null ? '<p class="muted small">载入中…</p>' : article!.error ? `<p class="error small">${esc(article!.error)}</p>` : `<iframe class="lx-frame" sandbox="allow-same-origin" data-frame="${esc(entry.resource)}"></iframe>`)
-      : `<button type="button" class="link small" data-article="${esc(entry.resource)}">展开全文</button>`;
+    if (!articles.has(entry.resource)) {
+      body = `<button type="button" class="link small" data-article="${esc(entry.resource)}">展开全文</button>`;
+    } else if (article === null) {
+      body = '<p class="muted small">载入中…</p>';
+    } else if (article!.error) {
+      body = `<p class="error small">${esc(article!.error)}</p>`;
+    } else {
+      ({ toggle, body } = translatable(`full:${entry.resource}`, entry.title, htmlToText(article!.html), `<iframe class="lx-frame" sandbox="allow-same-origin" data-frame="${esc(entry.resource)}"></iframe>`));
+    }
   } else if (level === 'definition' && entry.definition) {
-    body = `<div class="lx-def">${esc(entry.definition)}</div>`;
+    const text = [entry.glosses.join('; '), entry.definition].filter(Boolean).join('\n\n');
+    ({ toggle, body } = translatable(`def:${entry.resource}`, entry.title, entry.resource.endsWith(ZH_SUFFIX) ? '' : text, `<div class="lx-def">${esc(entry.definition)}</div>`));
   }
-  return `<article class="lx-ext"><div><b>${esc(entry.title)}</b> <span class="lx-glosses">${glosses}</span></div>${body}</article>`;
+  return `<article class="lx-ext"><div class="lx-ext-head"><b>${esc(entry.title)}</b> <span class="lx-glosses">${glosses}</span>${toggle}</div>${body}</article>`;
 }
 
 function extSection(): string {
@@ -176,6 +200,7 @@ function bind(): void {
     });
     frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>body{font:14px/1.6 -apple-system,"PingFang SC",sans-serif;margin:0;color:${getComputedStyle(document.body).color}}</style></head><body>${article.html}</body></html>`;
   }
+  translations.bind(panel());
 }
 
 /** 打开出处所在的那一章（已在当前范围里时只滚到那一节）。 */
@@ -217,6 +242,7 @@ async function load(wordId: string): Promise<void> {
   localError = null;
   ext = null;
   articles.clear();
+  translations.clear();
   render();
   try {
     const result = await api<Local>(`/api/lexicon?id=${encodeURIComponent(wordId)}`);

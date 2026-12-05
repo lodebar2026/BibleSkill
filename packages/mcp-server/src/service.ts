@@ -19,6 +19,7 @@ import {
   LITERALNESS_LEVELS,
   effectiveClauseOrder,
   formattedMarkup,
+  grammarToolHint,
   isContentWord,
   isMeaningBased,
   parseSegments,
@@ -32,6 +33,7 @@ import {
   type ParagraphBreak,
   type ParagraphStart,
   type CriticalTextTool,
+  type GrammarTool,
   type TaskModels,
   type ClauseEntity,
   type HistoryOrigin,
@@ -76,11 +78,15 @@ export { migrateSegments } from './migrate.js';
 export { listForReview, markReviewed, refreshReviewReasons, type ReviewEntry } from './clause-review.js';
 export type { ReviewIssue } from './review.js';
 
-export type Deps = { db: BibleDb; store: WorkFileStore; memory: RenderingMemoryIndex; criticalText?: CriticalTextTool; lxx?: CriticalTextTool; models?: TaskModels };
+export type Deps = { db: BibleDb; store: WorkFileStore; memory: RenderingMemoryIndex; criticalText?: CriticalTextTool; lxx?: CriticalTextTool; grammar?: GrammarTool; models?: TaskModels };
 
-export function createDeps(db: BibleDb, store: WorkFileStore, criticalText?: CriticalTextTool, models?: TaskModels, lxx?: CriticalTextTool): Deps {
+/** 工作目录 config.json 里声明的扩展工具与模型（resolveConfig 的结果），都可以没有。 */
+export type DepsOptions = Pick<Deps, 'criticalText' | 'lxx' | 'grammar' | 'models'>;
+
+export function createDeps(db: BibleDb, store: WorkFileStore, options: DepsOptions = {}): Deps {
   db.setMorphOverrides(() => store.morphOverrides.current());
-  return { db, store, memory: new RenderingMemoryIndex(store, db), criticalText, lxx, models };
+  const { criticalText, lxx, grammar, models } = options;
+  return { db, store, memory: new RenderingMemoryIndex(store, db), criticalText, lxx, grammar, models };
 }
 
 function groupByVerse(tokens: Token[]): Map<number, Token[]> {
@@ -362,6 +368,7 @@ export async function buildAnalysisBriefing(deps: Deps, range: ScriptureRange, o
     range: `${range.bookName} ${verseLabel(range.startBcv)}-${verseLabel([...verses.keys()].at(-1)!)}`,
     language: range.isOT ? 'hebrew/aramaic' : 'greek',
     baseText: baseTextNote(deps, range, disputes),
+    grammarRefs: deps.grammar ? grammarToolHint(deps.grammar, 'analyze') : undefined,
     disputes: disputesBriefing(disputes),
     tokens: tokensTsv(verses),
     morphLegend: morphLegend(deps, verses),

@@ -5,7 +5,7 @@
  *   只把词换成 Macula 词 id 传过去，并把返回的 `{ lexicons: [{ resource, title, glosses, definition? }] }` 原样转给页面。
  */
 import type { BibleDb, LexiconSense, Token } from '@bs/core';
-import { connectExt, workdirServer, type ExtClient } from '@bs/mcp-server/ext-client';
+import type { ExtServers } from './ext-servers.js';
 import type { Workspace } from './workspace.js';
 
 /** places：前几节（英文节号）；verses：出处共几节。 */
@@ -153,10 +153,9 @@ export function parseExtArticle(resource: string, text: string): ExtArticle {
 }
 
 export class Lexicon {
-  private client: Promise<ExtClient> | null = null;
   private readonly cache = new Map<string, string>();
 
-  constructor(private readonly ws: Workspace, private readonly env: NodeJS.ProcessEnv) {}
+  constructor(private readonly ws: Workspace, private readonly servers: ExtServers) {}
 
   get configured(): boolean {
     return Boolean(this.ws.config.lexicon);
@@ -164,21 +163,6 @@ export class Lexicon {
 
   local(tokenId: string): LocalLexicon {
     return localLexicon(this.ws.deps.db, tokenId);
-  }
-
-  private connect(): Promise<ExtClient> {
-    const lexicon = this.ws.config.lexicon!;
-    if (!this.client) {
-      const server = workdirServer(this.ws.workdir, lexicon.server);
-      if (!server) {
-        return Promise.reject(new Error(`工作目录 .mcp.json 里没有 ${lexicon.server} 服务器：重跑 install.sh --ext`));
-      }
-      this.client = connectExt(server, { cwd: this.ws.workdir, env: this.env, name: 'bibleskill-studio' });
-      this.client.catch(() => {
-        this.client = null;
-      });
-    }
-    return this.client;
   }
 
   /** 调扩展；只缓存成功的结果。 */
@@ -194,7 +178,7 @@ export class Lexicon {
     const key = JSON.stringify([wordId, extra]);
     const cached = this.cache.get(key);
     if (cached !== undefined) return cached;
-    const text = await (await this.connect()).callText(lexicon.tool, { ...lexicon.args, wordId, ...extra });
+    const text = await (await this.servers.get(lexicon.server)).callText(lexicon.tool, { ...lexicon.args, wordId, ...extra });
     if (ok(text)) this.cache.set(key, text);
     return text;
   }
@@ -213,11 +197,5 @@ export class Lexicon {
     } catch (error) {
       return { resource, title: resource, html: '', error: (error as Error).message };
     }
-  }
-
-  async close(): Promise<void> {
-    const client = this.client;
-    this.client = null;
-    await client?.then((item) => item.close()).catch(() => {});
   }
 }

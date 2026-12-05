@@ -11,6 +11,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  grammarToolHint,
   TASK_SKILLS,
   bcvToLabel,
   chapterFromBcv,
@@ -596,6 +597,7 @@ export class Runner {
       analyzeSkill: skill('bible-analyze'),
       translateSkill: skill('bible-translate'),
       reviewSkill: skill('bible-review'),
+      grammar: this.ws.config.grammar ? `## 语法书\n\n${grammarToolHint(this.ws.config.grammar, 'chat')}\n\n` : '',
       context,
       message: turn.request,
     };

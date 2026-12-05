@@ -26,6 +26,10 @@
       "types": "./dist/segments.d.ts",
       "import": "./dist/segments.js"
     },
+    "./grammar": {
+      "types": "./dist/grammar.d.ts",
+      "import": "./dist/grammar.js"
+    },
     "./clause-words": {
       "types": "./dist/clause-words.d.ts",
       "import": "./dist/clause-words.js"

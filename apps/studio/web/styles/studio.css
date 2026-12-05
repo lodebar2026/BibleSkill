@@ -120,6 +120,30 @@ details.versions > label { display: none; gap: 4px; font-size: 12px; }
 details.versions[open] { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; position: absolute; right: 12px; z-index: 2; max-height: 60vh; overflow: auto; }
 details.versions summary { cursor: pointer; color: var(--accent); }
 
+.grammar-group h4 { margin: 10px 0 4px; }
+article.grammar-item { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; margin-bottom: 6px; }
+article.grammar-item header { display: flex; gap: 6px; align-items: baseline; }
+article.grammar-item > p { margin: 2px 0 0; }
+article.grammar-item.unowned { opacity: 0.6; }
+.grammar-article { border-top: 1px dashed var(--line); margin-top: 6px; padding-top: 4px; }
+.grammar-article header { gap: 8px; }
+.grammar-section { margin: 4px 0; }
+.grammar-section .label { color: var(--accent); margin-right: 4px; }
+.grammar-section .text { display: inline; white-space: pre-wrap; word-break: break-word; }
+.grammar-section.hit { border-left: 3px solid var(--accent); padding-left: 6px; }
+.grammar-section mark { background: var(--accent-bg); color: inherit; border-radius: 2px; }
+
+/* 原文 / 译文切换（translate.ts），语法、词典两页共用 */
+.tr-toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; vertical-align: middle; }
+.tr-toggle button { border: none; border-radius: 0; padding: 1px 8px; font-size: 12px; background: none; }
+.tr-toggle button[aria-pressed="true"] { background: var(--accent-bg); color: var(--accent); }
+.tr-body { margin: 4px 0; }
+.tr-text { white-space: pre-wrap; word-break: break-word; }
+.tr-meta { margin: 4px 0 0; }
+.lx-ext-head { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.lx-ext-head .tr-toggle { margin-left: auto; }
+.lx-tr-row { display: flex; justify-content: flex-end; margin: 2px 0; }
+
 [data-panel="chat"]:not([hidden]) { display: flex; flex-direction: column; gap: 6px; }
 #sessionSelect { width: 100%; }
 #turns { flex: 1; overflow: auto; min-height: 120px; }

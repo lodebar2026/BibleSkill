@@ -1,10 +1,10 @@
 /**
  * studio 服务：token、参数校验、编辑接口的版本冲突、对话一轮的改动与撤销。
- * 不调真模型：PATH 里放一个假的 claude，直接改工作目录的译文文件并输出 stream-json。
+ * 不调真模型：BS_ACP_CLAUDE 指向一个假的 ACP agent，直接改工作目录的译文文件、报工具调用与文字。
  * 需要 data/bible.sqlite（pnpm data:build）；没有时跳过。
  */
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -59,24 +59,48 @@ before(async () => {
     mkdirSync(path.join(workdir, '.claude/skills', skill), { recursive: true });
     writeFileSync(path.join(workdir, '.claude/skills', skill, 'SKILL.md'), `---\nname: ${skill}\n---\n${skill} 的说明`);
   }
-  // 假 claude：把 1:1a 改成「太初」，版本号加一（模拟模型经 MCP 写入）
-  const bin = path.join(dir, 'bin');
-  mkdirSync(bin);
-  writeFileSync(path.join(bin, 'claude'), `#!${process.execPath}
-const fs = require('fs');
-const file = process.cwd() + '/${BOOK}/ch01/clauses.json';
-const rows = JSON.parse(fs.readFileSync(file, 'utf8'));
-rows[0].formatted = JSON.stringify([{ text: '太初' }]);
-rows[0].version += 1;
-fs.writeFileSync(file, JSON.stringify(rows));
-console.log(JSON.stringify({ type: 'system', session_id: 's1' }));
-console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'tu1', name: 'mcp__bibleskill__submit_translation', input: { bookName: '${BOOK}' } }] } }));
-console.log(JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'tu1', content: [{ type: 'text', text: '已保存 1 行' }] }] } }));
-console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: '改好了' }] } }));
-console.log(JSON.stringify({ type: 'result', is_error: false, session_id: 's1', duration_ms: 1500, usage: { input_tokens: 10, cache_read_input_tokens: 90, output_tokens: 5 } }));
+  // 假的 ACP agent（claude）：每轮把 1:1a 改成「太初」、版本号加一（模拟模型经 MCP 写入），报一次工具调用、一段文字与用量；
+  // 收到的每轮提示词记到 prompts.jsonl。session 只在这个进程里有，resume 不认识的 id 报错
+  const fake = path.join(dir, 'fake-acp.mjs');
+  writeFileSync(fake, `
+import fs from 'node:fs';
+import readline from 'node:readline';
+const sessions = new Set();
+let count = 0;
+const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\\n');
+const update = (sessionId, update) => send({ method: 'session/update', params: { sessionId, update } });
+const configOptions = [{ id: 'model', category: 'model', type: 'select', currentValue: 'sonnet', options: [{ value: 'sonnet' }, { value: 'opus' }] }];
+readline.createInterface({ input: process.stdin }).on('line', (line) => {
+  const { id, method, params } = JSON.parse(line);
+  if (id === undefined) return;
+  if (method === 'initialize') return send({ id, result: { protocolVersion: 1, agentCapabilities: { loadSession: false, sessionCapabilities: { resume: {}, close: {} } } } });
+  if (method === 'session/new') {
+    const sessionId = 's' + (++count);
+    sessions.add(sessionId);
+    return send({ id, result: { sessionId, configOptions } });
+  }
+  if (method === 'session/resume') return sessions.has(params.sessionId) ? send({ id, result: { configOptions } }) : send({ id, error: { code: -32002, message: 'not found' } });
+  if (method === 'session/set_config_option') return send({ id, result: { configOptions } });
+  if (method === 'session/close') return send({ id, result: {} });
+  if (method === 'session/prompt') {
+    const text = params.prompt.map((block) => block.text).join('');
+    fs.appendFileSync(${JSON.stringify(path.join(dir, 'prompts.jsonl'))}, JSON.stringify({ sessionId: params.sessionId, text }) + '\\n');
+    const file = process.cwd() + '/${BOOK}/ch01/clauses.json';
+    const rows = JSON.parse(fs.readFileSync(file, 'utf8'));
+    rows[0].formatted = JSON.stringify([{ text: '太初' }]);
+    rows[0].version += 1;
+    fs.writeFileSync(file, JSON.stringify(rows));
+    update(params.sessionId, { sessionUpdate: 'tool_call', toolCallId: 'tu1', name: 'mcp__bibleskill__submit_translation', title: 'submit', status: 'pending', rawInput: {} });
+    update(params.sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 'tu1', rawInput: { bookName: '${BOOK}' } });
+    update(params.sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 'tu1', status: 'completed', rawOutput: [{ type: 'text', text: '已保存 1 行' }] });
+    update(params.sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '改好了' } });
+    update(params.sessionId, { sessionUpdate: 'session_info_update', title: '标题 ' + params.sessionId });
+    return send({ id, result: { stopReason: 'end_turn', usage: { inputTokens: 10, outputTokens: 5, cachedReadTokens: 90, totalTokens: 105 } } });
+  }
+  send({ id, error: { code: -32601, message: 'method not found' } });
+});
 `);
-  chmodSync(path.join(bin, 'claude'), 0o755);
-  const studio = createStudio({ token: TOKEN, workdir, env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+  const studio = createStudio({ token: TOKEN, workdir, env: { ...process.env, BS_ACP_CLAUDE: `${process.execPath} ${fake}` } });
   close = studio.close;
   await new Promise<void>((resolve) => studio.server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${(studio.server.address() as AddressInfo).port}`;
@@ -175,14 +199,17 @@ test('对话一轮：记下改动，撤销后写回、记为 human，不能重�
   assert.equal(turn.status, 'done', turn.error);
   assert.deepEqual(turn.tools, ['mcp__bibleskill__submit_translation']);
   assert.deepEqual(turn.changes.map((change: any) => [change.key, change.before, change.after]), [['1001001a', '起初', '太初']]);
-  assert.deepEqual(turn.usage, { input: 100, output: 5, cacheRead: 90, seconds: 1.5 });
-  // 完整记录：提示词、工具调用的参数与结果、模型文字、用量
+  const { seconds, ...usage } = turn.usage;
+  assert.deepEqual(usage, { input: 100, output: 5, cacheRead: 90 });
+  assert.equal(typeof seconds, 'number');
+  // 完整记录：用的哪个模型会话、提示词、模型、工具调用的参数与结果、模型文字、用量
   const log = (await call(`/api/sessions/${started.sessionId}/log/${turn.id}`)).json as any[];
-  assert.deepEqual(log.map((entry) => entry.kind), ['prompt', 'tool', 'tool-result', 'text', 'usage']);
-  assert.match(log[0].text, /改一下/);
-  assert.deepEqual(log[1].input, { bookName: BOOK });
-  assert.equal(log[2].output, '已保存 1 行');
-  assert.equal(log[3].text, '改好了\n');
+  assert.deepEqual(log.map((entry) => entry.kind), ['log', 'prompt', 'init', 'tool', 'tool-result', 'text', 'usage']);
+  assert.match(log[1].text, /改一下/);
+  assert.equal(log[2].model, 'claude:sonnet');
+  assert.deepEqual(log[3].input, { bookName: BOOK });
+  assert.equal(log[4].output, '已保存 1 行');
+  assert.equal(log[5].text, '改好了');
   assert.equal((await call(`/api/sessions/${started.sessionId}/undo`, { turnId: turn.id })).status, 200);
   const rows = JSON.parse(readFileSync(path.join(dir, 'wd', BOOK, 'ch01', 'clauses.json'), 'utf8'));
   assert.equal(JSON.parse(rows[0].formatted)[0].text, '起初');
@@ -191,11 +218,70 @@ test('对话一轮：记下改动，撤销后写回、记为 human，不能重�
   assert.equal((await call(`/api/sessions/${started.sessionId}/undo`, { turnId: turn.id })).status, 400);
 });
 
-test('接着聊时 claude 用上一轮的会话（--resume）', { skip }, async () => {
-  const { json: first } = await call('/api/chat', { range: '创 1:1', message: '一', model: 'claude:sonnet' });
-  await waitTurn(first.sessionId, 0);
-  const { json: session } = await call(`/api/sessions/${first.sessionId}`);
-  assert.equal(session.claudeSessionId, 's1');
+/** 假 agent 收到的各轮提示词。 */
+const prompts = (): Array<{ sessionId: string; text: string }> => readFileSync(path.join(dir, 'prompts.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+
+test('同一节接着聊：用同一个模型会话，第二轮不再发开场说明；选「新开」时新开', { skip }, async () => {
+  const { json: first } = await call('/api/chat', { range: '创 1:1', message: '第一句', model: 'claude:sonnet', chapter: 1, sessionMode: 'new' });
+  const one = await waitTurn(first.sessionId, 0);
+  assert.equal(one.status, 'done', one.error);
+  assert.match(one.output, /新开模型会话/);
+  const { json: second } = await call('/api/chat', { sessionId: first.sessionId, range: '创 1:1', message: '第二句', model: 'claude:opus', chapter: 1 });
+  const two = await waitTurn(first.sessionId, 1);
+  assert.equal(two.status, 'done', two.error);
+  assert.equal(second.sessionId, first.sessionId);
+  assert.equal(two.agentSessionId, one.agentSessionId);
+  assert.match(two.output, /接着模型会话「标题 /);
+  const sent = prompts().filter((item) => item.sessionId === one.agentSessionId);
+  assert.match(sent.at(-2)!.text, /结构图编辑器里和用户对话[\s\S]*## 用户这次说\n\n第一句/);
+  assert.equal(sent.at(-1)!.text, '## 用户这次说\n\n第二句\n');
+  // 界面上看到的：这一节会接着刚才的会话，标题是模型给的
+  const view = (await call(`/api/agent-sessions?range=${encodeURIComponent('创 1:1')}&chapter=1&model=claude:sonnet`)).json;
+  assert.equal(view.pick.sessionId, one.agentSessionId);
+  assert.equal(view.pick.title, `标题 ${one.agentSessionId}`);
+  const third = await call('/api/chat', { sessionId: first.sessionId, range: '创 1:1', message: '第三句', model: 'claude:sonnet', sessionMode: 'new' });
+  assert.equal(third.status, 200);
+  const three = await waitTurn(first.sessionId, 2);
+  assert.notEqual(three.agentSessionId, one.agentSessionId);
+  // 新开的会话补上之前各轮
+  assert.match(prompts().at(-1)!.text, /## 之前各轮[\s\S]*用户：第二句/);
+});
+
+test('过了缓存期默认新开；指定会话时照样接着用', { skip }, async () => {
+  const { json: first } = await call('/api/chat', { range: '创 1:1', message: '甲', model: 'claude:sonnet', sessionMode: 'new' });
+  const one = await waitTurn(first.sessionId, 0);
+  const index = path.join(dir, 'wd', '.studio', 'agent-sessions.json');
+  const entries = JSON.parse(readFileSync(index, 'utf8'));
+  for (const entry of entries) entry.lastUsedAt = '2026-01-01T00:00:00.000Z';
+  writeFileSync(index, JSON.stringify(entries));
+  // 索引在内存里有一份：换个工作目录再打开才读到改过的文件
+  assert.equal((await call('/api/workdir', { path: path.join(dir, 'wd') })).status, 200);
+  const view = (await call(`/api/agent-sessions?range=${encodeURIComponent('创 1:1')}&model=claude:sonnet`)).json;
+  assert.equal(view.reason, 'expired');
+  await call('/api/chat', { sessionId: first.sessionId, range: '创 1:1', message: '乙', model: 'claude:sonnet' });
+  const two = await waitTurn(first.sessionId, 1);
+  assert.notEqual(two.agentSessionId, one.agentSessionId);
+  assert.match(two.output, /已过缓存期/);
+  // 指定刚才那个（换了工作目录，agent 进程重启过：resume 不认识，新开）
+  await call('/api/chat', { sessionId: first.sessionId, range: '创 1:1', message: '丙', model: 'claude:sonnet', agentSessionId: two.agentSessionId });
+  const three = await waitTurn(first.sessionId, 2);
+  assert.equal(three.agentSessionId, two.agentSessionId);
+  assert.match(three.output, /接着模型会话/);
+});
+
+test('先译读再对话：对话接着译读那一块的会话，补发开场说明', { skip }, async () => {
+  const { json } = await call('/api/jobs', { range: '创 1:1-2', steps: ['translate'], models: { translate: 'claude:sonnet' } });
+  const job = await waitTurn(json.sessionId, 0, 400);
+  assert.equal(job.status, 'done', job.error);
+  const jobSession = job.steps[0].agentSessionIds.at(-1);
+  await call('/api/chat', { sessionId: json.sessionId, range: '创 1:1-2', message: '再看看', model: 'claude:sonnet', chapter: 1 });
+  const chat = await waitTurn(json.sessionId, 1);
+  assert.equal(chat.agentSessionId, jobSession);
+  const last = prompts().at(-1)!;
+  assert.equal(last.sessionId, jobSession);
+  assert.match(last.text, /结构图编辑器里和用户对话/);
+  // 译读本身就在这个会话里，不用再补要点
+  assert.doesNotMatch(last.text, /## (之前各轮|你没参与的几轮)/);
 });
 
 test('上次关闭时还在跑的轮次：打开时标为中断，不一直显示进行中', { skip }, async () => {
@@ -241,8 +327,9 @@ test('对照阅读里问 AI：提示词带上选中的文字与所在节的现�
   const turn = await waitTurn(started.sessionId, 0);
   assert.deepEqual(turn.quote, quote);
   const log = (await call(`/api/sessions/${started.sessionId}/log/${turn.id}`)).json as any[];
-  assert.match(log[0].text, /## 用户选中的文字\n创世记 1:1 译文：「起初」/);
-  assert.match(log[0].text, /- 创世记 1:1 原文：\S+/);
-  assert.match(log[0].text, /现译：（创世记 1:1a）\S+/);
-  assert.match(log[0].text, /只回答，不要提交修改/);
+  const prompt = log.find((entry) => entry.kind === 'prompt').text;
+  assert.match(prompt, /## 用户选中的文字\n创世记 1:1 译文：「起初」/);
+  assert.match(prompt, /- 创世记 1:1 原文：\S+/);
+  assert.match(prompt, /现译：（创世记 1:1a）\S+/);
+  assert.match(prompt, /只回答，不要提交修改/);
 });

@@ -15,6 +15,7 @@ import { modelOptions } from '../models.js';
 import { state } from '../state.js';
 import { showTab } from '../tabs.js';
 import { clearQuote, pendingQuote, quoteLabel, type Quote } from '../quote.js';
+import { agentSessionChoice, refreshAgentSession, resetAgentSession } from './agent-session.js';
 
 type Change = { kind: 'clause' | 'text'; key: string; change: 'added' | 'removed' | 'changed'; before?: string; after?: string };
 type Step = { task: 'analyze' | 'translate' | 'diagram'; model?: string; status: string; startedAt?: string; endedAt?: string; error?: string; usage?: Usage };
@@ -127,6 +128,7 @@ function render(): void {
     <div id="turns">${session ? session.turns.map(turnHtml).join('') : '<p class="muted small">说说要怎么改，比如「13:41 的引语再直一点」「把 38a 的逻辑关系改成总结前文」。AI 会按 skill 的规则通过 MCP 直接改，改完结构图自动刷新，可撤销。</p>'}</div>
     <form id="chatForm" class="compose">
       <div id="quoteChip"></div>
+      <div id="agentSession" class="agent-session small"></div>
       <textarea name="message" rows="3" placeholder="要怎么改？（回车发送，Shift+回车或 Alt+回车换行）"></textarea>
       <div class="row">
         <label class="inline small" data-focus><input type="checkbox" name="focus"${state.selected ? ' checked' : ''}${state.selected ? '' : ' disabled'}> 针对 ${state.selected ? esc(clauseLabel(state.selected)) : '选中的子句'}</label>
@@ -142,6 +144,23 @@ function render(): void {
   turns.scrollTop = turns.scrollHeight;
 }
 
+/** 当前打开的章（多章范围取第一章）。 */
+const currentChapter = () => (state.data ? Math.floor(state.data.startBcv / 1000) % 1000 : undefined);
+
+/** 按此刻的选中内容与模型，重新看这一轮会接着哪个模型会话。 */
+function refreshAgent(): void {
+  const form = document.querySelector<HTMLFormElement>('#chatForm');
+  const range = session?.range ?? state.range;
+  if (!form || !range) return;
+  const quote = pendingQuote();
+  const focus = !quote && form.querySelector<HTMLInputElement>('[name="focus"]')?.checked ? state.selected ?? undefined : undefined;
+  void refreshAgentSession({
+    range, chapter: currentChapter(), focus,
+    startBcv: quote?.startBcv, endBcv: quote?.endBcv,
+    model: form.querySelector<HTMLSelectElement>('select.model')?.value || undefined,
+  });
+}
+
 /** 对照阅读里「问 AI」带来的引用：显示在输入框上方，可去掉；有引用时不再勾「针对选中的子句」。 */
 function renderQuote(): void {
   const box = $('#quoteChip');
@@ -151,6 +170,7 @@ function renderQuote(): void {
   box.querySelector('button')?.addEventListener('click', clearQuote);
   const focus = $('#chatForm [data-focus]');
   if (focus) focus.hidden = Boolean(quote);
+  refreshAgent();
   $<HTMLTextAreaElement>('#chatForm textarea').placeholder = quote ? '想问什么？（回车发送，Shift+回车或 Alt+回车换行）' : '要怎么改？（回车发送，Shift+回车或 Alt+回车换行）';
 }
 
@@ -163,7 +183,9 @@ function bind(): void {
   const textarea = $<HTMLTextAreaElement>('textarea', form);
   $<HTMLSelectElement>('select.model', form).addEventListener('change', (event) => {
     chatModel = (event.target as HTMLSelectElement).value;
+    refreshAgent();
   });
+  form.querySelector('[name="focus"]')?.addEventListener('change', refreshAgent);
   // 回车发送；Shift+回车、Alt+回车换行。输入法正在选字时的回车只是上屏，不发送
   textarea.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
@@ -193,8 +215,11 @@ function bind(): void {
       quote: pendingQuote() ?? undefined,
       focus: !pendingQuote() && data.get('focus') === 'on' ? state.selected ?? undefined : undefined,
       model: String(data.get('model') ?? '') || undefined,
+      chapter: currentChapter(),
+      ...agentSessionChoice(),
     }).then(({ sessionId }) => {
       textarea.value = '';
+      resetAgentSession();
       clearQuote();
       if (sessionId !== session?.id) return openSession(sessionId);
       return undefined;
@@ -244,6 +269,8 @@ function upsertTurn(turn: Turn): void {
   setLogStatus(turn.id, statusLine(turn));
   if (turn.status !== 'running') activity.delete(turn.id);
   const finished = previous && (previous.status === 'running') !== (turn.status === 'running');
+  // 一轮结束：它用的模型会话成了最近的，重新看下一轮接哪个
+  if (finished && turn.status !== 'running') refreshAgent();
   if ((finished || turn.undone !== previous?.undone) && (turn.changes.length > 0 || turn.undone)) {
     void state.reload().then(reloadDiagram);
   }

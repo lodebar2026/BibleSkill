@@ -34,7 +34,7 @@ test('词级对照：at 过期时重新定位；几个词合译成同一个中�
   assert.deepEqual(lex(cover), ['', '', 'o1 o2', 'o1 o2']);
 });
 
-test('词法要点：两约的词类、人称数、属格 / 连写形、体、被动、意愿式', () => {
+test('词法要点：两约的词类、人称数、属格 / 附属形、体、被动、意愿式', () => {
   assert.deepEqual(morphInfo({ id: 'o1', morph: 'HVqp3ms' }), { testament: 'ot', cls: 'verb', aspect: 'perfective', person: '3', plural: false });
   assert.equal(morphInfo({ id: 'o1', morph: 'HVqj3ms' }).volitive, true);
   assert.equal(morphInfo({ id: 'o1', morph: 'HVNi3ms' }).passive, true);
@@ -54,8 +54,8 @@ test('词法要点：两约的词类、人称数、属格 / 连写形、体、�
 
 const word = (id: string, morph: string, strong: string, glossZh: string | null = null) => ({ id, morph, strong, glossZh });
 
-test('补全：没有 rendering 的虚词按 glossZh、虚词表就近对上；连写形带出的「的」、完成体的「了」记为语法', () => {
-  // 创 1:2c 神的灵正在水面上盘旋（רוּחַ 连写形，מְרַחֶפֶת 分词）
+test('补全：没有 rendering 的虚词按 glossZh、虚词表就近对上；附属形带出的「的」、完成体的「了」记为语法', () => {
+  // 创 1:2c 神的灵正在水面上盘旋（רוּחַ 附属形，מְרַחֶפֶת 分词）
   const row = [
     word('o0', 'HC', 'H9002'), word('o1', 'HNcfsc', 'H7307G'), word('o2', 'HNcmpa', 'H0430G'), word('o3', 'HVprfsa', 'H7363B'),
     word('o4', 'HR', 'H5921A', '在~上'), word('o5', 'HNcmpc', 'H6440J'), word('o6', 'HTd', 'H9009'), word('o7', 'HNcmpa', 'H4325G'),
@@ -126,7 +126,7 @@ test('补全：多轮匹配与同义换字（אִתּוֹ「与他在一起」�
   const renderings = [{ tokens: 'o1', zh: '所有' }, { tokens: 'o2', zh: '粮食' }, { tokens: 'o3', zh: '他们' }, { tokens: 'o4', zh: '掳走' }];
   const cells2 = wordCover({ renderings }, '他们所有的粮食都掳走', row2, row2);
   assert.equal(show('他们所有的粮食都掳走', cells2), '[他=o3]{们<o3}[所有=o1]{的<o2}[粮食=o2]{都<o1}[掳走=o4]');
-  assert.deepEqual([cells2[1].k, cells2[4].k, cells2[7].k], ['复数', '连写形', '全称']);
+  assert.deepEqual([cells2[1].k, cells2[4].k, cells2[7].k], ['复数', '附属形', '全称']);
   // שָׁם「那里」前的「在」并进来
   const row3 = [word('o1', 'HD', 'H8033', '那里'), word('o2', 'HVqi3ms', 'H3427')];
   assert.equal(show('他在那里住', wordCover({ renderings: [{ tokens: 'o1', zh: '那里' }, { tokens: 'o2', zh: '住' }] }, '他在那里住', row3, row3)),

@@ -1,5 +1,5 @@
 /**
- * 词级对照用的词法要点：词类，以及会在中文里带出字来的语法特征（人称、数、属格 / 连写形、体、被动、意愿式）。
+ * 词级对照用的词法要点：词类，以及会在中文里带出字来的语法特征（人称、数、属格 / 附属形、体、被动、意愿式）。
  * 旧约是 TAHOT 的词法码（HVqp3ms、HNcmpa、HSp3ms…，亚兰文以 A 开头），新约是 Robinson 码（V-2AAI-3S、N-GPM、P-1GS…）。
  * 只认对照要用到的，认不出的归 other。
  */
@@ -20,7 +20,7 @@ export type MorphInfo = {
   genitive?: boolean;
   /** 新约名词性词与分词的格：N 主格、G 属格、D 与格、A 宾格、V 呼格。 */
   nounCase?: 'N' | 'G' | 'D' | 'A' | 'V';
-  /** 旧约连写形（construct）：后面的词是它的属格（「神的灵」的「的」由「灵」的连写形带出）。 */
+  /** 旧约附属形（construct）：后面的词是它的属格（「神的灵」的「的」由「灵」的附属形带出）。 */
   construct?: boolean;
   /** 体：完成（不定过去、完成、过去完成；qatal、wayyiqtol）、进行（现在、未完成、分词）、将来（将来；yiqtol、weqatal）。 */
   aspect?: 'perfective' | 'progressive' | 'future';

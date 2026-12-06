@@ -14,4 +14,4 @@ await build({
 });
 cpSync('web/index.html', 'web/dist/index.html');
 cpSync('web/styles', 'web/dist/styles', { recursive: true });
-cpSync('server/src/chat-prompt.md', 'server/dist/chat-prompt.md');
+cpSync('server/src/prompts', 'server/dist/prompts', { recursive: true });

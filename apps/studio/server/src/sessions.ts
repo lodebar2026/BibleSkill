@@ -26,7 +26,11 @@ export type ChunkStepStatus = TurnStatus | 'skipped';
 /** 长篇译读的一块（core/chunks.ts）：每块单独调一次模型，先分析再翻译。 */
 export type JobChunk = { range: string; verses: number; analyze?: ChunkStepStatus; translate?: ChunkStepStatus };
 
-export type JobStep = { task: StepTask; model?: string; status: TurnStatus; startedAt?: string; endedAt?: string; error?: string; output?: string; usage?: AgentUsage };
+export type JobStep = {
+  task: StepTask; model?: string; status: TurnStatus; startedAt?: string; endedAt?: string; error?: string; output?: string; usage?: AgentUsage;
+  /** 各块用的模型会话（ACP session）。 */
+  agentSessionIds?: string[];
+};
 
 /** 对照阅读里选中的一段：原文给词 id，译文给文字；起止节。 */
 export type ChatQuote = { side: 'source' | 'translation'; text: string; startBcv: number; endBcv: number; wordIds?: string[] };
@@ -46,6 +50,13 @@ export type Turn = {
   /** 对照阅读里「问 AI」带来的引用：选中的原文词或译文文字。 */
   quote?: ChatQuote;
   model?: string;
+  /** 对话发出时打开的章（挑模型会话用）。 */
+  chapter?: number;
+  /** 对话怎么挑模型会话（缺省 auto）、界面上指定的模型会话。 */
+  sessionMode?: 'continue' | 'new';
+  pickSession?: string;
+  /** 对话这一轮跑在哪个模型会话里。 */
+  agentSessionId?: string;
   steps?: JobStep[];
   /** 译读时标出解经争议。 */
   disputes?: boolean;
@@ -76,8 +87,6 @@ export type Session = {
   range: string;
   title: string;
   createdAt: string;
-  /** claude 会话 id：接着聊时 --resume。 */
-  claudeSessionId?: string;
   turns: Turn[];
 };
 

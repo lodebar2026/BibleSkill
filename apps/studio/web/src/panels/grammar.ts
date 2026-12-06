@@ -6,6 +6,7 @@
  * 只看本节与整篇各译各的。
  */
 import { grammarSections, verseRefPattern, type BlockSection } from '@bs/core/grammar';
+import { bcvToLabel } from '@bs/core/ref';
 import { api } from '../api.js';
 import { $, $$, esc, toast } from '../dom.js';
 import { state } from '../state.js';
@@ -97,6 +98,9 @@ function translatedHtml(key: string, open: Open, text: string): string {
   return root.innerHTML;
 }
 
+/** 给模型的上下文：哪部语法书、正在读哪一节。 */
+const grammarContext = (item: Item) => `语法书：${item.resourceTitle ?? item.resourceId}${bcv ? `；正在读：${bcvToLabel(bcv)}` : ''}`;
+
 function articleBody(open: Open, item: Item): string {
   if (!open.article) return '<p class="muted small">载入中…</p>';
   const { article, body } = open;
@@ -108,7 +112,7 @@ function articleBody(open: Open, item: Item): string {
     : '<span class="muted small">没找到提到本节的小节，显示整篇</span>';
   return `<div class="grammar-article">
     <header class="row"><b class="small">${esc(article.title || item.articleTitle || item.articleName)}</b><span class="spacer"></span>${toggle} <button type="button" class="link" data-copy>复制</button> ${translations.toggle(key)}</header>
-    <div class="grammar-body">${translations.body(key, { title: article.title || item.articleTitle || '', text: markedOf(key, open).text }, original, (text) => translatedHtml(key, open, text))}</div>
+    <div class="grammar-body">${translations.body(key, { title: article.title || item.articleTitle || '', text: markedOf(key, open).text, context: grammarContext(item) }, original, (text) => translatedHtml(key, open, text))}</div>
   </div>`;
 }
 

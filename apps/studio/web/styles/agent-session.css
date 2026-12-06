@@ -1,0 +1,8 @@
+/* 对话输入框上方的「模型会话」一行（panels/agent-session.ts）：这一轮接着哪个模型会话，点开改选。 */
+.agent-session:empty { display: none; }
+.agent-session .agent-line { display: block; width: 100%; text-align: left; color: inherit; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-session .agent-line:hover { color: var(--accent); }
+.agent-session .agent-list { list-style: none; margin: 4px 0; padding: 4px 8px; border-left: 3px solid var(--accent); background: var(--accent-bg); border-radius: 4px; max-height: 180px; overflow-y: auto; }
+.agent-session .agent-list li { padding: 2px 0; }
+.agent-session .agent-list button { text-align: left; color: inherit; text-decoration: none; }
+.agent-session .agent-list button:hover { color: var(--accent); }

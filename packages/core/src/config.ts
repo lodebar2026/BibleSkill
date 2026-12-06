@@ -4,6 +4,7 @@
  * - 工作目录：环境变量 BS_WORKDIR；未设置时用当前目录（CLI 启动 MCP 时 cwd 即项目目录）
  * - 数据库：环境变量 BS_DATA_DB，否则读 `<workdir>/config.json` 的 `dataDb`
  * - 模型：`config.json` 的 `models`，缺的项用 DEFAULT_MODELS
+ * - sessionReuseMinutes：studio 对话接着用上次模型会话的期限（分钟，约等于模型的提示词缓存期），默认 5；过了默认开新会话
  */
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -61,7 +62,12 @@ export function parseModelSpec(spec: string): ModelSpec {
  * lexicon：能按词查学术词典的扩展工具（写法同 lxx），结构图编辑器的「词典」页用。
  * grammar：按节反查语法书的扩展工具，分析 briefing、编辑器「语法」页与对话用。
  */
-export type RuntimeConfig = { workdir: string; dataDb: string; criticalText?: CriticalTextTool; lxx?: CriticalTextTool; lexicon?: CriticalTextTool; comparison?: ComparisonTool; grammar?: GrammarTool; models: TaskModels };
+export type RuntimeConfig = {
+  workdir: string; dataDb: string; criticalText?: CriticalTextTool; lxx?: CriticalTextTool; lexicon?: CriticalTextTool; comparison?: ComparisonTool; grammar?: GrammarTool; models: TaskModels;
+  sessionReuseMinutes: number;
+};
+
+export const DEFAULT_SESSION_REUSE_MINUTES = 5;
 
 function taskModels(value: unknown): TaskModels {
   const given = (value ?? {}) as Partial<Record<keyof TaskModels, unknown>>;
@@ -74,7 +80,7 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): RuntimeConf
   const workdir = path.resolve(env.BS_WORKDIR ?? process.cwd());
   const configPath = path.join(workdir, 'config.json');
   const config = existsSync(configPath)
-    ? JSON.parse(readFileSync(configPath, 'utf8')) as { dataDb?: unknown; criticalText?: CriticalTextTool | CriticalTextTool[]; lxx?: CriticalTextTool; lexicon?: CriticalTextTool; comparison?: ComparisonTool; grammar?: GrammarTool; models?: unknown }
+    ? JSON.parse(readFileSync(configPath, 'utf8')) as { dataDb?: unknown; criticalText?: CriticalTextTool | CriticalTextTool[]; lxx?: CriticalTextTool; lexicon?: CriticalTextTool; comparison?: ComparisonTool; grammar?: GrammarTool; models?: unknown; sessionReuseMinutes?: unknown }
     : {};
   const criticalText = [config.criticalText ?? []].flat().find((item) => item?.server && item.tool);
   const lxx = config.lxx?.server && config.lxx.tool ? config.lxx : undefined;
@@ -84,8 +90,9 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): RuntimeConf
     ? { ...config.grammar, article: config.grammar.article?.tool ? config.grammar.article : undefined }
     : undefined;
   const models = taskModels(config.models);
+  const sessionReuseMinutes = typeof config.sessionReuseMinutes === 'number' && config.sessionReuseMinutes >= 0 ? config.sessionReuseMinutes : DEFAULT_SESSION_REUSE_MINUTES;
   if (env.BS_DATA_DB) {
-    return { workdir, dataDb: path.resolve(env.BS_DATA_DB), criticalText, lxx, lexicon, comparison, grammar, models };
+    return { workdir, dataDb: path.resolve(env.BS_DATA_DB), criticalText, lxx, lexicon, comparison, grammar, models, sessionReuseMinutes };
   }
   if (!existsSync(configPath)) {
     throw new Error(`工作目录 ${workdir} 下没有 config.json，也没有设置 BS_DATA_DB：请先运行 scripts/install.sh`);
@@ -93,5 +100,5 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): RuntimeConf
   if (typeof config.dataDb !== 'string' || config.dataDb.length === 0) {
     throw new Error(`${configPath} 缺少 dataDb`);
   }
-  return { workdir, dataDb: path.resolve(workdir, config.dataDb), criticalText, lxx, lexicon, comparison, grammar, models };
+  return { workdir, dataDb: path.resolve(workdir, config.dataDb), criticalText, lxx, lexicon, comparison, grammar, models, sessionReuseMinutes };
 }

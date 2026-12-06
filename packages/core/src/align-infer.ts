@@ -5,7 +5,7 @@
  *    候选依次是 glossZh（Macula 按语境给的中文，「在~上」表示被隔开）、常见虚词表、按人称数造的代词。
  *    只在它挂靠的词（介词、连词、冠词看后面的词，代词词尾看前面的词，其余看两边）的译文旁边几个字内找，冠词须紧挨着。
  * 2. 语法（g）：由词法带出、不是词本身意思的字，记在带出它的词上：
- *    复数的「们」「些」、属格与代词词尾的「的」「之」、旧约连写形带出的「的」（「神的灵」记在「灵」上）、
+ *    复数的「们」「些」、属格与代词词尾的「的」「之」、旧约附属形带出的「的」（「神的灵」记在「灵」上）、
  *    完成体的「了」「过」、进行的「正」「正在」「着」、将来的「要」「将」「必」「会」、被动的「被」、意愿式的「吧」「让」「愿」，
  *    以及限定动词的人称带出、原文没有代词的主语（「我实在看见了」的「我」）。
  *    这些字在词的译法里（rendering 写「过了」「他们」）时也从词义里分出来。
@@ -380,7 +380,7 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
     // 处所介词：宾语译文后面的方位词（在…里、从…中）是介词意思的一部分，记为它的词义；
     // 宾语后面紧跟的语法字（「长老们那里」的「们」）跨过去
     if (morph.cls === 'prep' && SPATIAL.has(strongKey(word.strong ?? '')) && object) {
-      // 宾语是连写形、后跟属格时，方位词常在属格词后面（מִפְּרִי עֵץ־הַגָּן「园子里树上的果子」）
+      // 宾语是附属形、后跟属格时，方位词常在属格词后面（מִפְּרִי עֵץ־הַגָּן「园子里树上的果子」）
       const chain = [object];
       for (let at = row.indexOf(object) + 1; at < row.length; at += 1) {
         const item = row[at];
@@ -464,11 +464,11 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
     // 作定语的分词、形容词后面的「的」（「在地上爬行的」「活的圣言」）
     else if ((morph.participle || morph.cls === 'adj') && !NUMERAL.test(plain.slice(...runs.at(-1)!))) tail(word.id, runs, '的', '定语');
     if (morph.construct) {
-      // 连写形后面的词是属格：它译文后面的「的」由连写形带出
+      // 附属形后面的词是属格：它译文后面的「的」由附属形带出
       const next = row.slice(index + 1).find((item) => !['article', 'prep', 'conj'].includes(info.get(item.id)!.cls) && runsOf(w, item.id).length > 0);
       const nextRuns = next ? runsOf(w, next.id) : [];
       for (const [, b] of nextRuns) {
-        if (free(b) && '的之'.includes(plain[b])) markG(b, word.id, '连写形');
+        if (free(b) && '的之'.includes(plain[b])) markG(b, word.id, '附属形');
       }
     }
     // 全称的「都」（כֹּל、πᾶς）：往后找到句读为止
@@ -516,7 +516,7 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
     }
   });
 
-  // 中心语前的「的」（「所多玛和蛾摩拉的所有财物」「他们所有的粮食」）：中心语是连写形的记在它上，
+  // 中心语前的「的」（「所多玛和蛾摩拉的所有财物」「他们所有的粮食」）：中心语是附属形的记在它上，
   // 否则记在中心语的属格成分上（旧约紧跟的代词词尾，新约前后的属格词），这个成分须译在「的」前面
   for (let k = 0; k + 1 < plain.length; k += 1) {
     if (!free(k) || !'的之'.includes(plain[k])) continue;
@@ -524,7 +524,7 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
     if (headIndex < 0) continue;
     const head = row[headIndex];
     if (info.get(head.id)!.construct) {
-      markG(k, head.id, '连写形');
+      markG(k, head.id, '附属形');
       continue;
     }
     const near = [...row.slice(headIndex + 1, headIndex + 4), ...row.slice(Math.max(0, headIndex - 3), headIndex).reverse()];
@@ -541,7 +541,7 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
     const owner = row.find((word) => w[k - 1].has(word.id) && ['pron', 'suffix'].includes(info.get(word.id)!.cls));
     if (owner) markG(k, owner.id, '属格');
   }
-  // 「城里的显要」「脚上的尘土」：属格、连写形带出的「的」前面空着的方位词，记在同一个词上、同一来源
+  // 「城里的显要」「脚上的尘土」：属格、附属形带出的「的」前面空着的方位词，记在同一个词上、同一来源
   for (let k = 1; k + 1 < plain.length; k += 1) {
     if (!free(k) || !'里上中内外下边'.includes(plain[k]) || !'的之'.includes(plain[k + 1]) || g[k + 1].size !== 1 || free(k - 1)) continue;
     markG(k, [...g[k + 1]][0], [...kinds[k + 1]][0]);

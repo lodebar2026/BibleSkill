@@ -1,47 +1,54 @@
 /**
  * 「语法」「词典」页的「翻译」：把页面上显示的英文语法书论述、词典词条交给对话模型（config.json 的 models.chat）译成简体中文。
- * 不带任务、不提交，只取模型的文字。译文存在工作目录 .studio/translations/<类别>/<hash>.json
- * （hash 取标题与原文，与模型无关），下次同一段直接用；「重译」（refresh）重新调模型并覆盖。
+ * 经 ACP 每次开一个只要文字的模型会话（不带工具与 MCP，acp-agents.ts 的 text 用途），译完关掉。
+ *
+ * 提示词按内容分开（prompts/translate-*.md）：语法书论述、词典的释义 / 全文、词典的简义；共用的格式规则在 translate-common.md。
+ * 这些固定的要求作系统提示（claude 整个换掉 Claude Code 的系统提示，agy 只能追加），同一类每次都一样，能命中提示词缓存；
+ * 用户消息里只放出处、上下文（词头、正在读的经文）与原文。
+ *
+ * 译文存在工作目录 .studio/translations/<类别>/<hash>.json（hash 取标题与原文，与模型、提示词无关），
+ * 下次同一段直接用；「重译」（refresh）重新调模型并覆盖。
  */
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { parseModelSpec, runAgent } from '@bs/core';
+import { fileURLToPath } from 'node:url';
+import { parseModelSpec, type AcpHost } from '@bs/core';
 import type { Workspace } from './workspace.js';
 
 export const TRANSLATE_KINDS = ['grammar', 'lexicon'] as const;
 export type TranslateKind = typeof TRANSLATE_KINDS[number];
+/** 词典的档位：简义（一串英文词）、释义、全文。 */
+export type LexiconLevel = 'gloss' | 'definition' | 'full';
+
+/** title：出处（书名或词典名 · 词）；context：上下文一行（词头、正在读的经文）。 */
+export type TranslateRequest = { kind: TranslateKind; title: string; text: string; model?: string; level?: LexiconLevel; context?: string };
 
 const MAX_CHARS = 20_000;
+const MAX_CONTEXT = 500;
 const DIR = '.studio/translations';
 
 export type SavedTranslation = { title: string; text: string; model: string; at: string };
 export type TranslateResult = { text: string; model: string; cached: boolean } | { error: string };
 
-const COMMON = [
-  '- 只输出译文，不要前言、总结或解释；不要调用任何工具。',
-  '- 希伯来文、希腊文、亚兰文原文照抄不译；经文出处（如 Gn 31:15、Jb 13:17）照抄。',
-  '- 语法术语用通行的中文译名，第一次出现时括注英文（如「独立不定式（infinitive absolute）」）。',
-  '- 文中的 ⟦数字⟧…⟦/数字⟧、⟦数字/⟧ 是格式标记（斜体、加粗、经文出处、链接、原文字体等），必须全部原样保留：'
-    + '每个标记都要出现、只出现一次，开、闭标记成对，包住对应的译文；可以随中文语序挪动位置，不要增删、改号。',
-];
+const prompt = (name: string) => readFileSync(fileURLToPath(new URL(`./prompts/${name}`, import.meta.url)), 'utf8').trim();
 
-const INTRO: Record<TranslateKind, string[]> = {
-  grammar: [
-    '把下面这段圣经原文语法书的论述译成简体中文。要求：',
-    ...COMMON,
-    '- 原文的英文释义（引号或斜体里的经文英译）译成中文；保留原来的分段与小节字母（单独一行的 a、b、r 等）。',
-  ],
-  lexicon: [
-    '把下面这段圣经原文词典的词条译成简体中文。要求：',
-    ...COMMON,
-    '- 保留词条的结构：义项编号（1、2、a、b、I、II 等）、分段与列表照原样；各义项的英文释义词译成中文，可并列几个中文词。',
-    '- 词典的缩写（如 ptc.、impf.、cj.、abs.、sg.）按意思译出；书目、作者、文献缩写（如 HAL、KBL、Zorell、LSJ）照抄。',
-  ],
-};
+type Variant = 'grammar' | 'lexicon' | 'gloss';
+const variantOf = (request: Pick<TranslateRequest, 'kind' | 'level'>): Variant => (request.kind === 'grammar' ? 'grammar' : request.level === 'gloss' ? 'gloss' : 'lexicon');
 
-export function translatePrompt(kind: TranslateKind, title: string, text: string): string {
-  return [...INTRO[kind], '', title ? `标题：${title}` : '', '', text].join('\n');
+/** 系统提示：共用的格式规则 + 这一类内容的要求。 */
+export function translateSystemPrompt(request: Pick<TranslateRequest, 'kind' | 'level'>): string {
+  return `${prompt(`translate-${variantOf(request)}.md`)}\n\n${prompt('translate-common.md')}\n`;
+}
+
+/** 用户消息：出处、上下文、原文。 */
+export function translateMessage(request: Pick<TranslateRequest, 'kind' | 'level' | 'title' | 'context' | 'text'>): string {
+  const head = [
+    request.title ? `出处：${request.title}` : '',
+    request.context ? request.context.trim().slice(0, MAX_CONTEXT) : '',
+  ].filter(Boolean);
+  const label = variantOf(request) === 'gloss' ? '简义' : '原文';
+  return `${head.length ? `${head.join('\n')}\n\n` : ''}${label}：\n\n${request.text}`;
 }
 
 export const translationKey = (title: string, text: string) => createHash('sha256').update(`${title}\n${text}`).digest('hex').slice(0, 32);
@@ -50,7 +57,7 @@ export class Translator {
   /** 正在译的（同一段同时点几次只调一次模型）。 */
   private readonly running = new Map<string, Promise<SavedTranslation>>();
 
-  constructor(private readonly ws: Workspace, private readonly env: NodeJS.ProcessEnv) {}
+  constructor(private readonly ws: Workspace, private readonly agents: AcpHost) {}
 
   private file(kind: TranslateKind, key: string): string {
     return path.join(this.ws.workdir, DIR, kind, `${key}.json`);
@@ -66,7 +73,8 @@ export class Translator {
     }
   }
 
-  async translate(kind: TranslateKind, title: string, text: string, options: { model?: string; refresh?: boolean } = {}): Promise<TranslateResult> {
+  async translate(request: TranslateRequest, options: { refresh?: boolean } = {}): Promise<TranslateResult> {
+    const { kind, title, text } = request;
     if (!text.trim()) return { error: '没有要翻译的内容' };
     if (text.length > MAX_CHARS) return { error: `内容太长（${text.length} 字符），请缩小范围再翻译` };
     if (!options.refresh) {
@@ -76,7 +84,7 @@ export class Translator {
     const key = `${kind}/${translationKey(title, text)}`;
     let job = this.running.get(key);
     if (!job) {
-      job = this.run(kind, title, text, options.model || this.ws.config.models.chat).finally(() => this.running.delete(key));
+      job = this.run({ ...request, model: request.model || this.ws.config.models.chat }).finally(() => this.running.delete(key));
       this.running.set(key, job);
     }
     try {
@@ -87,24 +95,26 @@ export class Translator {
     }
   }
 
-  private async run(kind: TranslateKind, title: string, text: string, model: string): Promise<SavedTranslation> {
+  private async run(request: TranslateRequest & { model: string }): Promise<SavedTranslation> {
+    const spec = parseModelSpec(request.model);
+    const { sessionId } = await this.agents.open({ spec, purpose: 'text', systemPrompt: translateSystemPrompt(request) });
     const parts: string[] = [];
-    const result = await runAgent({
-      workdir: this.ws.workdir,
-      spec: parseModelSpec(model),
-      prompt: translatePrompt(kind, title, text),
-      format: 'stream-json',
-      onOutput: (output) => {
-        if (output.kind === 'text') parts.push(output.text);
-      },
-      env: this.env,
-    });
-    if (result.error) throw new Error(result.error);
+    try {
+      await this.agents.prompt({
+        sessionId,
+        text: translateMessage(request),
+        onOutput: (output) => {
+          if (output.kind === 'text') parts.push(output.text);
+        },
+      });
+    } finally {
+      void this.agents.close(sessionId);
+    }
     const translated = parts.join('').trim();
     if (!translated) throw new Error('模型没有返回译文');
-    const saved: SavedTranslation = { title, text: translated, model, at: new Date().toISOString() };
-    mkdirSync(path.join(this.ws.workdir, DIR, kind), { recursive: true });
-    writeFileSync(this.file(kind, translationKey(title, text)), `${JSON.stringify(saved, null, 2)}\n`);
+    const saved: SavedTranslation = { title: request.title, text: translated, model: request.model, at: new Date().toISOString() };
+    mkdirSync(path.join(this.ws.workdir, DIR, request.kind), { recursive: true });
+    writeFileSync(this.file(request.kind, translationKey(request.title, request.text)), `${JSON.stringify(saved, null, 2)}\n`);
     return saved;
   }
 }

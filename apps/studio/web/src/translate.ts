@@ -10,7 +10,8 @@ import { getPref, setPref } from './prefs.js';
 
 export type TranslateKind = 'grammar' | 'lexicon';
 type Translation = { text?: string; model?: string; cached?: boolean; error?: string };
-type Source = { title: string; text: string };
+/** level：词典的档位（简义、释义、全文），服务端按它选提示词；context：给模型的上下文一行（词头、正在读的经文）。 */
+type Source = { title: string; text: string; level?: 'gloss' | 'definition' | 'full'; context?: string };
 
 /** 已经主要是中文的内容（如简体中文版词典）不用翻译。 */
 export const mostlyChinese = (text: string) => (text.match(/[一-鿿]/g)?.length ?? 0) > text.replace(/\s/g, '').length * 0.3;

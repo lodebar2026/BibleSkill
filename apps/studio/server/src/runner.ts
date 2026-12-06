@@ -4,7 +4,11 @@
  * - 译读：分析 → 翻译 → 结构图，各步模型取 config.json 的 models，可临时改；调用方式与 scripts/run-passage.mjs 同源（core/agent.ts）。
  *   长的范围（可以是整卷）按段首切块（core/chunks.ts），每块单独调一次模型、先分析再翻译，免得一个会话里堆满 briefing；
  *   勾了「跳过已做完的段」时，已分析 / 已翻译的块跳过，中断后再跑一次就是接着做。结构图跨章时每章一张。
- * - 对话：每轮把 chat-prompt.md 填上范围、选中的子句、会话前情与用户这句话交给 models.chat；claude 接着上一轮会话（--resume）。
+ * - 模型都经 ACP 调用（core/acp-host.ts），agent 进程常驻，一个模型会话（ACP session）里可以连续多轮。
+ *   译读每块每步开一个新会话；跑完记进 agent-sessions.ts 的索引（做过哪几节），之后的对话可以接着用。
+ * - 对话：按本轮的目标节（选中的文字 / 子句、当前打开的章）挑最近做过这几节、还在缓存期内的会话接着聊（agent-sessions.ts），
+ *   过期或没有时新开。会话第一次收到对话时发开场说明（prompts/chat-opening.md），之后每轮只发 prompts/chat-turn.md：
+ *   选中的内容、这个会话没经历过的几轮（译读、换了模型时）的要点、用户这句话。
  * 每轮写入前给涉及的各章拍快照，结束后得出本轮改动，可撤销。每轮的提示词、模型输出、工具调用与结果都记下来（transcript.ts）。
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -24,11 +28,11 @@ import {
   parseScriptureRange,
   planChunks,
   resolveRangeText,
-  runAgent,
   skillPrompt,
   taskAsk,
   toolCallLine,
   toolLabel,
+  type AcpHost,
   type AgentOutput,
   type AgentUsage,
   type Chunk,
@@ -51,10 +55,14 @@ import {
   type ChatQuote,
   type Turn,
 } from './sessions.js';
+import { AgentSessionIndex, entryTitle, type AgentSessionEntry, type SessionMode, type Target } from './agent-sessions.js';
 import { Transcript, readTranscript, transcriptFile, type LogEntry } from './transcript.js';
 import type { Workspace } from './workspace.js';
 
-const CHAT_TEMPLATE = readFileSync(fileURLToPath(new URL('./chat-prompt.md', import.meta.url)), 'utf8');
+const prompt = (name: string) => readFileSync(fileURLToPath(new URL(`./prompts/${name}`, import.meta.url)), 'utf8');
+const CHAT_OPENING = prompt('chat-opening.md');
+const CHAT_TURN = prompt('chat-turn.md');
+const fill = (template: string, values: Record<string, string>) => template.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key] ?? '');
 const OUTPUT_LIMIT = 200_000;
 const TAIL = 1500;
 
@@ -99,6 +107,20 @@ function checkQuote(quote: ChatQuote, range: string): ChatQuote {
   };
 }
 
+/** 经文范围 → 模型会话索引的目标节。 */
+function rangeTarget(range: string): Target {
+  const parsed = parseScriptureRange(range);
+  return { bookName: parsed.bookName, startBcv: parsed.startBcv, endBcv: parsed.endBcv };
+}
+
+/** 会话做过的经文：「创世记 1:1–2:3」。 */
+function rangeLabel(startBcv: number, endBcv: number): string {
+  if (startBcv === endBcv) return bcvToLabel(startBcv);
+  return chapterFromBcv(startBcv) === chapterFromBcv(endBcv)
+    ? `${bcvToLabel(startBcv)}–${endBcv % 1000}`
+    : `${bcvToLabel(startBcv)}–${chapterFromBcv(endBcv)}:${endBcv % 1000}`;
+}
+
 const tail = (text: string, size = TAIL) => (text.length > size ? `…${text.slice(-size)}` : text);
 // agy 在伪终端里输出，带颜色与光标控制码
 const plain = (text: string) => text.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07]*\x07/g, '').replace(/\r(?!\n)/g, '');
@@ -139,7 +161,19 @@ function interrupt(session: Session): boolean {
 }
 
 export type JobRequest = { range: string; steps: StepTask[]; models?: Partial<Record<SkillTask, string>>; disputes?: boolean; skipDone?: boolean };
-export type ChatRequest = { sessionId?: string; range: string; message: string; focus?: string; quote?: ChatQuote; model?: string };
+/**
+ * chapter：当前打开的章（没选中子句 / 文字时按它挑模型会话）；sessionMode：auto（缓存期内接着上次）、continue、new；
+ * agentSessionId：界面上指定接着哪个模型会话。
+ */
+export type ChatRequest = {
+  sessionId?: string; range: string; message: string; focus?: string; quote?: ChatQuote; model?: string;
+  chapter?: number; sessionMode?: SessionMode; agentSessionId?: string;
+};
+
+/** /api/agent-sessions 的查询：会话范围、当前打开的章、选中的子句或文字、模型。 */
+export type AgentSessionQuery = { range: string; chapter?: number; focus?: string; startBcv?: number; endBcv?: number; model?: string; mode?: SessionMode };
+
+export type AgentSessionView = { sessionId: string; title: string; model: string; range: string; lastUsedAt: string; expired: boolean };
 
 export class Runner {
   private readonly store: SessionStore;
@@ -150,8 +184,11 @@ export class Runner {
   /** 正在跑的那一轮的完整记录（跑完写盘，之后从盘上读）。 */
   private readonly transcripts = new Map<string, Transcript>();
 
-  constructor(private readonly ws: Workspace, private readonly env: NodeJS.ProcessEnv) {
+  private readonly index: AgentSessionIndex;
+
+  constructor(private readonly ws: Workspace, private readonly agents: AcpHost) {
     this.store = new SessionStore(ws);
+    this.index = new AgentSessionIndex(ws.workdir, ws.config.sessionReuseMinutes);
   }
 
   get busy(): boolean {
@@ -251,7 +288,12 @@ export class Runner {
     const model = request.model || this.ws.config.models.chat;
     parseModelSpec(model);
     const quote = request.quote ? checkQuote(request.quote, session.range) : undefined;
-    const turn: Turn = { id: newId(), kind: 'chat', request: message, focus: request.focus, ...(quote ? { quote } : {}), model, status: 'queued', output: '', tools: [], changes: [] };
+    const choice = {
+      ...(Number.isInteger(request.chapter) ? { chapter: request.chapter } : {}),
+      ...(request.sessionMode && request.sessionMode !== 'auto' ? { sessionMode: request.sessionMode } : {}),
+      ...(request.agentSessionId ? { pickSession: String(request.agentSessionId) } : {}),
+    };
+    const turn: Turn = { id: newId(), kind: 'chat', request: message, focus: request.focus, ...(quote ? { quote } : {}), ...choice, model, status: 'queued', output: '', tools: [], changes: [] };
     session.turns.push(turn);
     this.enqueue(session, turn);
     return { session, turn };
@@ -497,25 +539,29 @@ export class Runner {
     const task = step.task as SkillTask;
     const spec = parseModelSpec(step.model!);
     const ask = taskAsk(task, range, disputes);
-    const prompt = skillPrompt(this.ws.workdir, TASK_SKILLS[task], ask);
-    const agyPrompt = `用 ${TASK_SKILLS[task]} skill ${ask}`;
-    log({ kind: 'prompt', text: spec.cli === 'agy' ? agyPrompt : prompt, model: step.model!, step: task });
-    const result = await runAgent({
-      workdir: this.ws.workdir,
-      spec,
-      prompt,
-      agyPrompt,
-      format: 'stream-json',
-      onOutput: this.onOutput(turn, append, log, step),
-      signal,
-      env: this.env,
-    });
-    if (result.sessionId && spec.cli === 'claude') {
-      session.claudeSessionId = result.sessionId;
+    // agy 自己会按名字加载工作目录里的 skill；claude 不加载 skill 列表，直接把 SKILL.md 作提示词
+    const text = spec.cli === 'agy' ? `用 ${TASK_SKILLS[task]} skill ${ask}` : skillPrompt(this.ws.workdir, TASK_SKILLS[task], ask);
+    log({ kind: 'prompt', text, model: step.model!, step: task });
+    const { sessionId } = await this.agents.open({ spec });
+    (step.agentSessionIds ??= []).push(sessionId);
+    const target = rangeTarget(range);
+    this.index.record(sessionId, step.model!, spec.cli, target, { firstAsk: `${task === 'analyze' ? '分析' : '翻译'} ${range}` });
+    try {
+      await this.agents.prompt({ sessionId, text, onOutput: this.titled(sessionId, spec, this.onOutput(turn, append, log, step)), signal });
+    } finally {
+      this.index.record(sessionId, step.model!, spec.cli, target);
     }
-    if (result.error) {
-      throw new Error(result.error);
-    }
+  }
+
+  /** 模型给的会话标题记进索引（agy 的标题只是提示词开头，不用），其余照常处理。 */
+  private titled(sessionId: string, spec: ModelSpec, emit: (output: AgentOutput) => void) {
+    return (output: AgentOutput) => {
+      if (output.kind === 'title') {
+        if (spec.cli === 'claude') this.index.setTitle(sessionId, output.title);
+        return;
+      }
+      emit(output);
+    };
   }
 
   /** 一块做到哪一步（盘上的分析与译文）。plan 缺省时按整个范围算。 */
@@ -567,59 +613,89 @@ export class Runner {
 
   private async runChat(session: Session, turn: Turn, signal: AbortSignal, append: (text: string) => void, log: Log): Promise<void> {
     const spec: ModelSpec = parseModelSpec(turn.model!);
-    const prompt = await this.chatPrompt(session, turn);
-    log({ kind: 'prompt', text: prompt, model: turn.model! });
-    const resume = spec.cli === 'claude' ? session.claudeSessionId : undefined;
-    const result = await runAgent({
-      workdir: this.ws.workdir,
-      spec,
-      prompt,
-      format: 'stream-json',
-      resume,
-      onOutput: this.onOutput(turn, append, log),
-      signal,
-      env: this.env,
-    });
-    if (result.sessionId && spec.cli === 'claude') {
-      session.claudeSessionId = result.sessionId;
-    }
-    if (result.error) {
-      throw new Error(result.error);
+    const target = this.chatTarget(session, turn);
+    const choice = this.index.pick(target, spec, turn.sessionMode, turn.pickSession);
+    const opened = await this.agents.open({ spec, sessionId: choice.entry?.sessionId });
+    const entry = opened.continued ? choice.entry : undefined;
+    turn.agentSessionId = opened.sessionId;
+    const note = entry
+      ? `接着模型会话「${entryTitle(entry)}」`
+      : choice.entry
+        ? `模型会话「${entryTitle(choice.entry)}」接不上，新开一个`
+        : choice.reason === 'expired' && choice.previous
+          ? `新开模型会话（「${entryTitle(choice.previous)}」已过缓存期）`
+          : '新开模型会话';
+    append(`↻ ${note}\n`);
+    log({ kind: 'log', text: `${note}（${opened.sessionId}）\n` });
+    const text = await this.chatPrompt(session, turn, entry);
+    log({ kind: 'prompt', text, model: turn.model! });
+    this.index.record(opened.sessionId, turn.model!, spec.cli, target, { firstAsk: turn.request });
+    try {
+      await this.agents.prompt({ sessionId: opened.sessionId, text, onOutput: this.titled(opened.sessionId, spec, this.onOutput(turn, append, log)), signal });
+    } finally {
+      this.index.record(opened.sessionId, turn.model!, spec.cli, target, { chatReady: true });
     }
   }
 
-  private async chatPrompt(session: Session, turn: Turn): Promise<string> {
+  /** 本轮的目标节：选中的文字，其次选中的子句，再其次当前打开的章（限在会话范围里），都没有时是会话范围。 */
+  private chatTarget(session: Session, turn: Pick<Turn, 'quote' | 'focus' | 'chapter'>): Target {
+    const parsed = parseScriptureRange(session.range);
+    if (turn.quote) return { bookName: session.bookName, startBcv: turn.quote.startBcv, endBcv: turn.quote.endBcv };
+    if (turn.focus) {
+      const { bcv } = parseClauseId(turn.focus);
+      return { bookName: session.bookName, startBcv: bcv, endBcv: bcv };
+    }
+    if (turn.chapter) {
+      const start = parsed.bookId * 1_000_000 + turn.chapter * 1000;
+      const startBcv = Math.max(parsed.startBcv, start);
+      const endBcv = Math.min(parsed.endBcv, start + 999);
+      if (startBcv <= endBcv) return { bookName: session.bookName, startBcv, endBcv };
+    }
+    return { bookName: session.bookName, startBcv: parsed.startBcv, endBcv: parsed.endBcv };
+  }
+
+  /** 对话这一轮会接着用哪个模型会话，以及与目标节有交集的其他会话（界面上显示、可以改选）。 */
+  agentSessions(query: AgentSessionQuery): { pick?: AgentSessionView; reason: string; previous?: AgentSessionView; others: AgentSessionView[] } {
+    const range = resolveRangeText(this.ws.deps.db, query.range);
+    const parsed = parseScriptureRange(range);
+    const spec = parseModelSpec(query.model || this.ws.config.models.chat);
+    const quote = Number.isInteger(query.startBcv) && Number.isInteger(query.endBcv) ? { side: 'translation' as const, text: '', startBcv: query.startBcv!, endBcv: query.endBcv! } : undefined;
+    const target = this.chatTarget({ bookName: parsed.bookName, range } as Session, { quote, focus: query.focus || undefined, chapter: query.chapter });
+    const choice = this.index.pick(target, spec, query.mode);
+    const view = (entry: AgentSessionEntry): AgentSessionView => ({
+      sessionId: entry.sessionId, title: entryTitle(entry), model: entry.model, range: rangeLabel(entry.startBcv, entry.endBcv),
+      lastUsedAt: entry.lastUsedAt, expired: this.index.expired(entry),
+    });
+    return {
+      ...(choice.entry ? { pick: view(choice.entry) } : {}),
+      reason: choice.reason,
+      ...(choice.previous ? { previous: view(choice.previous) } : {}),
+      others: this.index.overlapping(target).filter((entry) => entry.sessionId !== choice.entry?.sessionId).slice(0, 20).map(view),
+    };
+  }
+
+  /**
+   * 发给模型的这一轮：会话第一次收到对话时加开场说明（怎么改、回复要求、语法书、待复核），之后只发选中的内容、
+   * 这个会话没经历过的几轮、用户这句话。
+   */
+  private async chatPrompt(session: Session, turn: Turn, entry: AgentSessionEntry | undefined): Promise<string> {
+    const message = fill(CHAT_TURN, { context: await this.chatContext(session, turn, entry?.sessionId), message: turn.request });
+    if (entry?.chatReady) return message;
     const skill = (name: string) => path.join(this.ws.workdir, '.claude/skills', name, 'SKILL.md');
-    const context = await this.chatContext(session, turn);
-    const values: Record<string, string> = {
+    const opening = fill(CHAT_OPENING, {
       range: session.range,
       workdir: this.ws.workdir,
       analyzeSkill: skill('bible-analyze'),
       translateSkill: skill('bible-translate'),
       reviewSkill: skill('bible-review'),
       grammar: this.ws.config.grammar ? `## 语法书\n\n${grammarToolHint(this.ws.config.grammar, 'chat')}\n\n` : '',
-      context,
-      message: turn.request,
-    };
-    return CHAT_TEMPLATE.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key] ?? '');
+      review: await this.reviewLines(session),
+    });
+    return `${opening}\n${message}`;
   }
 
-  /** 会话前情（之前各轮的要点与改动）、本范围待复核的子句、选中的子句。 */
-  private async chatContext(session: Session, turn: Turn): Promise<string> {
-    const parts: string[] = [];
-    const previous = session.turns.filter((item) => item !== turn && item.status !== 'queued');
-    if (previous.length > 0) {
-      parts.push('## 之前各轮', ...previous.slice(-6).map((item) => {
-        const head = item.kind === 'job'
-          ? `- 译读（${item.request}）：${item.status}${item.error ? `，${item.error}` : ''}`
-          : `- 用户：${item.request}${item.quote ? `（针对 ${quoteRef(item.quote)} ${item.quote.side === 'source' ? '原文' : '译文'}「${item.quote.text}」）` : ''}`;
-        const changes = item.changes.length > 0 ? `\n  改动：${item.changes.slice(0, 20).map((change) => `${clauseLabel(change.key)}${change.kind === 'text' ? '译文' : '分析'}`).join('、')}${item.undone ? '（已撤销）' : ''}` : '';
-        const said = item.kind === 'job'
-          ? (item.steps ?? []).filter((step) => step.output).map((step) => `\n  ${step.task} 结束时的输出：${tail(step.output!, 800).replace(/\n+/g, ' ')}`).join('')
-          : `\n  你答：${tail(item.output, 800).replace(/\n+/g, ' ')}`;
-        return `${head}${changes}${said}`;
-      }), '');
-    }
+  /** 本范围待复核的子句。 */
+  private async reviewLines(session: Session): Promise<string> {
     const parsed = parseScriptureRange(session.range);
     const review: string[] = [];
     for (const chapter of sessionChapters(session)) {
@@ -630,8 +706,29 @@ export class Runner {
         }
       }
     }
-    if (review.length > 0) {
-      parts.push('## 本范围待复核的子句', ...review, '');
+    return review.length > 0 ? `## 本范围待复核的子句\n\n${review.join('\n')}\n\n` : '';
+  }
+
+  /** 这个模型会话（seen）没经历过的之前各轮的要点与改动，以及本轮选中的子句或文字。 */
+  private async chatContext(session: Session, turn: Turn, seen: string | undefined): Promise<string> {
+    const parts: string[] = [];
+    const ranIn = (item: Turn) => Boolean(seen) && (item.agentSessionId === seen || (item.steps ?? []).some((step) => step.agentSessionIds?.includes(seen!)));
+    const previous = session.turns.filter((item) => item !== turn && item.status !== 'queued' && !ranIn(item));
+    if (previous.length > 0) {
+      parts.push(seen ? '## 你没参与的几轮' : '## 之前各轮', ...previous.slice(-6).map((item) => {
+        const head = item.kind === 'job'
+          ? `- 译读（${item.request}）：${item.status}${item.error ? `，${item.error}` : ''}`
+          : `- 用户：${item.request}${item.quote ? `（针对 ${quoteRef(item.quote)} ${item.quote.side === 'source' ? '原文' : '译文'}「${item.quote.text}」）` : ''}`;
+        const changes = item.changes.length > 0 ? `\n  改动：${item.changes.slice(0, 20).map((change) => `${clauseLabel(change.key)}${change.kind === 'text' ? '译文' : '分析'}`).join('、')}${item.undone ? '（已撤销）' : ''}` : '';
+        const said = item.kind === 'job'
+          ? (item.steps ?? []).filter((step) => step.output).map((step) => `\n  ${step.task} 结束时的输出：${tail(step.output!, 800).replace(/\n+/g, ' ')}`).join('')
+          : `\n  答：${tail(item.output, 800).replace(/\n+/g, ' ')}`;
+        return `${head}${changes}${said}`;
+      }), '');
+    }
+    const undone = session.turns.filter((item) => item !== turn && item.undone && ranIn(item));
+    if (undone.length > 0) {
+      parts.push('## 已撤销', ...undone.map((item) => `- 「${item.request.slice(0, 40)}」那一轮的改动用户已撤销，按撤销后的为准`), '');
     }
     if (turn.quote) {
       parts.push('## 用户选中的文字', ...(await this.quoteLines(session.bookName, turn.quote)), '');

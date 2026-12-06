@@ -10,7 +10,7 @@
  *   全文翻译时格式标签换成占位符、译完还原（rich-text.ts），格式、链接与原文字体都保留，译文直接排在面板里。
  * 面板只在可见时去取；词变了丢掉过期的结果。
  */
-import { bookById, bookFromBcv } from '@bs/core/ref';
+import { bcvToLabel, bookById, bookFromBcv } from '@bs/core/ref';
 import { api } from '../api.js';
 import { $, $$, chapterOfBcv, esc } from '../dom.js';
 import { ORIGINAL_FONT_FACES, ORIGINAL_FONTS } from '../fonts.js';
@@ -53,10 +53,18 @@ const markedFull = new Map<string, ReturnType<typeof toMarked>>();
 /** 词条标题带上词，同一部词典里不同词的同样释义也分开存。 */
 const sourceTitle = (dictionary: string) => `${dictionary} · ${local?.lemma ?? ''} ${local?.strong ?? ''}`.trim();
 
+/** 给模型的上下文：词头、转写、Strong 号、词法，以及经文里的形式与位置（帮模型挑贴切的中文词）。 */
+const wordContext = () => (local
+  ? `词头：${local.lemma}（${[local.translit, local.strong, local.morphExpansion ?? local.morph].filter(Boolean).join('，')}）；经文里的形式：${local.surface}（${bcvToLabel(local.bcv)}）`
+  : '');
+
+/** 翻译的档位按块的 key 定：gloss: 简义，full: 全文，其余（def:、step:）是释义。 */
+const levelOf = (key: string) => (key.startsWith('gloss:') ? 'gloss' : key.startsWith('full:') ? 'full' : 'definition') as 'gloss' | 'definition' | 'full';
+
 /** 可翻译的一块：返回切换按钮与正文；已经是中文的不加切换。 */
 function translatable(key: string, dictionary: string, text: string, original: string): { toggle: string; body: string } {
   if (!text.trim() || mostlyChinese(text)) return { toggle: '', body: original };
-  return { toggle: translations.toggle(key), body: translations.body(key, { title: sourceTitle(dictionary), text }, original) };
+  return { toggle: translations.toggle(key), body: translations.body(key, { title: sourceTitle(dictionary), text, level: levelOf(key), context: wordContext() }, original) };
 }
 
 const detail = (): Detail => {
@@ -156,7 +164,7 @@ function entryBody(entry: ExtEntry, level: Detail): { toggle: string; body: stri
   if (mostlyChinese(stripMarks(marked.text))) return { toggle: '', body: original };
   return {
     toggle: translations.toggle(key),
-    body: translations.body(key, { title: sourceTitle(entry.title), text: marked.text }, original, (text) => {
+    body: translations.body(key, { title: sourceTitle(entry.title), text: marked.text, level: 'full', context: wordContext() }, original, (text) => {
       const restored = marked.restore(text);
       return restored === null
         ? `<div class="lx-def">${esc(stripMarks(text))}</div><p class="muted small">（模型改动了格式标记，只显示文字）</p>`

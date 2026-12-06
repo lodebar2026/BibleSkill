@@ -8,24 +8,25 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { loadDiagram, parseScriptureRange, type ScriptureRange } from '@bs/core';
+import { AcpHost, loadDiagram, parseScriptureRange, type ScriptureRange } from '@bs/core';
 import { DIAGRAM_ASSETS } from '@bs/diagram';
 import { Comparison } from './compare.js';
 import { ExtServers } from './ext-servers.js';
 import { Grammar } from './grammar.js';
-import { TRANSLATE_KINDS, Translator } from './translate.js';
+import { TRANSLATE_KINDS, Translator, type TranslateRequest } from './translate.js';
 import { acceptReview, applyEdit, type EditRequest } from './edit.js';
 import { Lexicon } from './lexicon.js';
 import { HttpError, openSse, readJson, sendJson, sendText } from './http.js';
 import { allBooks, scanLibrary } from './library.js';
-import { Runner, sessionView, type ChatRequest, type JobRequest } from './runner.js';
+import { Runner, sessionView, type AgentSessionQuery, type ChatRequest, type JobRequest } from './runner.js';
 import { WorkdirWatcher } from './watch.js';
 import { openWorkspace, readState, writeState, type Workspace } from './workspace.js';
 
 const WEB_DIR = fileURLToPath(new URL('../../web/dist/', import.meta.url));
 const STATIC: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 
-type Opened = { ws: Workspace; ext: ExtServers; comparison: Comparison; lexicon: Lexicon; grammar: Grammar; translator: Translator; runner: Runner; watcher: WorkdirWatcher };
+/** agents：这个工作目录的 ACP agent 进程（译读、对话、翻译共用）。 */
+type Opened = { ws: Workspace; ext: ExtServers; comparison: Comparison; lexicon: Lexicon; grammar: Grammar; agents: AcpHost; translator: Translator; runner: Runner; watcher: WorkdirWatcher };
 
 export type StudioOptions = { token: string; workdir?: string; env?: NodeJS.ProcessEnv };
 
@@ -60,9 +61,10 @@ export function createStudio(options: StudioOptions): { server: Server; close():
     }
     const ws = openWorkspace(workdir);
     const ext = new ExtServers(ws.workdir, env);
+    const agents = new AcpHost(ws.workdir, env);
     const next: Opened = {
-      ws, ext, comparison: new Comparison(ws, ext), lexicon: new Lexicon(ws, ext), grammar: new Grammar(ws, ext), translator: new Translator(ws, env),
-      runner: new Runner(ws, env), watcher: new WorkdirWatcher(ws.workdir),
+      ws, ext, comparison: new Comparison(ws, ext), lexicon: new Lexicon(ws, ext), grammar: new Grammar(ws, ext), agents, translator: new Translator(ws, agents),
+      runner: new Runner(ws, agents), watcher: new WorkdirWatcher(ws.workdir),
     };
     void closeOpened(opened);
     opened = next;
@@ -73,6 +75,7 @@ export function createStudio(options: StudioOptions): { server: Server; close():
     if (!item) return;
     item.watcher.close();
     await item.runner.close();
+    await item.agents.dispose();
     await item.ext.close();
     item.ws.close();
   };
@@ -198,13 +201,13 @@ export function createStudio(options: StudioOptions): { server: Server; close():
       }
       case 'POST /api/translate':
       case 'POST /api/translation': {
-        const body = await readJson<{ kind?: string; title?: string; text?: string; model?: string; refresh?: boolean }>(request);
+        const body = await readJson<Omit<TranslateRequest, 'kind'> & { kind?: string; refresh?: boolean }>(request);
         const kind = TRANSLATE_KINDS.find((item) => item === body.kind);
         if (!kind) return sendJson(response, 400, { error: `kind 应为 ${TRANSLATE_KINDS.join(' / ')}` });
         const { translator } = need();
         return sendJson(response, 200, route === 'POST /api/translation'
           ? translator.saved(kind, body.title ?? '', body.text ?? '')
-          : await translator.translate(kind, body.title ?? '', body.text ?? '', { model: body.model, refresh: body.refresh }));
+          : await translator.translate({ ...body, kind, title: body.title ?? '', text: body.text ?? '' }, { refresh: body.refresh }));
       }
       case 'POST /api/jobs': {
         const { session, turn, open } = need().runner.startJob(await readJson<JobRequest>(request));
@@ -213,6 +216,17 @@ export function createStudio(options: StudioOptions): { server: Server; close():
       case 'POST /api/chat': {
         const { session, turn } = need().runner.sendChat(await readJson<ChatRequest>(request));
         return sendJson(response, 200, { sessionId: session.id, turnId: turn.id });
+      }
+      case 'GET /api/agent-sessions': {
+        const number = (name: string) => (query(name) ? Number(query(name)) : undefined);
+        const mode = query('mode');
+        const agentQuery: AgentSessionQuery = {
+          range: query('range') ?? '', chapter: number('chapter'), focus: query('focus') ?? undefined,
+          startBcv: number('startBcv'), endBcv: number('endBcv'), model: query('model') ?? undefined,
+          mode: mode === 'new' || mode === 'continue' ? mode : 'auto',
+        };
+        if (!agentQuery.range) return sendJson(response, 400, { error: '缺少 range' });
+        return sendJson(response, 200, need().runner.agentSessions(agentQuery));
       }
       case 'GET /api/sessions':
         return sendJson(response, 200, need().runner.list(query('book') ?? undefined));

@@ -1098,7 +1098,9 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     // \u6807\u70b9\u6765\u81ea THGNT\uff0c\u8fd9\u91cc\u5e38\u6ca1\u6709\u4e0a\u70b9\uff0c\u4e0d\u80fd\u53ea\u770b\u6807\u70b9
     const speakerOnly = !isOT && target !== undefined && target.morph.startsWith('T-')
       && parentWords.every((word) => word.morph.startsWith('T-') || isConjunction(word, isOT));
-    const quote = !(lead && /^R-/.test(lead.morph)) && (speakerOnly || before !== undefined && /[\u00b7\u0387:]\s*$/.test(before.surface + before.after)
+    // 指向 γράφω 的是所引的经文（徒 15:15b καθὼς γέγραπται 下的 16a–17c）；THGNT 在 γέγραπται 后常是逗号，不看标点
+    const scripture = target !== undefined && /^G1125/.test(target.strong);
+    const quote = !(lead && /^R-/.test(lead.morph)) && (speakerOnly || scripture || before !== undefined && /[\u00b7\u0387:]\s*$/.test(before.surface + before.after)
       && (argument === 'o' || argument === 'o2' || targetWordIds.includes(before.id)
         // 指向说话动词、说话人排在动词后面的（徒 10:19b εἶπεν αὐτῷ τὸ πνεῦμα· 后的 19c–20b）
         || targetWordIds.some((id) => SPEECH.test(tokenById.get(id)?.strong ?? ''))));

@@ -22,6 +22,9 @@ export function resolveRange(input: Record<string, unknown>): ScriptureRange {
   for (const key of RANGE_ALIASES) {
     const raw = input[key];
     if (typeof raw === 'string' && raw.trim()) {
+      if (/[,，、;；]/.test(raw)) {
+        throw new Error(`range 只能是一段连续经文（如 尼 7:5-15），收到「${raw}」；不连续的几段分几次提交`);
+      }
       return parseScriptureRange(raw);
     }
   }

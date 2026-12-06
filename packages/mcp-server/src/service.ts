@@ -58,7 +58,7 @@ import {
   tokenSenseKey,
   type ConsistencyIssue,
 } from './consistency.js';
-import { checkClauseAnalysis, checkTranslations, readingGroups, type SeedOverride, type VerseError } from './validate.js';
+import { CLAUSE_EXAMPLE, checkClauseAnalysis, checkTranslations, readingGroups, requireObjects, type SeedOverride, type VerseError } from './validate.js';
 import { collectDisputes } from './disputes.js';
 import { buildLexicalReport, collectLexicalUses } from './lexical-stats.js';
 import { ambiguityHints } from './ambiguity.js';
@@ -397,7 +397,12 @@ export async function buildAnalysisBriefing(deps: Deps, range: ScriptureRange, o
 export type SubmitOptions = { expected?: VersionExpectation; origin?: HistoryOrigin; disputes?: boolean; poetry?: unknown };
 
 export async function submitClauseAnalysis(deps: Deps, range: ScriptureRange, rawClauses: unknown[], options: SubmitOptions = {}) {
-  const verses = rangeTokens(deps, range);
+  if (rawClauses.length === 0 && options.poetry === undefined) {
+    throw new Error('clauses 为空：range 内每节至少提交一个子句，一次给全；不要用空数组试探格式（只改 poetry 时才可给空数组）');
+  }
+  requireObjects(rawClauses, '子句', CLAUSE_EXAMPLE);
+  // 只改 poetry：不动子句
+  const verses = rawClauses.length === 0 ? new Map<number, Token[]>() : rangeTokens(deps, range);
   const errors: VerseError[] = [];
   const written: string[] = [];
   const overrides: SeedOverride[] = [];

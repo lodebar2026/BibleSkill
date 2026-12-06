@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ClauseEntity, SeedClause, Token } from '@bs/core';
-import { checkRenderings, buildConsistencyReport, sameRoot, type RenderingMemory, type SenseHistory } from './consistency.js';
+import { checkRenderings, buildConsistencyReport, sameRendering, sameRoot, type RenderingMemory, type SenseHistory } from './consistency.js';
 import { SubmittedClauseSchema, SubmittedTranslationSchema, checkClauseAnalysis, checkTranslations } from './validate.js';
 
 const BCV = 1001001;
@@ -452,4 +452,62 @@ test('段首：没有分段数据时 paraTitle 照旧可选；只查通用规则
   assert.equal(result.accepted[1].paraTitle, null);
   const comma = [{ ...items[0], text: '他创造了，', paraTitle: null }, { ...items[1], paraTitle: '新段' }];
   assert.match(checkTranslations(comma, clausesByVerse, verses).errors[0].messages.join(), /收住句子/);
+});
+
+test('parentId / modifies 写成字符串 "null" 按 null 处理（尼 10:29 曾因此整批退回）', () => {
+  const result = checkClauseAnalysis([clause('a', 1, 4, { subjectRange: id(3), parentId: 'null', modifies: 'None' })], verses, []);
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.accepted[0].parentId, null);
+  assert.equal(result.accepted[0].modifies, null);
+});
+
+test('主语检查：主语末尾的 אֲשֶׁר / 冠词按规则归入挂在本句下的从句，不算切走（尼 2:10、4:12、5:2）', () => {
+  // 动词 名词 אֲשֶׁר 动词：Macula 主语是「名词 אֲשֶׁר」，אֲשֶׁר 归入后面的关系从句
+  const words = [token(1, 'HVqp3ms', 'H1254A'), token(2, 'HNcmpa', 'H0430G'), token(3, 'HTr', 'H0834A'), token(4, 'HVqp3ms', 'H6213A')];
+  const verse = new Map([[BCV, words]]);
+  const w = (n: number) => words[n - 1].id;
+  const seedOf = (subject: string[]): SeedClause => ({ seedId: 's', bcvFirst: BCV, bcvLast: BCV, parentSeedId: null, rule: null, role: null, attributive: false, predicateToken: w(1), subjectTokens: subject, tokens: words.map((t) => t.id) });
+  const main = { id: `${BCV}a`, firstWordId: w(1), lastWordId: w(2), type: 'qatal', verbRange: w(1), subjectRange: w(2) };
+  const relative = { id: `${BCV}b`, firstWordId: w(3), lastWordId: w(4), type: 'qatal', verbRange: w(4), parentId: `${BCV}a`, modifies: w(2) };
+  const result = checkClauseAnalysis([main, relative], verse, [], [seedOf([w(2), w(3)])]);
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(result.overrides, []);
+  // 无先行词关系从句作主语：主语只有 אֲשֶׁר
+  const headless = checkClauseAnalysis([{ ...main, subjectRange: null }, relative], verse, [], [seedOf([w(3)])]);
+  assert.deepEqual(headless.errors, []);
+  // 从句没挂在本句下：仍报切走
+  const detached = checkClauseAnalysis([main, { ...relative, parentId: null, modifies: null }], verse, [], [seedOf([w(2), w(3)])]);
+  assert.match(detached.errors.map((e) => e.messages.join()).join(), /切走/);
+  // 切走的是实词：仍报
+  const cut = checkClauseAnalysis([main, relative], verse, [], [seedOf([w(2), w(3), w(4)])]);
+  assert.match(cut.errors.map((e) => e.messages.join()).join(), /切走/);
+});
+
+test('占位值试探：数组里不是对象时给出一条带示例的报错', () => {
+  assert.throws(() => checkTranslations([true, false], new Map(), verses), /第 1 条译文是 true，不是对象.*clauseId.*不要用占位值试探/s);
+  assert.throws(() => checkClauseAnalysis([16005001], verses, []), /第 1 条子句是 16005001，不是对象/);
+});
+
+test('同一义项：被动 / 使动前缀、只差一两个字的包含关系算同一译法；数词、系动词、既有 ∅ 不报', () => {
+  assert.ok(sameRendering('被听见', '听见'));
+  assert.ok(sameRendering('使起誓', '起誓'));
+  assert.ok(sameRendering('天上', '天'));
+  assert.ok(sameRendering('在旁边', '旁边'));
+  assert.ok(!sameRendering('没有', '不是'));
+  assert.ok(!sameRendering('进去', '进入'));
+  assert.ok(!sameRendering('百分之一', '百'));
+  const history = (strong: string, uses: string[]): [string, SenseHistory] => [`${strong}|S1`, { key: `${strong}|S1`, strong, lemma: '', glossEn: '', uses: uses.map((zh) => ({ zh, clauseKey: '1001002a' })) }];
+  const noun = { ...tokens[3], strong: 'H8064', sense: 'S1' };
+  const run = (tok: Token, memory: RenderingMemory, zh: string) => checkRenderings({ renderings: [{ tokens: tok.id, zh }] }, [tokens[0], tokens[1], tokens[2], tok], '尼希米记', [], memory);
+  assert.deepEqual(run(noun, new Map([history('H8064', ['天'])]), '天上'), []);
+  assert.equal(run(noun, new Map([history('H8064', ['不是'])]), '没有').length, 1);
+  const numeral = { ...tokens[3], strong: 'H0505', morph: 'HAcmda', glossEn: 'two thousand', sense: 'S1' };
+  // 本库把 נֶגֶד 也标成 HAc，照样查
+  const before = { ...tokens[3], strong: 'H5048', morph: 'HAcmsc', glossEn: 'in front', sense: 'S1' };
+  assert.equal(run(before, new Map([history('H5048', ['对面'])]), '前面').length, 1);
+  assert.deepEqual(run(numeral, new Map([history('H0505', ['一千'])]), '二千'), []);
+  const be = { ...tokens[3], strong: 'H1961', morph: 'HVqp1cp', sense: 'S1' };
+  assert.deepEqual(run(be, new Map([history('H1961', ['∅', '∅', '在'])]), '成为'), []);
+  const plain = { ...tokens[3], strong: 'H3820A', sense: 'S1' };
+  assert.deepEqual(run(plain, new Map([history('H3820A', ['∅'])]), '心'), []);
 });

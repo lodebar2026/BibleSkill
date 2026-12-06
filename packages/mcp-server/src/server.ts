@@ -127,7 +127,8 @@ server.registerTool('submit_clause_analysis', {
     '提交子句切分。clauses 为 JSON 数组，每项 {id, firstWordId, lastWordId, type（仅旧约）, parentId, modifies, '
     + 'subjectRange?, verbRange?, verbPerson?, verbStem?, br?, alone?, status?, alternatives?, logic?, mainline?, seedDiff?, sources?, note?}。'
     + '按节校验，通过的节写入 clause_entities.json，未通过的节在 errors 返回。'
-    + '可选 poetry（JSON 对象）：{spans, breaks, strophes, stanzas, devices, chiasms, quotes}，诗的范围、诗行断点与修辞结构，给了就整体替换本 range 内原有的；只改 poetry 时 clauses 可给空数组。',
+    + '可选 poetry（JSON 对象）：{spans, breaks, strophes, stanzas, devices, chiasms, quotes}，诗的范围、诗行断点与修辞结构，给了就整体替换本 range 内原有的；只改 poetry 时 clauses 可给空数组。'
+    + '直接提交完整内容，不要用空数组或占位值试探格式。',
   inputSchema: loose({ range, clauses: z.any().optional(), poetry: z.any().optional() }),
 }, async (args) => json(await submitClauseAnalysis(getDeps(), resolveRange(args), resolveArray(args, ['clauses', 'clauseEntities', 'items']), {
   poetry: (args as Record<string, unknown>).poetry ?? undefined,
@@ -144,7 +145,8 @@ server.registerTool('submit_translation', {
     '提交译文。translations 为 JSON 数组，每个子句一项 {clauseId, span, merge?, text, renderings:[{tokens, zh, note?}], supplied?:[{text, note}], paraTitle?}；span>1 时 merge 写合并理由 reorder | constituent（第 4、5 档另可 meaning）。'
     + 'text 里补出的词用 [ ] 标出（第 4、5 档不用），supplied 给补词写说明。'
     + '按节校验结构与用词统一；未通过的节在 errors / consistency 返回，需整节重提。'
-    + 'disputes 与取 briefing 时传的一致（开启时才检查争议是否处理）。',
+    + 'disputes 与取 briefing 时传的一致（开启时才检查争议是否处理）。'
+    + '直接提交完整内容，不要用占位值试探格式；range 是一段连续经文。',
   inputSchema: loose({ range, translations: z.any().optional(), disputes }),
 }, async (args) => json(await submitTranslation(getDeps(), resolveRange(args), resolveArray(args, ['translations', 'clauses', 'items']), { disputes: optionalBoolean(args, 'disputes') })));
 

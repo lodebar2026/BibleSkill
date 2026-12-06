@@ -185,6 +185,19 @@ function isNameOrNumeral(info: LexemeInfo): boolean {
   return LIGHT_VERBS.has(baseStrong(info.strong)) || /^[HA]Np/.test(morph) || /^[HA]A[co]/.test(morph) || /^N-PRI/.test(morph) || /^A-NUI/.test(morph);
 }
 
+const NUMBER_GLOSS = /\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|myriad|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)/i;
+
+/**
+ * 数词与系动词：一词多译多是数目或句式不同（一千 / 二千、第七 / 七；是 / 在 / 成为），不查。
+ * 本库的 HAc / HAo 也标在 אַחַר、עוֹד、בֵּין、נֶגֶד 等副词、介词上，所以数词还要英文释义是数目。
+ */
+function isNumeralOrLightVerb(token: Pick<Token, 'strong' | 'morph' | 'glossEn'>): boolean {
+  if (LIGHT_VERBS.has(baseStrong(token.strong)) || /^N-NUI|^A-NUI/.test(token.morph)) {
+    return true;
+  }
+  return /^[HA]A[co]/.test(token.morph) && NUMBER_GLOSS.test(token.glossEn ?? '');
+}
+
 /** 词根骨架：希伯来文去点符、终形归一、去弱辅音 אהוי；希腊文去重音、小写。 */
 function lemmaCore(lemma: string): string {
   const plain = lemma.normalize('NFD').replace(/[\u0300-\u036f\u0591-\u05c7]/g, '');
@@ -237,6 +250,22 @@ function zhOwners(memory: RenderingMemory): Map<string, Array<{ history: SenseHi
   return owners;
 }
 
+/**
+ * 不改变词义的附加成分：开头的被动 / 使动标记（Niphal、Hiphil 与 Qal 同义项）与介词「在」，
+ * 结尾的方位词与体貌助词（天上 / 天、心中 / 心、坐下 / 坐、远处 / 远、在旁边 / 旁边）。
+ */
+const AFFIX_PREFIX = /^[被使叫让在](?=.)/;
+const AFFIX_SUFFIX = /(?<=.)[上中下里处边了着过]$/;
+
+function renderingCore(zh: string): string {
+  return zh.replace(AFFIX_PREFIX, '').replace(AFFIX_SUFFIX, '');
+}
+
+/** 两个译法算不算同一个：相同，或去掉上面的附加成分后相同。「大地 / 地」「进去 / 进入」仍算不同。 */
+export function sameRendering(a: string, b: string): boolean {
+  return a === b || renderingCore(a) === renderingCore(b);
+}
+
 export type ConsistencyIssue = {
   tokenId: string;
   surface: string;
@@ -277,8 +306,9 @@ export function checkRenderings(
       issues.push({ ...base, severity: 'warning', message: `术语表默认译为「${entry.zh}」；若此处确需不同，在该 rendering 写 note 说明理由` });
       continue;
     }
-    const distribution = renderingDistribution(memory.get(key));
-    if (!entry && distribution.length > 0 && !distribution.some((item) => item.zh === zh)) {
+    // 不译（∅）不算既有译法；数词、系动词不查一词多译
+    const distribution = renderingDistribution(memory.get(key)).filter((item) => item.zh !== '∅');
+    if (!entry && zh !== '∅' && !isNumeralOrLightVerb(token) && distribution.length > 0 && !distribution.some((item) => sameRendering(item.zh, zh))) {
       const summary = distribution.slice(0, 3).map((item) => `「${item.zh}」×${item.count}（${item.examples.join(',')}）`).join('、');
       issues.push({ ...base, severity: 'warning', message: `同一义项既有译法为 ${summary}；统一用既有译法，或在 note 说明为何不同` });
       continue;
@@ -289,7 +319,7 @@ export function checkRenderings(
       continue;
     }
     // 这个词本来就这样译的，撞名是旧账，交给一致性报告统一处理；只查新用上的译法
-    if (distribution.some((item) => item.zh === zh)) {
+    if (distribution.some((item) => sameRendering(item.zh, zh))) {
       continue;
     }
     owners ??= zhOwners(memory);

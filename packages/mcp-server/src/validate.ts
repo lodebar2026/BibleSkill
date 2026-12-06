@@ -53,7 +53,12 @@ function letterOf(index: number): string {
   return result;
 }
 
-const nullableString = z.preprocess((value) => (value === '' || value === undefined ? null : value), z.string().nullable());
+/** 空串、undefined 与字符串 "null" / "none"（模型常把 null 写成字符串）都算没填。 */
+function isNullish(value: unknown): boolean {
+  return value === undefined || (typeof value === 'string' && ['', 'null', 'none'].includes(value.trim().toLowerCase()));
+}
+
+const nullableString = z.preprocess((value) => (isNullish(value) ? null : value), z.string().nullable());
 
 /** 子句 id 去掉前导零：模型有时照词 id 的定宽格式写成 09009011a，而 bcv 是 9009011。 */
 export function canonicalClauseId(value: unknown): unknown {
@@ -61,7 +66,7 @@ export function canonicalClauseId(value: unknown): unknown {
 }
 
 const clauseIdString = z.preprocess(canonicalClauseId, z.string());
-const nullableClauseId = z.preprocess((value) => (value === '' || value === undefined ? null : canonicalClauseId(value)), z.string().nullable());
+const nullableClauseId = z.preprocess((value) => (isNullish(value) ? null : canonicalClauseId(value)), z.string().nullable());
 
 /** 格式错误时按出错字段附上正确写法，免得模型反复猜。 */
 const FORMAT_HINTS: Record<string, string> = {
@@ -83,6 +88,18 @@ function formatError(label: string, index: number, error: z.ZodError): Error {
   const hints = [...new Set([...keys].map((key) => FORMAT_HINTS[key as string]).filter(Boolean))];
   return new Error(`第 ${index + 1} 条${label}格式不对: ${z.prettifyError(error)}${hints.length ? `\n正确写法：\n- ${hints.join('\n- ')}` : ''}`);
 }
+
+/** 每项都应是对象；模型有时先用 [true, false]、[0, 1] 之类的占位值试探格式，直接给出完整写法。 */
+export function requireObjects(raw: unknown[], label: string, example: string): void {
+  const bad = raw.findIndex((item) => item === null || typeof item !== 'object' || Array.isArray(item));
+  if (bad >= 0) {
+    throw new Error(`第 ${bad + 1} 条${label}是 ${JSON.stringify(raw[bad])}，不是对象：每项是一个完整的${label}对象，如 ${example}。`
+      + '直接提交全部内容，不要用占位值试探格式');
+  }
+}
+
+export const CLAUSE_EXAMPLE = '{"id":"16008001a","firstWordId":"o160080010011","lastWordId":"o160080010072","type":"wayyiqtol","parentId":null,"modifies":null}';
+const TRANSLATION_EXAMPLE = '{"clauseId":"16008001a","span":1,"text":"……","renderings":[{"tokens":"o160080010012","zh":"……"}]}';
 
 /** 模型提交的子句：必填结构字段，其余可省（取空值）。 */
 export const SubmittedClauseSchema = z.object({
@@ -238,7 +255,13 @@ export function flagForReview(clause: ClauseEntity, issues: string[]): void {
  * - subjectRange 与 Macula 主语完全不重叠 → 主语可能标错（如把表语当主语）
  * 不同意 Macula 时可在 seedDiff 写明理由放行，但该句会被标为 needs-review 交人工复核（理由好坏机器判断不了）。
  */
-function checkSubject(clause: ClauseEntity, seeds: SeedClause[], surfaceOf: (id: string) => string, owns: (id: string) => boolean): string[] {
+function checkSubject(
+  clause: ClauseEntity,
+  seeds: SeedClause[],
+  surfaceOf: (id: string) => string,
+  owns: (id: string) => boolean,
+  movedOut: (id: string) => boolean = () => false,
+): string[] {
   // 谓词要是本句自身的词；主语可以跨过嵌在中间的子句（主语里嵌着关系从句），只看是否在本句范围内
   const inClause = (id: string) => inSpan(id, clause.firstWordId, clause.lastWordId);
   const messages: string[] = [];
@@ -246,9 +269,14 @@ function checkSubject(clause: ClauseEntity, seeds: SeedClause[], surfaceOf: (id:
     if (!seed.predicateToken || !owns(seed.predicateToken) || seed.subjectTokens.length === 0) {
       continue;
     }
+    // 按切分规则归入下一子句的 אֲשֶׁר / 冠词不算切走；主语只剩这些词（无先行词关系从句作主语）时整条不查
+    const subjectTokens = seed.subjectTokens.filter((id) => inClause(id) || !movedOut(id));
+    if (subjectTokens.length === 0) {
+      continue;
+    }
     const subject = `${seed.subjectTokens[0]}-${seed.subjectTokens[seed.subjectTokens.length - 1]}（${seed.subjectTokens.map(surfaceOf).join(' ')}）`;
     const hint = '；若确实不同意 Macula，在 seedDiff 写明句法理由（该句会标为 needs-review 交人工复核）';
-    const outside = seed.subjectTokens.filter((id) => !inClause(id));
+    const outside = subjectTokens.filter((id) => !inClause(id));
     if (outside.length > 0) {
       messages.push(`Macula 以 ${surfaceOf(seed.predicateToken)} 为谓词的主语是 ${subject}，其中 ${outside.join(',')} 落在本句之外，切分可能把主语切走了${hint}`);
     } else if (!clause.subjectRange) {
@@ -270,6 +298,7 @@ export function checkClauseAnalysis(
   seeds: SeedClause[] = [],
 ): AnalysisCheck {
   const surfaces = new Map([...versesInRange.values()].flat().map((token) => [token.id, token.surface]));
+  const morphOf = new Map([...versesInRange.values()].flat().map((token) => [token.id, token.morph]));
   const overrides: SeedOverride[] = [];
   const surfaceOf = (id: string) => surfaces.get(id) ?? id;
   const byVerse = new Map<number, ClauseEntity[]>();
@@ -283,6 +312,7 @@ export function checkClauseAnalysis(
     errors.set(bcv, error);
   };
 
+  requireObjects(rawClauses, '子句', CLAUSE_EXAMPLE);
   rawClauses.forEach((raw, index) => {
     const parsed = SubmittedClauseSchema.safeParse(raw);
     if (!parsed.success) {
@@ -413,7 +443,15 @@ export function checkClauseAnalysis(
           + '不并入前面的说话动词，也不并入后面的引语（引语另起子句，挂在 לֵאמֹר 下）');
       }
       if (messages.length === 0) {
-        const subjectIssues = checkSubject(clause, seeds, surfaceOf, owns);
+        // אֲשֶׁר（HTr）、冠词（HTd）是挂在本句下的子句的首词：按规则归那个从句，不算把主语切走
+        const movedOut = (id: string) => {
+          if (!/^HT[rd]$/.test(morphOf.get(id) ?? '')) {
+            return false;
+          }
+          const owner = clauseOfWord(id, clauses);
+          return owner !== undefined && owner.id !== clause.id && owner.firstWordId === id && owner.parentId === clause.id;
+        };
+        const subjectIssues = checkSubject(clause, seeds, surfaceOf, owns, movedOut);
         if (subjectIssues.length > 0 && clause.seedDiff) {
           overrides.push({ clauseId: clause.id, seedDiff: clause.seedDiff, overridden: subjectIssues });
           flagForReview(clause, subjectIssues);
@@ -534,7 +572,7 @@ export function checkClauseAnalysis(
         if (!parent) {
           fail(bcv, clause.id, `parentId ${clause.parentId} 在本章找不到`);
         } else if (errors.has(parentBcv) && byVerse.has(parentBcv)) {
-          fail(bcv, clause.id, `parentId ${clause.parentId} 所在节未通过校验，需一起重提`);
+          fail(bcv, clause.id, `parentId ${clause.parentId} 所在节 ${chapterFromBcv(parentBcv)}:${parentBcv % 1000} 未通过校验（先看该节的错误），需一起重提`);
         } else if (clause.modifies !== null && !ownsRange(parent, clause.modifies)) {
           fail(bcv, clause.id, `modifies ${clause.modifies} 不在父句 ${parent.id} 范围内（或落在嵌在父句中间的子句里）`);
         } else if (formsCycle(clause, all)) {
@@ -724,6 +762,7 @@ export function checkTranslations(
     errors.set(bcv, error);
   };
   const submitted = new Map<number, Map<string, z.infer<typeof SubmittedTranslationSchema>>>();
+  requireObjects(raw, '译文', TRANSLATION_EXAMPLE);
   raw.forEach((item, index) => {
     const parsed = SubmittedTranslationSchema.safeParse(item);
     if (!parsed.success) {

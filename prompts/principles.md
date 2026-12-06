@@ -45,9 +45,9 @@
 
 ## 数据与查询
 
-- 逐词数据中的 `gloss` 是 STEPBible 的英文语境译词，`zh` 是 Macula 的中文简义，均为**参考**，不是定译。
+- 逐词数据中的 `gloss` 是 STEPBible 的英文语境译词，`zh` 是 Macula 机器对齐的中文简义，均为**参考**，不是定译；词义以 briefing `terms` 里的词典为准：学术词典（`lexicons`）优先，UBS 中文词典（`ubs`）其次，`zh` 最次。
 - 需要更完整的词义时用 `lookup_lexicon`（UBS 中文词典 + STEPBible 简明词典）。
-- 先用足 briefing 已给出的数据（`gloss`、`zh`、`terms` 的 `ubsZh`、术语表与既有译法）。查询只在 briefing 不足以判断时做：词义拿不准、要给争议找依据（开启争议时）、关键词没有术语表条目且各处释义不一致。术语表已有 `locked` / `preferred` 的词、常见虚词与高频词不查；同一个 Strong 号只查一次。
+- 先用足 briefing 已给出的数据（`gloss`、`zh`、`terms` 的 `ubs` / `lexicons`、术语表与既有译法）。查询只在 briefing 不足以判断时做：词义拿不准、要给争议找依据（开启争议时）、关键词没有术语表条目且各处释义不一致。术语表已有 `locked` / `preferred` 的词、常见虚词与高频词不查；同一个 Strong 号只查一次。
 - 工具返回过长、被存成文件时，读一遍即可，不要重复读同一个文件。
 
 ## 扩展工具

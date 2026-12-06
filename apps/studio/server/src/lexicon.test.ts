@@ -23,6 +23,7 @@ test('本处义项：新约按 LN 号，旧约按出处里的本节且只认唯�
   const nt = [sense('a', '68.1', []), sense('b', '67.65', [])];
   assert.equal(hereSense(nt, { id: 'n43001001002', sense: '67.65' }, []), 1);
   assert.equal(hereSense(nt, { id: 'n43001001002', sense: null }, []), -1);
+  assert.equal(hereSense(nt, { id: 'n43001001002', sense: '25.291 67.65' }, []), 1);
   const ot = [sense('a', '', ['00100100100006']), sense('b', '', ['02602102400042'])];
   assert.equal(hereSense(ot, { id: 'o010010010021', sense: 'x' }, ['o010010010021']), 0);
   const both = [sense('a', '', ['00100100100006']), sense('b', '', ['00100100100010'])];

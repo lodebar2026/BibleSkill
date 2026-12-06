@@ -21,6 +21,10 @@
     "./lexical": {
       "types": "./dist/lexical-entry.d.ts",
       "import": "./dist/lexical-entry.js"
+    },
+    "./ext-lexicon": {
+      "types": "./dist/ext-lexicon.d.ts",
+      "import": "./dist/ext-lexicon.js"
     }
   },
   "bin": {

@@ -322,6 +322,7 @@ morph-overrides.json               词法覆盖 [{token, morph, note}]（pnpm mo
 ## 个人风格、术语偏好与修改历史
 
 - **个人风格**（`style.md`）进入 analyze、translate briefing 和审校报告的 `style` 字段。它是偏好级：原文两种译法都成立时才采用，与当前档位的原则、术语表冲突时以原则为准（档位 `literalness` 本身不是偏好，必须遵守）；审校不会因为风格不符要求重译。frontmatter 的 `clauseOrder` 控制后置状语从句是合并前置（`fluent`，默认）还是保留原文语序（`source`）。
+- **词义**：translate briefing 的 `terms` 按本处义项给 UBS 中文词典的简义（`ubs`）；对不上义项时给整条简义（`ubsEntry`）。只给简义不给释义，要看释义由模型调 `lookup_lexicon`；术语表已定的词不给，以省 token。Macula 的中文只留在逐词数据里，提示把它排在词典之后。
 - **术语偏好**（`terms.yaml`）在 translate briefing 的 `terms[].preference` 里提示，只对还没有术语表条目的词生效；`consistency_report` 的 `preferenceConflicts` 列出与偏好不同的现有译法。要强制统一，把它写成术语表的 `preferred`。
 - **修改历史**：每次写入译文，变化了的子句都把改前改后追加到该章的 `history.jsonl`，`origin` 区分 AI 提交（`ai`）、视图里的人工编辑（`human`）、批量替换（`replace`）和导入（`import`）。别处的修改历史可以导入：
 
@@ -360,7 +361,9 @@ skill 不依赖任何私有数据。私有扩展用 `install.sh --ext <ext.json>
 
 结构图编辑器的「对照」页用顶层字段 `"comparison": {"server", "calls": [{"tool", "args", "testament"?}…], "order"?}` 声明按节取各译本的扩展工具：每次调用的参数补上 `{bcv}`，几次调用并行、先到先显示（如按来源拆开，快的先出来）；`testament` 为 `ot` / `nt` 时只在旧约 / 新约调用。可选 `"order": [版本码…]` 定各译本的先后：列出的按此顺序排在前面，没列出的按调用先后排在后面（不受哪次调用先到影响）。工具返回 JSON `{ reference?, entries: [{ version, label, text, footnotes?, mappingNote?, error? }] }`。本仓库不含任何译本或来源，译文只在界面上显示，不写入工作文件。
 
-「词典」页用顶层字段 `"lexicon": {"server", "tool", "args"?}` 声明按词查学术词典的扩展工具。参数是 `{...args, wordId, detail, sources: []}`：`wordId` 是这个词的 Macula 词 id（旧约 Macula 编号，新约 Nestle1904 编号；扩展用别的编号时在 `args` 里说明，由扩展自己换算），`detail` 为 `gloss`（每部一行简义）、`definition`（另附一段释义）或 `full`（整篇词条，同时给 `resource` 指定一部）。返回 JSON，词典列表放在 `lexicons` 字段（或以 `Lexicons` 结尾的同类字段）：`gloss` / `definition` 时是 `[{ resource, title, glosses, definition? }]`，`full` 时是 `{ resource, title, html }`；不可用时给 `{ available: false, reason }`，找不到词时给 `{ found: false, reason }`。同一部词典有简体中文版（代号多 `-zh-hans` 后缀）时，界面上不再列英文版。词典内容只在界面上显示，不写入工作文件。
+「词典」页用顶层字段 `"lexicon": {"server", "tool", "args"?}` 声明按词查学术词典的扩展工具。参数是 `{...args, wordId, detail, sources: []}`：`wordId` 是这个词的 Macula 词 id（旧约 Macula 编号，新约 Macula SBLGNT 编号；扩展用别的编号时在 `args` 里说明，由扩展自己换算），`detail` 为 `gloss`（每部一行简义）、`definition`（另附一段释义）或 `full`（整篇词条，同时给 `resource` 指定一部）。返回 JSON，词典列表放在 `lexicons` 字段（或以 `Lexicons` 结尾的同类字段）：`gloss` / `definition` 时是 `[{ resource, title, glosses, definition? }]`，`full` 时是 `{ resource, title, html }`；不可用时给 `{ available: false, reason }`，找不到词时给 `{ found: false, reason }`。同一部词典有简体中文版（代号多 `-zh-hans` 后缀）时，界面上不再列英文版。词典内容只在界面上显示，不写入工作文件。
+
+`lexicon` 里再写 `"briefing": ["代号", …]` 时，翻译 briefing 的 `terms` 也按词查这几部词典（按列出的顺序），每部只给一行简义（`lexicons`）。提示里学术词典的地位高于 UBS：两者对本处意思不一致时以学术词典为准，并在 note 说明；术语表已定或既有译法已稳定的词不查，以省 token。不写就不进 briefing。
 
 语法书反查用顶层字段 `"grammar": {"server", "tool", "args"?, "article"?: {"tool", "args"?}}` 声明。列表工具按 `{...args, bcv}` 调用（bcv 为英文节号编码，如创 31:15 = 1031015；模型调用时传的是 `{range: "创 31:15"}`，工具两种都要认），返回 JSON `{ reference?, typeGlossary?, items: [{ type, group?, resourceId, resourceTitle?, articleName, articleTitle?, count, owned? }] }`（`type` 是讨论主题，`typeGlossary` 是主题说明，可以是对象或 `[{type, description}]`；`owned` 表示本机有这部书、能取正文，没给时按有没有 `resourceTitle` 推断）；不可用时 `{ available: false, reason }`，没有数据时 `{ notFound: true, reason }`。`article` 是取一篇正文的工具，按 `{...args, resource: <resourceId>, ref: <articleName>}` 调用，返回 `{ title, text }`（纯文本，小节字母单独成段）；编辑器调用时另加 `format: "html"`，工具认的话再给 `html`（带格式的正文，每段、每个小节字母各是一个块元素），不认就只用 `text`；取不到时 `{ notFound: true, reason }`。配置了 `grammar` 时，分析 briefing 多一个 `grammarRefs` 字段、对话提示词多一段「语法书」，告诉模型可以按需调用这两个工具；语法书正文只在界面上显示与翻译，不写入工作文件（译文缓存在 `.studio/` 下）。
 

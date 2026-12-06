@@ -7,9 +7,11 @@
  */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { BibleDb, HISTORY_ORIGINS, WorkFileStore, findBookByName, resolveConfig, type HistoryOrigin, type ScriptureRange } from '@bs/core';
+import { BibleDb, HISTORY_ORIGINS, WorkFileStore, findBookByName, resolveConfig, type HistoryOrigin, type RuntimeConfig, type ScriptureRange } from '@bs/core';
 import { z } from 'zod';
 import { optionalBoolean, optionalString, resolveArray, resolveRange } from './args.js';
+import { connectExt, workdirServer, type ExtClient } from './ext-client.js';
+import { briefingGlosses } from './ext-lexicon.js';
 import {
   buildAnalysisBriefing,
   buildTranslationBriefing,
@@ -27,6 +29,7 @@ import {
   upsertGlossary,
   upsertRules,
   type Deps,
+  type ExtLexiconLookup,
 } from './service.js';
 
 let deps: Deps | undefined;
@@ -34,9 +37,33 @@ let deps: Deps | undefined;
 function getDeps(): Deps {
   if (!deps) {
     const config = resolveConfig();
-    deps = createDeps(new BibleDb(config.dataDb), new WorkFileStore(config.workdir), config);
+    const db = new BibleDb(config.dataDb);
+    deps = createDeps(db, new WorkFileStore(config.workdir), { ...config, extLexicon: extLexiconLookup(config, db) });
   }
   return deps;
+}
+
+/**
+ * ext.json 的 lexicon 写了 briefing 时，翻译 briefing 按词查扩展学术词典：扩展服务器第一次用到时才启动、之后常驻；
+ * 结果按 Macula 词 id 缓存。服务器起不来时不再重试，briefing 照常生成（只是没有 lexicons）。
+ */
+function extLexiconLookup(config: RuntimeConfig, db: BibleDb): ExtLexiconLookup | undefined {
+  const lexicon = config.lexicon;
+  const server = lexicon?.briefing?.length ? workdirServer(config.workdir, lexicon.server) : undefined;
+  if (!lexicon || !server) return undefined;
+  let client: Promise<ExtClient | null> | undefined;
+  const cache = new Map<string, Record<string, string> | undefined>();
+  return async (token) => {
+    const wordId = db.maculaIds(token.id)[0];
+    if (!wordId) return undefined;
+    if (cache.has(wordId)) return cache.get(wordId);
+    client ??= connectExt(server, { cwd: config.workdir, name: 'bibleskill-briefing' }).catch(() => null);
+    const connected = await client;
+    if (!connected) return undefined;
+    const glosses = await briefingGlosses(connected, lexicon, wordId);
+    cache.set(wordId, glosses);
+    return glosses;
+  };
 }
 
 function json(payload: unknown) {

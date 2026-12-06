@@ -4,9 +4,13 @@
  * - 扩展：config.json 的 lexicon 指向的扩展 MCP 工具（ext.json 里登记）。本仓库不含任何学术词典，
  *   只把词换成 Macula 词 id 传过去，并把返回的 `{ lexicons: [{ resource, title, glosses, definition? }] }` 原样转给页面。
  */
-import type { BibleDb, LexiconSense, Token } from '@bs/core';
+import { hereSense, maculaVersePrefix, parseSenses, type BibleDb, type LexiconSense } from '@bs/core';
+import { parseExtResult, type ExtLexiconEntry, type ExtResult } from '@bs/mcp-server/ext-lexicon';
 import type { ExtServers } from './ext-servers.js';
 import type { Workspace } from './workspace.js';
+
+export { hereSense, maculaVersePrefix, parseExtResult };
+export type { ExtLexiconEntry, ExtResult };
 
 /** places：前几节（英文节号）；verses：出处共几节。 */
 export type LocalSense = LexiconSense & { here: boolean; places: Array<{ bcv: number }>; verses: number };
@@ -27,42 +31,10 @@ export type LocalLexicon = {
   step: Array<{ strong: string; lemma: string; gloss: string; definition: string }>;
 };
 
-export type ExtLexiconEntry = { resource: string; title: string; glosses: string[]; definition?: string };
-export type ExtResult = { lexicons: ExtLexiconEntry[]; error?: string };
 export type ExtArticle = { resource: string; title: string; html: string; error?: string };
 
 /** 出处列几节（每节要查一次库换成英文节号；同一节出现几次只列一次）。 */
 const PLACE_LIMIT = 10;
-
-/** UBS 出处码 BBBCCCVVVWWWWW 的一节，写成 Macula 编号的节前缀（o / n + 书 2 + 章 3 + 节 3）。 */
-export function maculaVersePrefix(ref: string): string | null {
-  const match = /^(\d{3})(\d{3})(\d{3})/.exec(ref);
-  if (!match) return null;
-  const book = Number(match[1]);
-  return `${book <= 39 ? 'o' : 'n'}${String(book).padStart(2, '0')}${match[2]}${match[3]}`;
-}
-
-/**
- * 本处用的是哪个义项：新约按 LN 号（token.sense 即 LN）；旧约 UBS 词典与 Macula 的义项编号不是一套，
- * 改看哪个义项的出处含本节（按 Macula 的节号，即希伯来节号），只有一个时才算。
- */
-export function hereSense(senses: LexiconSense[], token: Pick<Token, 'id' | 'sense'>, maculaIds: string[]): number {
-  if (token.id.startsWith('n')) {
-    return token.sense ? senses.findIndex((sense) => sense.code === token.sense) : -1;
-  }
-  const verses = new Set(maculaIds.map((id) => id.slice(0, 9)));
-  const hits = senses.flatMap((sense, index) => (sense.refs.some((ref) => verses.has(maculaVersePrefix(ref) ?? '')) ? [index] : []));
-  return hits.length === 1 ? hits[0] : -1;
-}
-
-function parseSenses(json: string | null | undefined): LexiconSense[] {
-  if (!json) return [];
-  try {
-    return JSON.parse(json) as LexiconSense[];
-  } catch {
-    return [];
-  }
-}
 
 export function localLexicon(db: BibleDb, tokenId: string): LocalLexicon {
   const token = db.tokensByIds([tokenId]).get(tokenId);
@@ -108,34 +80,8 @@ export function localLexicon(db: BibleDb, tokenId: string): LocalLexicon {
   };
 }
 
-type RawEntry = { resource?: string; resourceTitle?: string; title?: string; glosses?: string[]; definition?: string; html?: string; notFound?: boolean; reason?: string | null };
+type RawEntry = { resource?: string; resourceTitle?: string; title?: string; html?: string; notFound?: boolean; reason?: string | null };
 type RawResult = { found?: boolean; reason?: string; lexicons?: unknown };
-
-/** 扩展返回的 JSON 里取词典列表：字段名 lexicons，或扩展自己的同类字段（数组，或 {available:false, reason}）。 */
-export function parseExtResult(text: string): ExtResult {
-  let parsed: RawResult;
-  try {
-    parsed = JSON.parse(text) as RawResult;
-  } catch {
-    return { lexicons: [], error: text.slice(0, 300) || '扩展返回的不是 JSON' };
-  }
-  if (parsed.found === false) {
-    return { lexicons: [], error: parsed.reason ?? '扩展里找不到这个词' };
-  }
-  const list = parsed.lexicons ?? Object.entries(parsed).find(([key, value]) => key !== 'entries' && /lexicons$/i.test(key) && value)?.[1];
-  if (!Array.isArray(list)) {
-    const reason = (list as { reason?: string } | undefined)?.reason;
-    return { lexicons: [], error: reason ?? '扩展没有返回词典' };
-  }
-  return {
-    lexicons: (list as RawEntry[]).filter((item) => item.resource).map((item) => ({
-      resource: item.resource!,
-      title: item.title ?? item.resourceTitle ?? item.resource!,
-      glosses: item.glosses ?? [],
-      ...(item.definition ? { definition: item.definition } : {}),
-    })),
-  };
-}
 
 export function parseExtArticle(resource: string, text: string): ExtArticle {
   let parsed: RawResult & RawEntry;

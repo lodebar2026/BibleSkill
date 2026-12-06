@@ -45,6 +45,7 @@ import {
   type VersionExpectation,
   type WorkFileStore,
   normalizeSenseKey,
+  ubsSenseAt,
 } from '@bs/core';
 import { chaptersBetween } from './args.js';
 import {
@@ -78,15 +79,20 @@ export { migrateSegments } from './migrate.js';
 export { listForReview, markReviewed, refreshReviewReasons, type ReviewEntry } from './clause-review.js';
 export type { ReviewIssue } from './review.js';
 
-export type Deps = { db: BibleDb; store: WorkFileStore; memory: RenderingMemoryIndex; criticalText?: CriticalTextTool; lxx?: CriticalTextTool; grammar?: GrammarTool; models?: TaskModels };
+/**
+ * extLexicon：翻译 briefing 查扩展学术词典的简义（ext.json 的 lexicon 写了 briefing 时由 server.ts 接上）；返回 `{ 词典代号: 简义 }`。
+ */
+export type ExtLexiconLookup = (token: Token) => Promise<Record<string, string> | undefined>;
+
+export type Deps = { db: BibleDb; store: WorkFileStore; memory: RenderingMemoryIndex; criticalText?: CriticalTextTool; lxx?: CriticalTextTool; grammar?: GrammarTool; models?: TaskModels; extLexicon?: ExtLexiconLookup };
 
 /** 工作目录 config.json 里声明的扩展工具与模型（resolveConfig 的结果），都可以没有。 */
-export type DepsOptions = Pick<Deps, 'criticalText' | 'lxx' | 'grammar' | 'models'>;
+export type DepsOptions = Pick<Deps, 'criticalText' | 'lxx' | 'grammar' | 'models' | 'extLexicon'>;
 
 export function createDeps(db: BibleDb, store: WorkFileStore, options: DepsOptions = {}): Deps {
   db.setMorphOverrides(() => store.morphOverrides.current());
-  const { criticalText, lxx, grammar, models } = options;
-  return { db, store, memory: new RenderingMemoryIndex(store, db), criticalText, lxx, grammar, models };
+  const { criticalText, lxx, grammar, models, extLexicon } = options;
+  return { db, store, memory: new RenderingMemoryIndex(store, db), criticalText, lxx, grammar, models, extLexicon };
 }
 
 function groupByVerse(tokens: Token[]): Map<number, Token[]> {
@@ -464,6 +470,18 @@ export async function submitClauseAnalysis(deps: Deps, range: ScriptureRange, ra
 
 // ---------------------------------------------------------------- translate
 
+/**
+ * 翻译 briefing 里一个义项的 UBS 中文词典：对上本处义项时给 `ubs`（本处义项的简义）；
+ * 对不上时给 `ubsEntry`（整个词条各义项的简义，去重、截短），提醒模型这不是本处的义项。释义不给，要时用 lookup_lexicon 查。
+ */
+function ubsBriefing(db: BibleDb, token: Token): { ubs?: string; ubsEntry?: string } {
+  const found = ubsSenseAt(db, token);
+  if (!found) return {};
+  if (found.sense) return { ubs: found.sense.gloss };
+  const glosses = [...new Set((found.senses.length > 0 ? found.senses.map((sense) => sense.gloss) : found.entry.gloss.split(' / ')).filter(Boolean))].join(' / ');
+  return { ubsEntry: glosses.length > 80 ? `${glosses.slice(0, 80)}…` : glosses };
+}
+
 /** modifies（词 id 或 `首-末`）→ 原文词形，如「ἐδίδασκον」；没有或找不到时为 undefined。 */
 function modifiedText(modifies: string | null, tokens: Token[]): string | undefined {
   if (!modifies) {
@@ -540,16 +558,20 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
     seen.add(key);
     const entry = glossaryFor(token, range.bookName, glossary);
     const distribution = renderingDistribution(memory.get(key));
-    const ubs = deps.db.lookupLexicon(token.strong).find((item) => item.source === 'UBS-zh');
     const preference = entry ? undefined : preferenceFor({ key, strong: token.strong, lemma: token.lemma }, preferences);
+    // 已定的词（术语表 locked / preferred，或既有译法只有一种、用过 3 次以上）不查学术词典；术语表定了的连 UBS 也不给：省 token，也免得模型另起译法
+    const settled = entry?.level === 'locked' || entry?.level === 'preferred';
+    const stable = settled || (distribution.length === 1 && distribution[0].count >= 3);
+    const ubs = settled ? {} : ubsBriefing(deps.db, token);
+    const lexicons = !stable && deps.extLexicon ? await deps.extLexicon(token) : undefined;
     terms.push({
       senseKey: key,
       lemma: token.lemma,
       gloss: token.glossEn,
-      maculaZh: token.glossZh ?? undefined,
-      ubsZh: ubs ? ubs.gloss.slice(0, 80) : undefined,
+      ...ubs,
+      lexicons,
       glossary: entry ? { zh: entry.zh, level: entry.level, note: entry.note || undefined } : undefined,
-      history: distribution.length > 0 ? distribution.slice(0, 4) : undefined,
+      history: distribution.length > 0 ? distribution.slice(0, 4).map((item) => ({ ...item, examples: item.examples.slice(0, 2) })) : undefined,
       preference: preference
         ? { zh: preference.zh, avoid: preference.avoid.length > 0 ? preference.avoid : undefined, note: preference.note || undefined }
         : undefined,

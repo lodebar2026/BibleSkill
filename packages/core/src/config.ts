@@ -17,6 +17,12 @@ import path from 'node:path';
 export type CriticalTextTool = { server: string; tool: string; args?: Record<string, unknown>; source?: string };
 
 /**
+ * 学术词典（ext.json 的 lexicon）：写法同 CriticalTextTool。
+ * briefing：翻译 briefing 里给哪几部词典的简义（扩展返回的 resource 代号，按此顺序）；不写就不进 briefing，只在编辑器「词典」页用。
+ */
+export type LexiconTool = CriticalTextTool & { briefing?: string[] };
+
+/**
  * 译本对照：扩展里能按节取各译本的工具（install.sh --ext 的 comparison）。calls 是几次并行调用（如按来源拆开，先到先显示），
  * 每次的参数会补上 { bcv }；工具返回 JSON：{ entries: [{ version, label, text, footnotes?, mappingNote?, error? }] }。
  */
@@ -60,11 +66,11 @@ export function parseModelSpec(spec: string): ModelSpec {
 
 /**
  * lxx：能按经文范围取七十士译本的扩展工具（ext.json 的 lxx，写法同 criticalText）；新约引用旧约时 briefing 点名让模型调用。
- * lexicon：能按词查学术词典的扩展工具（写法同 lxx），结构图编辑器的「词典」页用。
+ * lexicon：能按词查学术词典的扩展工具（写法同 lxx），结构图编辑器的「词典」页用；写了 briefing 时翻译 briefing 也用。
  * grammar：按节反查语法书的扩展工具，分析 briefing、编辑器「语法」页与对话用。
  */
 export type RuntimeConfig = {
-  workdir: string; dataDb: string; criticalText?: CriticalTextTool; lxx?: CriticalTextTool; lexicon?: CriticalTextTool; comparison?: ComparisonTool; grammar?: GrammarTool; models: TaskModels;
+  workdir: string; dataDb: string; criticalText?: CriticalTextTool; lxx?: CriticalTextTool; lexicon?: LexiconTool; comparison?: ComparisonTool; grammar?: GrammarTool; models: TaskModels;
   /** 只含 config.json 里写了的（没写的自动取，见上）。 */
   sessionReuseMinutes: SessionReuseMinutes;
 };
@@ -92,7 +98,7 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): RuntimeConf
   const workdir = path.resolve(env.BS_WORKDIR ?? process.cwd());
   const configPath = path.join(workdir, 'config.json');
   const config = existsSync(configPath)
-    ? JSON.parse(readFileSync(configPath, 'utf8')) as { dataDb?: unknown; criticalText?: CriticalTextTool | CriticalTextTool[]; lxx?: CriticalTextTool; lexicon?: CriticalTextTool; comparison?: ComparisonTool; grammar?: GrammarTool; models?: unknown; sessionReuseMinutes?: unknown }
+    ? JSON.parse(readFileSync(configPath, 'utf8')) as { dataDb?: unknown; criticalText?: CriticalTextTool | CriticalTextTool[]; lxx?: CriticalTextTool; lexicon?: LexiconTool; comparison?: ComparisonTool; grammar?: GrammarTool; models?: unknown; sessionReuseMinutes?: unknown }
     : {};
   const criticalText = [config.criticalText ?? []].flat().find((item) => item?.server && item.tool);
   const lxx = config.lxx?.server && config.lxx.tool ? config.lxx : undefined;

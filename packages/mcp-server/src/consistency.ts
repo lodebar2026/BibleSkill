@@ -169,7 +169,7 @@ export function glossaryFor(token: Token, bookName: string, glossary: GlossaryEn
 
 // ---------------------------------------------------------------- 撞名（多词一译）
 
-type LexemeInfo = { strong: string; lemma: string; morph?: string };
+type LexemeInfo = { strong: string; lemma: string; morph?: string; glossEn?: string };
 
 /** Strong 去掉扩展字母（H0310A → H0310），同一词条的变体不算撞名。 */
 function baseStrong(strong: string): string {
@@ -179,23 +179,23 @@ function baseStrong(strong: string): string {
 /** 系动词 הָיָה / εἰμί、γίνομαι 随句式译成“是、有、在、成为”，不算撞名。 */
 const LIGHT_VERBS = new Set(['H1961', 'G1510', 'G1096']);
 
-/** 专名、数词、系动词：同译是音译、数目相同或句式所致，不算撞名。 */
-function isNameOrNumeral(info: LexemeInfo): boolean {
-  const morph = info.morph ?? '';
-  return LIGHT_VERBS.has(baseStrong(info.strong)) || /^[HA]Np/.test(morph) || /^[HA]A[co]/.test(morph) || /^N-PRI/.test(morph) || /^A-NUI/.test(morph);
-}
-
-const NUMBER_GLOSS = /\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|myriad|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)/i;
+const NUMBER_GLOSS = /\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|myriad|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)(fold|s)?\b/i;
 
 /**
- * 数词与系动词：一词多译多是数目或句式不同（一千 / 二千、第七 / 七；是 / 在 / 成为），不查。
- * 本库的 HAc / HAo 也标在 אַחַר、עוֹד、בֵּין、נֶגֶד 等副词、介词上，所以数词还要英文释义是数目。
+ * 数词与系动词：数目或句式所致（一千 / 二千、第七 / 七；是 / 在 / 成为）。
+ * 本库的 HAc / HAo 也标在 אַחַר、עוֹד、בֵּין、נֶגֶד、מְאֹד 等副词、介词上，所以旧约数词还要英文释义是数目。
  */
-function isNumeralOrLightVerb(token: Pick<Token, 'strong' | 'morph' | 'glossEn'>): boolean {
-  if (LIGHT_VERBS.has(baseStrong(token.strong)) || /^N-NUI|^A-NUI/.test(token.morph)) {
+function isNumeralOrLightVerb(info: LexemeInfo): boolean {
+  const morph = info.morph ?? '';
+  if (LIGHT_VERBS.has(baseStrong(info.strong)) || /^N-NUI|^A-NUI/.test(morph)) {
     return true;
   }
-  return /^[HA]A[co]/.test(token.morph) && NUMBER_GLOSS.test(token.glossEn ?? '');
+  return /^[HA]A[co]/.test(morph) && NUMBER_GLOSS.test(info.glossEn ?? '');
+}
+
+/** 专名、数词、系动词：同译是音译、数目相同或句式所致，不算撞名。 */
+function isNameOrNumeral(info: LexemeInfo): boolean {
+  return isNumeralOrLightVerb(info) || /^[HA]Np/.test(info.morph ?? '') || /^N-PRI/.test(info.morph ?? '');
 }
 
 /** 词根骨架：希伯来文去点符、终形归一、去弱辅音 אהוי；希腊文去重音、小写。 */

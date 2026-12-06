@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ClauseEntity, SeedClause, Token } from '@bs/core';
-import { checkRenderings, buildConsistencyReport, sameRendering, sameRoot, type RenderingMemory, type SenseHistory } from './consistency.js';
+import { checkRenderings, buildConsistencyReport, isCollision, sameRendering, sameRoot, type RenderingMemory, type SenseHistory } from './consistency.js';
 import { SubmittedClauseSchema, SubmittedTranslationSchema, checkClauseAnalysis, checkTranslations } from './validate.js';
 
 const BCV = 1001001;
@@ -510,4 +510,14 @@ test('同一义项：被动 / 使动前缀、只差一两个字的包含关系�
   assert.deepEqual(run(be, new Map([history('H1961', ['∅', '∅', '在'])]), '成为'), []);
   const plain = { ...tokens[3], strong: 'H3820A', sense: 'S1' };
   assert.deepEqual(run(plain, new Map([history('H3820A', ['∅'])]), '心'), []);
+});
+
+test('撞名：真数词不算；本库标成 HAc 的副词、介词（בֵּין、נֶגֶד）照样算', () => {
+  const thousand = { strong: 'H0505G', lemma: 'אֶלֶף', morph: 'HAcbda', glossEn: 'two thousand' };
+  const between = { strong: 'H0996G', lemma: 'בַּיִן', morph: 'HAcmsc', glossEn: 'between' };
+  const front = { strong: 'H5048', lemma: 'נֶגֶד', morph: 'HAcmsc', glossEn: 'in front' };
+  const face = { strong: 'H6440', lemma: 'פָּנֶה', morph: 'HNcbpc', glossEn: 'face' };
+  assert.ok(!isCollision(thousand, face));
+  assert.ok(isCollision(front, face));
+  assert.ok(isCollision(between, face));
 });

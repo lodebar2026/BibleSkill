@@ -669,6 +669,23 @@ test('引语：徒 15:15b καθὼς γέγραπται 后是逗号，指向 �
   assert.equal(wire('44007018d'), '引语');
 });
 
+test('引语：徒 15:13c λέγων 后 THGNT 是逗号，校勘本标的引语起点（speechStart）照样引出引语，13d 与同挂 λέγων 的 14a 都标「引语」', () => {
+  const surfaces: Array<[string, string, string]> = [
+    ['ἀπεκρίθη', 'V-ADI-3S', 'G0611'], ['Ἰάκωβος', 'N-NSM-P', 'G2385'], ['λέγων,', 'V-PAP-NSM', 'G3004'],
+    ['ἄνδρες', 'N-VPM', 'G0435'], ['ἀκούσατέ', 'V-AAM-2P', 'G0191'], ['Συμεὼν', 'N-NSM-P', 'G4826'], ['ἐξηγήσατο', 'V-ADI-3S', 'G1834'],
+  ];
+  const tokens = surfaces.map(([surface, morph, strong], i) => token(i + 1, surface, morph, { strong, speechStart: i === 3 }));
+  const data = buildDiagram({ title: '', isOT: false, tokens, morphExpansion: () => null, texts: [], clauses: [
+    clause('44007018a', 1, 2, { verbRange: 'n44007018001' }),
+    clause('44007018b', 3, 3, { parentId: '44007018a', modifies: 'n44007018001', verbRange: 'n44007018003' }),
+    clause('44007018c', 4, 5, { parentId: '44007018b', modifies: 'n44007018003', verbRange: 'n44007018005' }),
+    clause('44007018d', 6, 7, { parentId: '44007018b', modifies: 'n44007018003', verbRange: 'n44007018007' }),
+  ] });
+  const wire = (id: string) => data.clauses.find((item) => item.id === id)!.wireLabel;
+  assert.equal(wire('44007018c'), '引语');
+  assert.equal(wire('44007018d'), '引语');
+});
+
 test('引语：徒 10:19b εἶπεν αὐτῷ τὸ πνεῦμα· 上点在说话人后面，指向说话动词的 19c ἰδοὺ… 与后续的 20a 都标「引语」', () => {
   const surfaces: Array<[string, string, string]> = [
     ['εἶπεν', 'V-2AAI-3S', 'G2036'], ['αὐτῷ', 'P-DSM', 'G0846'], ['τὸ', 'T-NSN', 'G3588'], ['πνεῦμα·', 'N-NSN', 'G4151'],

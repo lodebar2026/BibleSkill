@@ -1100,8 +1100,10 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
       && parentWords.every((word) => word.morph.startsWith('T-') || isConjunction(word, isOT));
     // 指向 γράφω 的是所引的经文（徒 15:15b καθὼς γέγραπται 下的 16a–17c）；THGNT 在 γέγραπται 后常是逗号，不看标点
     const scripture = target !== undefined && /^G1125/.test(target.strong);
-    const quote = !(lead && /^R-/.test(lead.morph)) && (speakerOnly || scripture || before !== undefined && /[\u00b7\u0387:]\s*$/.test(before.surface + before.after)
-      && (argument === 'o' || argument === 'o2' || targetWordIds.includes(before.id)
+    // 校勘本标的引语起点（speechStart：NA28 上点、UBS5 首词大写）与上点同样算引出引语；THGNT 在 λέγων 后常是逗号（徒 15:13d ἄνδρες ἀδελφοί）
+    const opened = before !== undefined && (/[\u00b7\u0387:]\s*$/.test(before.surface + before.after) || tokenById.get(clause.firstWordId)?.speechStart === true);
+    const quote = !(lead && /^R-/.test(lead.morph)) && (speakerOnly || scripture || opened
+      && (argument === 'o' || argument === 'o2' || targetWordIds.includes(before!.id)
         // 指向说话动词、说话人排在动词后面的（徒 10:19b εἶπεν αὐτῷ τὸ πνεῦμα· 后的 19c–20b）
         || targetWordIds.some((id) => SPEECH.test(tokenById.get(id)?.strong ?? ''))));
     // 旧约：挂在 אמר、דבר 下的是话语内容（创 30:31c וַיֹּאמֶר יַעֲקֹב 下的 31d–33d）；关系从句、只有说话动词的 לֵאמֹר 框架不算

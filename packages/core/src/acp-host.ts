@@ -5,17 +5,21 @@
  * - prompt：发一轮，更新（文字、思考、工具调用、标题）经 acp-updates.ts 转成 AgentOutput 逐条给出，结束时给用量；signal 取消时发 session/cancel。
  * - 权限请求一律允许：能用的工具在 session 配置里已经限定（acp-agents.ts）。
  * - agent 进程退出时，跑着的一轮报错，下次用到时重启（session 再 resume）。空闲一段时间后关掉进程。
+ * - claude 的提示词缓存期：给了 claudeCacheTtl 就用它；否则按登录方式（auth/status）：Claude 订阅 1 小时，API key 等 5 分钟
+ *   （与 Claude Code 自动选的一致），并显式传给 Claude Code（CLAUDE_CODE_PROMPT_CACHE_TTL），studio 判断会话过期用同一个期限。
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { Readable, Writable } from 'node:stream';
+import { setTimeout as delay } from 'node:timers/promises';
 import { client, ndJsonStream, type ClientConnection } from '@agentclientprotocol/sdk/unstable';
 import type { AgentOutput } from './agent.js';
-import { agentLaunch, sessionRequest, type AgentCli, type SessionOptions } from './acp-agents.js';
+import { agentLaunch, isCacheTtl, sessionRequest, type AgentCli, type CacheTtl, type SessionOptions } from './acp-agents.js';
 import { promptUsage, updateOutputs, UpdateState, type AcpUpdate } from './acp-updates.js';
 import type { ModelSpec } from './config.js';
 
 const IDLE_MS = 30 * 60 * 1000;
 const STDERR_TAIL = 2000;
+const AUTH_TIMEOUT_MS = 15_000;
 
 type ConfigOption = { id: string; category?: string | null; currentValue?: unknown; options?: Array<{ value?: string } | { options?: Array<{ value?: string }> }> };
 type SessionSetup = { configOptions?: ConfigOption[] | null; models?: { currentModelId?: string; availableModels?: Array<{ modelId: string }> } | null };
@@ -36,7 +40,10 @@ type Agent = {
   exited: Promise<never>;
 };
 
-export type OpenRequest = { spec: ModelSpec; sessionId?: string } & SessionOptions;
+export type OpenRequest = { spec: ModelSpec; sessionId?: string } & Omit<SessionOptions, 'cacheTtl'>;
+export type AcpHostOptions = { claudeCacheTtl?: CacheTtl };
+
+type AuthAccount = { active?: boolean; _meta?: { claudeCode?: { kind?: string } } };
 export type OpenResult = { sessionId: string; continued: boolean };
 export type PromptRun = { sessionId: string; text: string; onOutput?: (output: AgentOutput) => void; signal?: AbortSignal };
 export type PromptResult = { stopReason: string };
@@ -46,8 +53,38 @@ const values = (option: ConfigOption): string[] => (option.options ?? []).flatMa
 export class AcpHost {
   private readonly agents = new Map<AgentCli, Promise<Agent>>();
   private readonly owner = new Map<string, AgentCli>();
+  private claudeTtl: Promise<CacheTtl | undefined> | undefined;
 
-  constructor(private readonly workdir: string, private readonly env: NodeJS.ProcessEnv = process.env) {}
+  constructor(private readonly workdir: string, private readonly env: NodeJS.ProcessEnv = process.env, private readonly options: AcpHostOptions = {}) {}
+
+  /**
+   * 这家的提示词缓存期；agy（Gemini 的隐式缓存没有承诺的期限）与问不出登录方式时为 undefined。
+   * claude 第一次问时会启动它的 agent 进程。
+   */
+  cacheTtl(cli: AgentCli): Promise<CacheTtl | undefined> {
+    if (cli !== 'claude') return Promise.resolve(undefined);
+    if (this.options.claudeCacheTtl) return Promise.resolve(this.options.claudeCacheTtl);
+    if (isCacheTtl(this.env.CLAUDE_CODE_PROMPT_CACHE_TTL)) return Promise.resolve(this.env.CLAUDE_CODE_PROMPT_CACHE_TTL);
+    this.claudeTtl ??= this.probeClaudeTtl().then((ttl) => {
+      if (!ttl) this.claudeTtl = undefined;
+      return ttl;
+    });
+    return this.claudeTtl;
+  }
+
+  /** 问适配器 claude 用的是哪种登录：订阅（account）1 小时，其余（API key、云平台、网关）5 分钟。 */
+  private async probeClaudeTtl(): Promise<CacheTtl | undefined> {
+    const agent = await this.agent('claude');
+    const timeout = delay(AUTH_TIMEOUT_MS, undefined, { ref: false });
+    const status = await Promise.race([
+      agent.connection.agent.request<{ accounts?: AuthAccount[] }>('auth/status', {}).catch(() => undefined),
+      timeout,
+    ]);
+    const accounts = status?.accounts ?? [];
+    const kind = (accounts.find((item) => item.active) ?? accounts[0])?._meta?.claudeCode?.kind;
+    if (!kind) return undefined;
+    return kind === 'account' ? '1h' : '5m';
+  }
 
   private agent(cli: AgentCli): Promise<Agent> {
     let agent = this.agents.get(cli);
@@ -125,7 +162,7 @@ export class AcpHost {
         return { sessionId: request.sessionId, continued: true };
       }
     }
-    const params = sessionRequest(agent.cli, this.workdir, request.spec, request, this.env);
+    const params = sessionRequest(agent.cli, this.workdir, request.spec, { ...request, cacheTtl: await this.cacheTtl(agent.cli) }, this.env);
     const created = await agent.connection.agent.request('session/new', params as never) as { sessionId: string } & SessionSetup;
     const live: LiveSession = { spec: request.spec, setup: created };
     agent.sessions.set(created.sessionId, live);
@@ -136,7 +173,7 @@ export class AcpHost {
 
   private async resume(agent: Agent, request: OpenRequest): Promise<LiveSession | undefined> {
     const sessionId = request.sessionId!;
-    const params = { sessionId, ...sessionRequest(agent.cli, this.workdir, request.spec, request, this.env) };
+    const params = { sessionId, ...sessionRequest(agent.cli, this.workdir, request.spec, { ...request, cacheTtl: await this.cacheTtl(agent.cli) }, this.env) };
     let setup: SessionSetup;
     if (agent.canResume) {
       setup = await agent.connection.agent.request('session/resume', params as never) as SessionSetup;

@@ -70,7 +70,13 @@ export function acpMcpServers(workdir: string, env: NodeJS.ProcessEnv): McpServe
   });
 }
 
-export type SessionOptions = { purpose?: SessionPurpose; systemPrompt?: string };
+/** Claude Code 主对话的提示词缓存期（CLAUDE_CODE_PROMPT_CACHE_TTL）。 */
+export type CacheTtl = '5m' | '1h';
+export const cacheTtlMinutes = (ttl: CacheTtl) => (ttl === '1h' ? 60 : 5);
+export const isCacheTtl = (value: unknown): value is CacheTtl => value === '5m' || value === '1h';
+
+/** cacheTtl：显式告诉 Claude Code 用哪种缓存期，与 studio 判断会话是否过期用的期限一致。 */
+export type SessionOptions = { purpose?: SessionPurpose; systemPrompt?: string; cacheTtl?: CacheTtl };
 
 /** session/new（与 session/resume）的参数。 */
 export function sessionRequest(cli: AgentCli, workdir: string, spec: ModelSpec, options: SessionOptions, env: NodeJS.ProcessEnv) {
@@ -89,6 +95,6 @@ export function sessionRequest(cli: AgentCli, workdir: string, spec: ModelSpec, 
     cwd: workdir,
     mcpServers: text ? [] : acpMcpServers(workdir, env),
     ...(systemPrompt ? { systemPrompt } : {}),
-    _meta: { claudeCode: { options: { ...claudeOptions, model: spec.model, ...(spec.effort ? { effort: spec.effort } : {}), env: claudeEnv(env) } } },
+    _meta: { claudeCode: { options: { ...claudeOptions, model: spec.model, ...(spec.effort ? { effort: spec.effort } : {}), env: { ...claudeEnv(env), ...(options.cacheTtl ? { CLAUDE_CODE_PROMPT_CACHE_TTL: options.cacheTtl } : {}) } } } },
   };
 }

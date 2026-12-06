@@ -74,9 +74,11 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
   const { id, method, params } = JSON.parse(line);
   if (id === undefined) return;
   if (method === 'initialize') return send({ id, result: { protocolVersion: 1, agentCapabilities: { loadSession: false, sessionCapabilities: { resume: {}, close: {} } } } });
+  if (method === 'auth/status') return send({ id, result: { state: 'authenticated', accounts: [{ label: 'Claude Team', active: true, _meta: { claudeCode: { kind: 'account', plan: 'team' } } }] } });
   if (method === 'session/new') {
     const sessionId = 's' + (++count);
     sessions.add(sessionId);
+    fs.appendFileSync(${JSON.stringify(path.join(dir, 'sessions.jsonl'))}, JSON.stringify({ sessionId, env: params._meta?.claudeCode?.options?.env }) + '\\n');
     return send({ id, result: { sessionId, configOptions } });
   }
   if (method === 'session/resume') return sessions.has(params.sessionId) ? send({ id, result: { configOptions } }) : send({ id, error: { code: -32002, message: 'not found' } });
@@ -235,6 +237,9 @@ test('同一节接着聊：用同一个模型会话，第二轮不再发开场�
   const sent = prompts().filter((item) => item.sessionId === one.agentSessionId);
   assert.match(sent.at(-2)!.text, /结构图编辑器里和用户对话[\s\S]*## 用户这次说\n\n第一句/);
   assert.equal(sent.at(-1)!.text, '## 用户这次说\n\n第二句\n');
+  // 订阅登录：Claude Code 用 1 小时的缓存期，会话 60 分钟内都接着用
+  const created = readFileSync(path.join(dir, 'sessions.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  assert.equal(created.find((item) => item.sessionId === one.agentSessionId).env.CLAUDE_CODE_PROMPT_CACHE_TTL, '1h');
   // 界面上看到的：这一节会接着刚才的会话，标题是模型给的
   const view = (await call(`/api/agent-sessions?range=${encodeURIComponent('创 1:1')}&chapter=1&model=claude:sonnet`)).json;
   assert.equal(view.pick.sessionId, one.agentSessionId);

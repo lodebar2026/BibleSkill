@@ -4,7 +4,8 @@
  * - 工作目录：环境变量 BS_WORKDIR；未设置时用当前目录（CLI 启动 MCP 时 cwd 即项目目录）
  * - 数据库：环境变量 BS_DATA_DB，否则读 `<workdir>/config.json` 的 `dataDb`
  * - 模型：`config.json` 的 `models`，缺的项用 DEFAULT_MODELS
- * - sessionReuseMinutes：studio 对话接着用上次模型会话的期限（分钟，约等于模型的提示词缓存期），默认 5；过了默认开新会话
+ * - sessionReuseMinutes：studio 对话接着用上次模型会话的期限（分钟，即模型的提示词缓存期），过了默认开新会话。
+ *   可以是一个数（两家都用），或按家写 {"claude": 60, "agy": 5}；没写的：claude 按登录方式自动取（订阅 60、API key 5，acp-host.ts），agy 用 5
  */
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -64,10 +65,21 @@ export function parseModelSpec(spec: string): ModelSpec {
  */
 export type RuntimeConfig = {
   workdir: string; dataDb: string; criticalText?: CriticalTextTool; lxx?: CriticalTextTool; lexicon?: CriticalTextTool; comparison?: ComparisonTool; grammar?: GrammarTool; models: TaskModels;
-  sessionReuseMinutes: number;
+  /** 只含 config.json 里写了的（没写的自动取，见上）。 */
+  sessionReuseMinutes: SessionReuseMinutes;
 };
 
+export type SessionReuseMinutes = Partial<Record<ModelSpec['cli'], number>>;
+
+/** agy（Gemini 的隐式缓存没有承诺的期限）与推断不出登录方式时的期限。 */
 export const DEFAULT_SESSION_REUSE_MINUTES = 5;
+
+function sessionReuseMinutes(value: unknown): SessionReuseMinutes {
+  const valid = (item: unknown): item is number => typeof item === 'number' && Number.isFinite(item) && item >= 0;
+  if (valid(value)) return { claude: value, agy: value };
+  const given = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  return Object.fromEntries((['claude', 'agy'] as const).filter((cli) => valid(given[cli])).map((cli) => [cli, given[cli]]));
+}
 
 function taskModels(value: unknown): TaskModels {
   const given = (value ?? {}) as Partial<Record<keyof TaskModels, unknown>>;
@@ -90,9 +102,9 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): RuntimeConf
     ? { ...config.grammar, article: config.grammar.article?.tool ? config.grammar.article : undefined }
     : undefined;
   const models = taskModels(config.models);
-  const sessionReuseMinutes = typeof config.sessionReuseMinutes === 'number' && config.sessionReuseMinutes >= 0 ? config.sessionReuseMinutes : DEFAULT_SESSION_REUSE_MINUTES;
+  const reuse = sessionReuseMinutes(config.sessionReuseMinutes);
   if (env.BS_DATA_DB) {
-    return { workdir, dataDb: path.resolve(env.BS_DATA_DB), criticalText, lxx, lexicon, comparison, grammar, models, sessionReuseMinutes };
+    return { workdir, dataDb: path.resolve(env.BS_DATA_DB), criticalText, lxx, lexicon, comparison, grammar, models, sessionReuseMinutes: reuse };
   }
   if (!existsSync(configPath)) {
     throw new Error(`工作目录 ${workdir} 下没有 config.json，也没有设置 BS_DATA_DB：请先运行 scripts/install.sh`);
@@ -100,5 +112,5 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): RuntimeConf
   if (typeof config.dataDb !== 'string' || config.dataDb.length === 0) {
     throw new Error(`${configPath} 缺少 dataDb`);
   }
-  return { workdir, dataDb: path.resolve(workdir, config.dataDb), criticalText, lxx, lexicon, comparison, grammar, models, sessionReuseMinutes };
+  return { workdir, dataDb: path.resolve(workdir, config.dataDb), criticalText, lxx, lexicon, comparison, grammar, models, sessionReuseMinutes: reuse };
 }

@@ -39,3 +39,20 @@ test('chat 模型没写时同 analyze；comparison 有 server 与 calls 才生�
     rmSync(workdir, { recursive: true, force: true });
   }
 });
+
+test('sessionReuseMinutes：一个数两家都用，按家写只取写了的，没写为空（自动取）', () => {
+  const workdir = mkdtempSync(path.join(tmpdir(), 'bs-config-'));
+  const reuse = (value: unknown) => {
+    writeFileSync(path.join(workdir, 'config.json'), JSON.stringify({ dataDb: 'bible.sqlite', ...(value === undefined ? {} : { sessionReuseMinutes: value }) }));
+    return resolveConfig({ BS_WORKDIR: workdir }).sessionReuseMinutes;
+  };
+  try {
+    assert.deepEqual(reuse(undefined), {});
+    assert.deepEqual(reuse(30), { claude: 30, agy: 30 });
+    assert.deepEqual(reuse({ claude: 60 }), { claude: 60 });
+    assert.deepEqual(reuse({ claude: -1, agy: 10, other: 3 }), { agy: 10 });
+    assert.deepEqual(reuse('60'), {});
+  } finally {
+    rmSync(workdir, { recursive: true, force: true });
+  }
+});

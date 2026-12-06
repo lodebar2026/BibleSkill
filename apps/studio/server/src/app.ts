@@ -8,7 +8,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { AcpHost, loadDiagram, parseScriptureRange, type ScriptureRange } from '@bs/core';
+import { AcpHost, cacheTtlMinutes, loadDiagram, parseScriptureRange, type ScriptureRange } from '@bs/core';
 import { DIAGRAM_ASSETS } from '@bs/diagram';
 import { Comparison } from './compare.js';
 import { ExtServers } from './ext-servers.js';
@@ -61,7 +61,9 @@ export function createStudio(options: StudioOptions): { server: Server; close():
     }
     const ws = openWorkspace(workdir);
     const ext = new ExtServers(ws.workdir, env);
-    const agents = new AcpHost(ws.workdir, env);
+    // config.json 写了 claude 的期限时，按它告诉 Claude Code 用哪种缓存期（超过 5 分钟就要 1 小时的）；没写时 AcpHost 按登录方式定
+    const claudeMinutes = ws.config.sessionReuseMinutes.claude;
+    const agents = new AcpHost(ws.workdir, env, claudeMinutes === undefined ? {} : { claudeCacheTtl: claudeMinutes > cacheTtlMinutes('5m') ? '1h' : '5m' });
     const next: Opened = {
       ws, ext, comparison: new Comparison(ws, ext), lexicon: new Lexicon(ws, ext), grammar: new Grammar(ws, ext), agents, translator: new Translator(ws, agents),
       runner: new Runner(ws, agents), watcher: new WorkdirWatcher(ws.workdir),
@@ -226,7 +228,7 @@ export function createStudio(options: StudioOptions): { server: Server; close():
           mode: mode === 'new' || mode === 'continue' ? mode : 'auto',
         };
         if (!agentQuery.range) return sendJson(response, 400, { error: '缺少 range' });
-        return sendJson(response, 200, need().runner.agentSessions(agentQuery));
+        return sendJson(response, 200, await need().runner.agentSessions(agentQuery));
       }
       case 'GET /api/sessions':
         return sendJson(response, 200, need().runner.list(query('book') ?? undefined));

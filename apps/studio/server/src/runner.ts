@@ -32,6 +32,8 @@ import {
   taskAsk,
   toolCallLine,
   toolLabel,
+  DEFAULT_SESSION_REUSE_MINUTES,
+  cacheTtlMinutes,
   type AcpHost,
   type AgentOutput,
   type AgentUsage,
@@ -185,10 +187,20 @@ export class Runner {
   private readonly transcripts = new Map<string, Transcript>();
 
   private readonly index: AgentSessionIndex;
+  /** 各家会话多久算过期：config.json 写了的照写；没写的 claude 按登录方式取（订阅 60、API key 5），取到前与 agy 都按 5。 */
+  private readonly reuse: Partial<Record<ModelSpec['cli'], number>>;
 
   constructor(private readonly ws: Workspace, private readonly agents: AcpHost) {
     this.store = new SessionStore(ws);
-    this.index = new AgentSessionIndex(ws.workdir, ws.config.sessionReuseMinutes);
+    this.reuse = { ...ws.config.sessionReuseMinutes };
+    this.index = new AgentSessionIndex(ws.workdir, (cli) => this.reuse[cli] ?? DEFAULT_SESSION_REUSE_MINUTES);
+  }
+
+  /** 挑会话前定下这家的期限（claude 第一次会启动它的 agent 问登录方式）。 */
+  private async reuseMinutes(cli: ModelSpec['cli']): Promise<void> {
+    if (this.reuse[cli] !== undefined) return;
+    const ttl = await this.agents.cacheTtl(cli).catch(() => undefined);
+    if (ttl) this.reuse[cli] = cacheTtlMinutes(ttl);
   }
 
   get busy(): boolean {
@@ -614,6 +626,7 @@ export class Runner {
   private async runChat(session: Session, turn: Turn, signal: AbortSignal, append: (text: string) => void, log: Log): Promise<void> {
     const spec: ModelSpec = parseModelSpec(turn.model!);
     const target = this.chatTarget(session, turn);
+    await this.reuseMinutes(spec.cli);
     const choice = this.index.pick(target, spec, turn.sessionMode, turn.pickSession);
     const opened = await this.agents.open({ spec, sessionId: choice.entry?.sessionId });
     const entry = opened.continued ? choice.entry : undefined;
@@ -655,12 +668,13 @@ export class Runner {
   }
 
   /** 对话这一轮会接着用哪个模型会话，以及与目标节有交集的其他会话（界面上显示、可以改选）。 */
-  agentSessions(query: AgentSessionQuery): { pick?: AgentSessionView; reason: string; previous?: AgentSessionView; others: AgentSessionView[] } {
+  async agentSessions(query: AgentSessionQuery): Promise<{ pick?: AgentSessionView; reason: string; previous?: AgentSessionView; others: AgentSessionView[] }> {
     const range = resolveRangeText(this.ws.deps.db, query.range);
     const parsed = parseScriptureRange(range);
     const spec = parseModelSpec(query.model || this.ws.config.models.chat);
     const quote = Number.isInteger(query.startBcv) && Number.isInteger(query.endBcv) ? { side: 'translation' as const, text: '', startBcv: query.startBcv!, endBcv: query.endBcv! } : undefined;
     const target = this.chatTarget({ bookName: parsed.bookName, range } as Session, { quote, focus: query.focus || undefined, chapter: query.chapter });
+    await this.reuseMinutes(spec.cli);
     const choice = this.index.pick(target, spec, query.mode);
     const view = (entry: AgentSessionEntry): AgentSessionView => ({
       sessionId: entry.sessionId, title: entryTitle(entry), model: entry.model, range: rangeLabel(entry.startBcv, entry.endBcv),

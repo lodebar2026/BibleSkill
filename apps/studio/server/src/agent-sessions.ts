@@ -3,7 +3,8 @@
  * 存在工作目录 .studio/agent-sessions.json。对话按「本轮的目标节」挑 session：
  *
  * - 在经文范围与目标节有交集、同一家（claude / agy）的 session 里取最近用过的一个；可以是对话留下的，也可以是译读某一块留下的。
- * - mode auto：过了 sessionReuseMinutes（≈ 模型的提示词缓存期）就新开；continue：不管过没过期都接着用；new：新开。
+ * - mode auto：过了这家的提示词缓存期（claude 按登录方式自动取或 config.json 的 sessionReuseMinutes，见 runner.ts）就新开；
+ *   continue：不管过没过期都接着用；new：新开。
  * - 界面上也可以指定某一个 session（sessionId）。
  *
  * 标题：claude 在头几轮后生成（session_info_update）；agy 的标题只是首条提示词的开头，不用。没有标题时显示首次提问的开头。
@@ -53,7 +54,8 @@ export class AgentSessionIndex {
   private readonly file: string;
   private entries: AgentSessionEntry[] | undefined;
 
-  constructor(workdir: string, private readonly reuseMinutes: number) {
+  /** minutes：各家会话多久算过期（提示词缓存期，分钟）。 */
+  constructor(workdir: string, private readonly minutes: (cli: ModelSpec['cli']) => number) {
     this.file = path.join(workdir, FILE);
   }
 
@@ -80,14 +82,17 @@ export class AgentSessionIndex {
   }
 
   expired(entry: AgentSessionEntry, now = Date.now()): boolean {
-    return now - Date.parse(entry.lastUsedAt) > this.reuseMinutes * 60_000;
+    return now - Date.parse(entry.lastUsedAt) > this.minutes(entry.cli) * 60_000;
   }
 
   /** 与目标节有交集的 session，最近用过的在前；给了 cli 只列这一家的。 */
   overlapping(target: Target, cli?: ModelSpec['cli']): AgentSessionEntry[] {
+    // 同一毫秒用过的，后记进来的（数组里靠后的）算新
     return this.load()
-      .filter((entry) => entry.bookName === target.bookName && entry.startBcv <= target.endBcv && entry.endBcv >= target.startBcv && (!cli || entry.cli === cli))
-      .sort((a, b) => b.lastUsedAt.localeCompare(a.lastUsedAt));
+      .map((entry, order) => ({ entry, order }))
+      .filter(({ entry }) => entry.bookName === target.bookName && entry.startBcv <= target.endBcv && entry.endBcv >= target.startBcv && (!cli || entry.cli === cli))
+      .sort((a, b) => b.entry.lastUsedAt.localeCompare(a.entry.lastUsedAt) || b.order - a.order)
+      .map(({ entry }) => entry);
   }
 
   pick(target: Target, spec: ModelSpec, mode: SessionMode = 'auto', sessionId?: string, now = Date.now()): SessionChoice {

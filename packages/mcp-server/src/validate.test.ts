@@ -550,3 +550,17 @@ test('撞名：真数词不算；本库标成 HAc 的副词、介词（בֵּי�
   assert.ok(isCollision(front, face));
   assert.ok(isCollision(between, face));
 });
+
+test('希腊文复合词去掉介词前缀算同根；趋向补语「来 / 去」不改译法', () => {
+  assert.ok(sameRoot('βάλλω', 'ἐπιβάλλω'));
+  assert.ok(sameRoot('δέχομαι', 'παραδέχομαι'));
+  assert.ok(sameRoot('ἐκβάλλω', 'ἐπιβάλλω'));
+  assert.ok(sameRoot('συνάγω', 'ἐπισυνάγω'));
+  assert.ok(!sameRoot('ὑπάρχω', 'ἔχω'));
+  assert.ok(!sameRoot('διατάσσω', 'κελεύω'));
+  assert.ok(!sameRoot('ἐντολή', 'τολμάω'));
+  assert.ok(!sameRoot('ἄγω', 'φέρω'));
+  assert.ok(sameRendering('赶出去', '赶出'));
+  assert.ok(sameRendering('带进来', '带进'));
+  assert.ok(!sameRendering('来', '去'));
+});

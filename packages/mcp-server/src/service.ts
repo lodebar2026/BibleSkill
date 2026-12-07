@@ -397,6 +397,11 @@ export async function buildAnalysisBriefing(deps: Deps, range: ScriptureRange, o
 /** 编辑器提交时带上读到的版本号做乐观锁；MCP 调用不带。origin 记进修改历史：MCP 提交为 ai，编辑器为 human。 */
 export type SubmitOptions = { expected?: VersionExpectation; origin?: HistoryOrigin; disputes?: boolean; poetry?: unknown };
 
+/** 没写入的节，按节序列出（16:16、16:19）。 */
+function unwrittenLabel(errorVerses: number[], blocked: Set<number>): string {
+  return [...new Set([...errorVerses, ...blocked])].sort((a, b) => a - b).map(verseLabel).join('、');
+}
+
 export async function submitClauseAnalysis(deps: Deps, range: ScriptureRange, rawClauses: unknown[], options: SubmitOptions = {}) {
   if (rawClauses.length === 0 && options.poetry === undefined) {
     throw new Error('clauses 为空：range 内每节至少提交一个子句，一次给全；不要用空数组试探格式（只改 poetry 时才可给空数组）');
@@ -467,7 +472,7 @@ export async function submitClauseAnalysis(deps: Deps, range: ScriptureRange, ra
       ? `这些节已有译文，子句分析变了译文可能对不上：${translatedVerses.join(', ')}。用 review_report 检查，需要时整节重译`
       : undefined,
     next: errors.length > 0
-      ? '按 errors 修正后整节重提这些节（已写入的节不必重提）'
+      ? `按 errors 修正后，把 ${unwrittenLabel(errors.map((error) => error.bcv), new Set())} 放在一次提交里整节重提（已写入的节不必重提），不要一节提交一次`
       : overrides.length > 0
         ? 'needsReview 中的子句用 seedDiff 推翻了 Macula 的主语判断，已标为 needs-review；向用户逐条列出，供人工复核'
         : '可以进行 translate',
@@ -766,7 +771,8 @@ export async function submitTranslation(deps: Deps, range: ScriptureRange, raw: 
     readingWarnings: structural.readingWarnings.length > 0 ? structural.readingWarnings : undefined,
     poetryHints: poetryHints.length > 0 ? poetryHints : undefined,
     next: structural.errors.length + blocked.size > 0
-      ? '未写入的节：按 errors 修正；consistency 中的用词要么统一为既有/术语表译法，要么在该 rendering 写 note 说明理由，然后整节重提'
+      ? `未写入的节：${unwrittenLabel(structural.errors.map((error) => error.bcv), blocked)}。按 errors 修正；consistency 中的用词要么统一为既有/术语表译法，要么在该 rendering 写 note 说明理由。`
+        + '这些节全部改好后放在**一次** submit_translation 里整节重提（range 取它们的首尾即可，已写入的节不必重提），不要一节提交一次'
       : consistency.length > 0
         ? '已全部写入。当前档位下 consistency 只作提示：与既有译法不同处，确认是有意为之即可；确定的新术语可用 upsert_glossary 固化'
         : '已全部写入。确定的新术语可用 upsert_glossary 固化',

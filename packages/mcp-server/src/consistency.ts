@@ -208,7 +208,27 @@ function lemmaCore(lemma: string): string {
   return plain.toLowerCase().replace(/[^a-zα-ω]/g, '');
 }
 
-/** 同根词（如 בָּרַךְ / בְּרָכָה、מוּת / מָוֶת、שָׁמַר / מִשְׁמֶרֶת）：词根骨架相同，或较短的（至少两个辅音）连续出现在较长的里；希腊文按前 4 个字母。 */
+/** 希腊文复合词的介词前缀（含省音、同化形式），长的在前。 */
+const GREEK_PREFIXES = [
+  'υπερ', 'περι', 'παρα', 'κατα', 'μετα', 'αντι', 'προς', 'απο', 'ανα', 'δια', 'επι', 'υπο', 'συν', 'συμ', 'συγ', 'συλ', 'εις', 'προ',
+  'παρ', 'κατ', 'καθ', 'μετ', 'μεθ', 'αντ', 'ανθ', 'απ', 'αφ', 'αν', 'δι', 'επ', 'εφ', 'υπ', 'υφ', 'εκ', 'εξ', 'εν', 'εμ', 'εγ',
+];
+
+/** 去掉介词前缀后的词干（最多两层：ἐπισυνάγω → συνάγω → ἄγω），剩下不足 4 个字母时不再去。 */
+function greekStem(core: string): string {
+  let stem = core;
+  for (let depth = 0; depth < 2; depth += 1) {
+    const prefix = GREEK_PREFIXES.find((item) => stem.startsWith(item) && stem.length - item.length >= 4);
+    if (!prefix) break;
+    stem = stem.slice(prefix.length);
+  }
+  return stem;
+}
+
+/**
+ * 同根词（如 בָּרַךְ / בְּרָכָה、מוּת / מָוֶת、שָׁמַר / מִשְׁמֶרֶת）：词根骨架相同，或较短的（至少两个辅音）连续出现在较长的里；
+ * 希腊文按前 4 个字母，复合词先去掉介词前缀（βάλλω / ἐπιβάλλω、δέχομαι / παραδέχομαι）。
+ */
 export function sameRoot(a: string, b: string): boolean {
   const x = lemmaCore(a);
   const y = lemmaCore(b);
@@ -219,7 +239,9 @@ export function sameRoot(a: string, b: string): boolean {
     return true;
   }
   if (/[a-zα-ω]/.test(x + y)) {
-    return x.length >= 4 && y.length >= 4 && x.slice(0, 4) === y.slice(0, 4);
+    const same = (a: string, b: string) => a.length >= 4 && b.length >= 4 && a.slice(0, 4) === b.slice(0, 4);
+    // 只比原形或都去净前缀的词干；半去的（συγκαταβαίνω → καταβαίνω）会和别的复合词前缀撞上
+    return same(x, y) || same(greekStem(x), greekStem(y));
   }
   const [short, long] = x.length <= y.length ? [x, y] : [y, x];
   return short.length >= 2 && long.includes(short);
@@ -252,10 +274,10 @@ function zhOwners(memory: RenderingMemory): Map<string, Array<{ history: SenseHi
 
 /**
  * 不改变词义的附加成分：开头的被动 / 使动标记（Niphal、Hiphil 与 Qal 同义项）与介词「在」，
- * 结尾的方位词与体貌助词（天上 / 天、心中 / 心、坐下 / 坐、远处 / 远、在旁边 / 旁边）。
+ * 结尾的方位词、体貌助词与趋向补语「来 / 去」（天上 / 天、心中 / 心、坐下 / 坐、远处 / 远、在旁边 / 旁边、赶出去 / 赶出）。
  */
 const AFFIX_PREFIX = /^[被使叫让在](?=.)/;
-const AFFIX_SUFFIX = /(?<=.)[上中下里处边了着过]$/;
+const AFFIX_SUFFIX = /(?<=.)[上中下里处边了着过来去]$/;
 
 function renderingCore(zh: string): string {
   return zh.replace(AFFIX_PREFIX, '').replace(AFFIX_SUFFIX, '');

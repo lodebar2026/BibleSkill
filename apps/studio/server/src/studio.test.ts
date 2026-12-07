@@ -70,6 +70,34 @@ let count = 0;
 const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\\n');
 const update = (sessionId, update) => send({ method: 'session/update', params: { sessionId, update } });
 const configOptions = [{ id: 'model', category: 'model', type: 'select', currentValue: 'sonnet', options: [{ value: 'sonnet' }, { value: 'opus' }] }];
+// 译读：像模型经 MCP 那样给范围内每节写一个子句与译文；第 50 章模拟没连上工具，什么都不写
+const VERSES = { 1: 31, 2: 25, 3: 24, 4: 26, 5: 32, 6: 22 };
+const readRows = (file) => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : []);
+function writeJob(text) {
+  const match = text.match(/(\\d+):(\\d+)-(?:(\\d+):)?(\\d+)/);
+  if (!match) return;
+  const [c1, v1] = [Number(match[1]), Number(match[2])];
+  const [c2, v2] = [match[3] ? Number(match[3]) : c1, Number(match[4])];
+  for (let chapter = c1; chapter <= c2 && VERSES[chapter]; chapter += 1) {
+    const dir = process.cwd() + '/${BOOK}/ch' + String(chapter).padStart(2, '0');
+    fs.mkdirSync(dir, { recursive: true });
+    const entities = readRows(dir + '/clause_entities.json');
+    const rows = readRows(dir + '/clauses.json');
+    for (let verse = chapter === c1 ? v1 : 1; verse <= (chapter === c2 ? v2 : VERSES[chapter]); verse += 1) {
+      const bcv = 1000000 + chapter * 1000 + verse;
+      const word = 'o0' + bcv + '0011';
+      if (!entities.some((item) => item.id === bcv + 'a')) {
+        entities.push({ id: bcv + 'a', type: '', parentId: null, modifies: null, firstWordId: word, lastWordId: word, verbRange: null, verbPerson: null, verbStem: null,
+          subjectRange: null, br: null, alone: false, status: 'accepted', alternatives: [], seedDiff: null, sources: ['ai'], note: '', version: 0 });
+      }
+      if (!rows.some((item) => item.bcv === bcv && item.sub === 'a')) {
+        rows.push({ bcv, sub: 'a', translationSpan: 1, formatted: JSON.stringify([{ text: '译文' }]), paraTitle: null, renderings: [], alternatives: [], sources: ['ai'], version: 0 });
+      }
+    }
+    fs.writeFileSync(dir + '/clause_entities.json', JSON.stringify(entities));
+    fs.writeFileSync(dir + '/clauses.json', JSON.stringify(rows));
+  }
+}
 readline.createInterface({ input: process.stdin }).on('line', (line) => {
   const { id, method, params } = JSON.parse(line);
   if (id === undefined) return;
@@ -87,6 +115,7 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
   if (method === 'session/prompt') {
     const text = params.prompt.map((block) => block.text).join('');
     fs.appendFileSync(${JSON.stringify(path.join(dir, 'prompts.jsonl'))}, JSON.stringify({ sessionId: params.sessionId, text }) + '\\n');
+    if (/bible-(analyze|translate) 的说明/.test(text)) writeJob(text);
     const file = process.cwd() + '/${BOOK}/ch01/clauses.json';
     const rows = JSON.parse(fs.readFileSync(file, 'utf8'));
     rows[0].formatted = JSON.stringify([{ text: '太初' }]);
@@ -319,10 +348,24 @@ test('长的译读按段首分块，每块单独调一次模型，界面只打�
 });
 
 test('勾了跳过已做完的段：没有分析过的块照做', { skip }, async () => {
-  const { json } = await call('/api/jobs', { range: '创 1-3', steps: ['analyze'], skipDone: true, models: { analyze: 'claude:opus' } });
+  // 创 1-3 前面的测试已经译过；4-6 没分析过，每块都照做
+  const { json } = await call('/api/jobs', { range: '创 4-6', steps: ['analyze'], skipDone: true, models: { analyze: 'claude:opus' } });
   const turn = await waitTurn(json.sessionId, 0, 400);
-  // 假模型不写分析，所以每块都没分析过，都照做
+  assert.equal(turn.status, 'done', turn.error);
+  assert.ok(turn.chunks.length > 1);
   assert.ok(turn.chunks.every((chunk: any) => chunk.analyze === 'done'));
+  const again = await waitTurn((await call('/api/jobs', { range: '创 4-6', steps: ['analyze'], skipDone: true, models: { analyze: 'claude:opus' } })).json.sessionId, 0, 400);
+  assert.ok(again.chunks.every((chunk: any) => chunk.analyze === 'skipped'));
+});
+
+test('模型说做完了但没写入（agy 刚启动时第一个会话可能没连上 MCP）：新开会话重做一次，仍没写入就报失败、不往下做', { skip }, async () => {
+  const { json } = await call('/api/jobs', { range: '创 50:1-3', steps: ['analyze', 'translate'], models: { analyze: 'claude:opus', translate: 'claude:opus' } });
+  const turn = await waitTurn(json.sessionId, 0, 400);
+  assert.equal(turn.status, 'failed');
+  assert.match(turn.error, /分析没有写全：50:1、50:2、50:3 没有写入/);
+  assert.equal(turn.steps[0].agentSessionIds.length, 2);
+  assert.equal(turn.steps[1].status, 'cancelled');
+  assert.match(turn.output, /新开会话重做 创世记 50:1-3/);
 });
 
 test('对照阅读里问 AI：提示词带上选中的文字与所在节的现译；不在会话范围的引用 400', { skip }, async () => {

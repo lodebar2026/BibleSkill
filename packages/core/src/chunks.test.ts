@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chunkLabel, chunkProgress, planChunks, planChunkBounds, resolveRangeText, type VerseBoundary } from './chunks.js';
+import { chunkLabel, chunkMissing, chunkProgress, planChunks, planChunkBounds, resolveRangeText, type VerseBoundary } from './chunks.js';
 
 const verses = (strengths: number[]): VerseBoundary[] => strengths.map((strength, index) => ({ bcv: 1001001 + index, strength }));
 
@@ -55,6 +55,14 @@ test('做到哪一步：每节有子句覆盖算分析过，块内子句都有�
   const text = (sub: string, bcv: number, formatted = '[{"text":"起初"}]') => ({ bcv, sub, formatted, translationSpan: 1 });
   assert.deepEqual(chunkProgress(chunk, clauses, [text('a', 1001001)]), { analyzed: true, translated: false });
   assert.deepEqual(chunkProgress(chunk, clauses, [text('a', 1001001), { ...text('a', 1001002, '[]'), translationSpan: 0 }]), { analyzed: true, translated: true });
+});
+
+test('块里还没做的节：没分析的节、子句没译文的节', () => {
+  const chunk = { verses: [1001001, 1001002, 1001003], startBcv: 1001001, endBcv: 1001003 };
+  const clauses = [{ id: '1001001a', firstWordId: 'o010010010011', lastWordId: 'o010010010051' }, { id: '1001002a', firstWordId: 'o010010020011', lastWordId: 'o010010020051' }];
+  const text = { bcv: 1001001, sub: 'a', formatted: '[{"text":"起初"}]', translationSpan: 1 };
+  assert.deepEqual(chunkMissing(chunk, [], []), { unanalyzed: [1001001, 1001002, 1001003], untranslated: [1001001, 1001002, 1001003] });
+  assert.deepEqual(chunkMissing(chunk, clauses, [text]), { unanalyzed: [1001003], untranslated: [1001002, 1001003] });
 });
 
 test('只写书名是整卷；其余原样', () => {

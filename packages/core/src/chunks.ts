@@ -144,3 +144,22 @@ export function chunkProgress(
   });
   return { analyzed, translated: own.every((clause) => done.has(clause.id)) };
 }
+
+/** 块里还没做的节：没有子句覆盖的节（分析），有子句还没译文行的节（翻译，含没分析的节）。按节排序。 */
+export function chunkMissing(
+  chunk: Pick<Chunk, 'verses' | 'startBcv' | 'endBcv'>,
+  clauses: Array<Pick<ClauseEntity, 'id' | 'firstWordId' | 'lastWordId'>>,
+  texts: Array<Pick<ClauseText, 'bcv' | 'sub' | 'formatted' | 'translationSpan'>>,
+): { unanalyzed: number[]; untranslated: number[] } {
+  const spans = clauses.map((clause) => [bcvOfTokenId(clause.firstWordId), bcvOfTokenId(clause.lastWordId)] as const);
+  const unanalyzed = chunk.verses.filter((bcv) => !spans.some(([first, last]) => first <= bcv && bcv <= last));
+  const done = new Set(
+    texts.filter((text) => text.translationSpan === 0 || text.formatted.trim() !== '' && text.formatted !== '[]').map((text) => `${text.bcv}${text.sub}`),
+  );
+  const pending = clauses
+    .map((clause) => ({ id: clause.id, bcv: parseClauseId(clause.id).bcv }))
+    .filter(({ id, bcv }) => bcv >= chunk.startBcv && bcv <= chunk.endBcv && !done.has(id))
+    .map(({ bcv }) => bcv);
+  const untranslated = [...new Set([...unanalyzed, ...pending])].sort((a, b) => a - b);
+  return { unanalyzed, untranslated };
+}

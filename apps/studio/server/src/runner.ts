@@ -19,6 +19,8 @@ import {
   TASK_SKILLS,
   bcvToLabel,
   chapterFromBcv,
+  chunkLabel,
+  chunkMissing,
   chunkProgress,
   formattedMarkup,
   loadDiagram,
@@ -529,6 +531,19 @@ export class Runner {
         const start = turn.output.length;
         try {
           await this.runSkill(session, turn, step, chunk.range, disputes, signal, append, log);
+          // 模型说做完了不算数，看工作文件：这一步没写全的节新开会话重做一次（agy 刚启动时第一个会话可能还没连上 MCP 工具）
+          const name = task === 'analyze' ? '分析' : '翻译';
+          let missing = await this.missingVerses(task, session.bookName, plans?.[index], chunk.range);
+          if (missing.length > 0 && !signal.aborted) {
+            const retry = chunkLabel(session.bookName, missing[0], missing.at(-1)!);
+            append(`\n${name}没有写全（${verseList(missing)} 没有写入），新开会话重做 ${retry}\n`);
+            log({ kind: 'log', text: `${name}没有写全，重做 ${retry}`, step: task });
+            await this.runSkill(session, turn, step, retry, disputes, signal, append, log);
+            missing = await this.missingVerses(task, session.bookName, plans?.[index], chunk.range);
+          }
+          if (missing.length > 0) {
+            throw new Error(`${name}没有写全：${verseList(missing)} 没有写入`);
+          }
           chunk[task] = 'done';
         } catch (error) {
           fail(step, chunk, error as Error);
@@ -577,7 +592,14 @@ export class Runner {
   }
 
   /** 一块做到哪一步（盘上的分析与译文）。plan 缺省时按整个范围算。 */
-  private async chunkProgress(bookName: string, plan: Chunk | undefined, range: string) {
+  /** 块里这一步还没写入的节。 */
+  private async missingVerses(task: SkillTask, bookName: string, plan: Chunk | undefined, range: string): Promise<number[]> {
+    const { chunk, clauses, texts } = await this.chunkFiles(bookName, plan, range);
+    const missing = chunkMissing(chunk, clauses, texts);
+    return task === 'analyze' ? missing.unanalyzed : missing.untranslated;
+  }
+
+  private async chunkFiles(bookName: string, plan: Chunk | undefined, range: string) {
     const chunk = plan ?? planChunks(this.ws.deps.db, range, { max: Number.MAX_SAFE_INTEGER })[0];
     const clauses = [];
     const texts = [];
@@ -585,6 +607,11 @@ export class Runner {
       clauses.push(...await this.ws.deps.store.readClauseEntities(bookName, chapter));
       texts.push(...await this.ws.deps.store.readClauseTexts(bookName, chapter));
     }
+    return { chunk, clauses, texts };
+  }
+
+  private async chunkProgress(bookName: string, plan: Chunk | undefined, range: string) {
+    const { chunk, clauses, texts } = await this.chunkFiles(bookName, plan, range);
     return chunkProgress(chunk, clauses, texts);
   }
 
@@ -793,4 +820,10 @@ export class Runner {
     this.current?.abort.abort();
     this.queue.length = 0;
   }
+}
+
+/** 节号列表「16:1、16:2」，多于 8 节时截断。 */
+function verseList(bcvs: number[]): string {
+  const labels = bcvs.map((bcv) => `${chapterFromBcv(bcv)}:${bcv % 1000}`);
+  return labels.length > 8 ? `${labels.slice(0, 8).join('、')} 等 ${labels.length} 节` : labels.join('、');
 }

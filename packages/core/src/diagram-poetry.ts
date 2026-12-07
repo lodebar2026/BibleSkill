@@ -5,7 +5,7 @@
 import { clauseWords } from './clause-words.js';
 import type { Token } from './db.js';
 import type { ChipRole, DiagramClause, DiagramText } from './diagram.js';
-import { cellFields, coverCuts, rowWords, wordCover, type WordCell } from './diagram-align.js';
+import { cellFields, coverCuts, orderTexts, rowWords, wordCover, type WordCell } from './diagram-align.js';
 import { parseTokenRange } from './ids.js';
 import { acrosticLetters, colaById, colonGender, type Colon } from './poetry.js';
 import { PATTERN_ORDER_LABELS, patternSummary, strophePattern } from './poetry-pattern.js';
@@ -245,29 +245,25 @@ export function buildPoetryView(input: PoetryViewInput): DiagramPoetry | undefin
   const zhOf = new Map<string, DiagramText>();
   const rowsOf = rowWords(input.texts, input.clauses, tokens);
   const textByKey = new Map(input.texts.map((text) => [`${text.bcv}${text.sub}`, text]));
-  const verseTexts = new Map<number, ClauseText[]>();
-  input.texts.forEach((text) => verseTexts.set(text.bcv, [...(verseTexts.get(text.bcv) ?? []), text]));
-  for (const rows of verseTexts.values()) {
-    const ordered = [...rows].sort((a, b) => a.sub.localeCompare(b.sub));
-    ordered.forEach((head, i) => {
-      if (head.translationSpan === 0) {
-        return;
-      }
-      const group = ordered.slice(i, i + Math.max(1, head.translationSpan)).map((text) => `${text.bcv}${text.sub}`);
-      const words = group.flatMap((id) => (own.get(id) ?? []).map((token) => token.id)).sort();
-      const lineIds = [...new Set(words.map((id) => colonOfWord.get(id)).filter((id): id is string => !!id))];
-      if (lineIds.length === 0) {
-        return;
-      }
-      const lines = textLines(textByKey.get(group[0])!, tokens, rowsOf.get(group[0]) ?? [], input.alignments?.get(group[0]));
-      const parts = lines.length === lineIds.length ? lines : [lines.flat()];
-      parts.forEach((part, k) => {
-        const id = lineIds[Math.min(k, lineIds.length - 1)];
-        const current = zhOf.get(id) ?? [];
-        zhOf.set(id, current.length > 0 ? [...current, ...part] : part);
-      });
+  const ordered = orderTexts(input.texts);
+  ordered.forEach((head, i) => {
+    if (head.translationSpan === 0) {
+      return;
+    }
+    const group = ordered.slice(i, i + Math.max(1, head.translationSpan)).map((text) => `${text.bcv}${text.sub}`);
+    const words = group.flatMap((id) => (own.get(id) ?? []).map((token) => token.id)).sort();
+    const lineIds = [...new Set(words.map((id) => colonOfWord.get(id)).filter((id): id is string => !!id))];
+    if (lineIds.length === 0) {
+      return;
+    }
+    const lines = textLines(textByKey.get(group[0])!, tokens, rowsOf.get(group[0]) ?? [], input.alignments?.get(group[0]));
+    const parts = lines.length === lineIds.length ? lines : [lines.flat()];
+    parts.forEach((part, k) => {
+      const id = lineIds[Math.min(k, lineIds.length - 1)];
+      const current = zhOf.get(id) ?? [];
+      zhOf.set(id, current.length > 0 ? [...current, ...part] : part);
     });
-  }
+  });
 
   const letters = acrosticLetters(verses, poetry);
   const viewColons: DiagramColon[] = cola.map((colon) => {

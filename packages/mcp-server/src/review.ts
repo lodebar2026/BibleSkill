@@ -62,20 +62,20 @@ export function toSubmission(text: ClauseText) {
   };
 }
 
+/** 复查一组节（通常一节；跨节合译的几节一起）的译文结构，返回各节的问题。 */
 function translationMessages(
   texts: ClauseText[],
-  clauses: ClauseEntity[],
-  tokens: Token[],
+  clausesByVerse: Map<number, ClauseEntity[]>,
+  tokensByVerse: Map<number, Token[]>,
   disputes: ReturnType<typeof collectDisputes> | undefined,
   checkDisputes: boolean,
   paragraphs: Map<string, ParagraphStart> | undefined,
-): string[] {
-  const bcv = texts[0].bcv;
+): Array<{ bcv: number; message: string }> {
   try {
-    return checkTranslations(texts.map(toSubmission), new Map([[bcv, clauses]]), new Map([[bcv, tokens]]), disputes, { itemLevels: true, disputes: checkDisputes, paragraphs })
-      .errors.flatMap((error) => error.messages);
+    return checkTranslations(texts.map(toSubmission), clausesByVerse, tokensByVerse, disputes, { itemLevels: true, disputes: checkDisputes, paragraphs })
+      .errors.flatMap((error) => error.messages.map((message) => ({ bcv: error.bcv, message })));
   } catch (error) {
-    return [(error as Error).message];
+    return [{ bcv: texts[0].bcv, message: (error as Error).message }];
   }
 }
 
@@ -106,22 +106,37 @@ export function reviewChapter(input: {
   }
 
   const issues: ReviewIssue[] = [];
-  for (const [bcv, verseTexts] of textsByVerse) {
-    const clauses = clausesByVerse.get(bcv);
-    if (!clauses) {
-      issues.push({ kind: 'structure', bcv, message: '本节有译文但没有子句分析（先跑 analyze 再重译）' });
+  // 跨节合译（下一节开头是 span=0）的几节合成一组复查
+  const groups: number[][] = [];
+  for (const bcv of [...textsByVerse.keys()].sort((a, b) => a - b)) {
+    const first = [...textsByVerse.get(bcv)!].sort((a, b) => a.sub.length - b.sub.length || a.sub.localeCompare(b.sub))[0];
+    const last = groups.at(-1);
+    if (first.translationSpan === 0 && last && clausesByVerse.has(bcv) && last.at(-1) === verseBefore(clausesByVerse, bcv)) {
+      last.push(bcv);
+    } else {
+      groups.push([bcv]);
+    }
+  }
+  for (const group of groups) {
+    const missing = group.filter((bcv) => !clausesByVerse.has(bcv));
+    missing.forEach((bcv) => issues.push({ kind: 'structure', bcv, message: '本节有译文但没有子句分析（先跑 analyze 再重译）' }));
+    if (missing.length > 0) {
       continue;
     }
-    const tokens = tokensByVerse.get(bcv) ?? [];
+    const groupTexts = group.flatMap((bcv) => textsByVerse.get(bcv)!);
+    const groupClauses = new Map(group.map((bcv) => [bcv, clausesByVerse.get(bcv)!]));
+    const groupTokens = new Map(group.map((bcv) => [bcv, tokensByVerse.get(bcv) ?? []]));
     // 不带争议跑一遍得出结构问题；带争议多出来的就是未处理的争议
-    const structural = translationMessages(verseTexts, clauses, tokens, undefined, checkDisputes, input.paragraphs);
-    structural.forEach((message) => issues.push({ kind: 'structure', bcv, message }));
+    const structural = translationMessages(groupTexts, groupClauses, groupTokens, undefined, checkDisputes, input.paragraphs);
+    structural.forEach(({ bcv, message }) => issues.push({ kind: 'structure', bcv, message }));
     if (checkDisputes) {
-      const seen = new Set(structural);
-      const withDisputes = translationMessages(verseTexts, clauses, tokens, collectDisputes(clauses), true, input.paragraphs);
-      withDisputes.filter((message) => !seen.has(message)).forEach((message) => issues.push({ kind: 'dispute', bcv, message }));
+      const seen = new Set(structural.map(({ bcv, message }) => `${bcv}|${message}`));
+      const withDisputes = translationMessages(groupTexts, groupClauses, groupTokens, collectDisputes([...groupClauses.values()].flat()), true, input.paragraphs);
+      withDisputes.filter(({ bcv, message }) => !seen.has(`${bcv}|${message}`)).forEach(({ bcv, message }) => issues.push({ kind: 'dispute', bcv, message }));
     }
-    for (const text of verseTexts) {
+    const tokens = group.flatMap((bcv) => tokensByVerse.get(bcv) ?? []);
+    for (const text of groupTexts) {
+      const bcv = text.bcv;
       const meaningBased = isMeaningBased(text.literalness ?? DEFAULT_LITERALNESS);
       for (const issue of checkRenderings(text, tokens, bookName, glossary, new Map())) {
         if (meaningBased && issue.severity !== 'error') {
@@ -153,6 +168,11 @@ export function reviewChapter(input: {
   const otherLevel = [...new Set(spoken.filter((text) => (text.literalness ?? DEFAULT_LITERALNESS) !== level).map((text) => text.bcv))].sort((a, b) => a - b);
   const legacy = [...new Set(spoken.filter((text) => hasLegacyBrackets(parseSegments(text.formatted))).map((text) => text.bcv))].sort((a, b) => a - b);
   return { issues, humanReview, untranslated, otherLevel, legacy };
+}
+
+/** 本章有子句分析的节里，bcv 的上一节。 */
+function verseBefore(clausesByVerse: Map<number, ClauseEntity[]>, bcv: number): number | undefined {
+  return [...clausesByVerse.keys()].filter((other) => other < bcv).sort((a, b) => b - a)[0];
 }
 
 /** 节号列表 → 按章合并的连续范围，如「创 1:3-5」。 */

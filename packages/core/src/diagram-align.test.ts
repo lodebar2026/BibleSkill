@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { morphInfo } from './align-morph.js';
-import { coverCuts, wordCover, type WordCell } from './diagram-align.js';
+import { coverCuts, rowWords, wordCover, type WordCell } from './diagram-align.js';
+import type { ClauseEntity, ClauseText } from './schemas.js';
 
 const tokens = ['o1', 'o2', 'o3', 'o4'].map((id) => ({ id }));
 const lex = (cells: WordCell[]) => cells.map((cell) => cell.w);
@@ -200,4 +201,17 @@ test('补全：连接未完成式前的「好让」记为意愿式（创 30:3）
   const row = [word('o1', 'HC', 'H9002'), word('o2', 'HVqu3fs', 'H3205', '生')];
   const plain = '好让她生在我膝上，';
   assert.equal(show(plain, wordCover({ renderings: [{ tokens: 'o2', zh: '生' }] }, plain, row, row)), '{好让<o2}{她<o2}[生=o2]在我膝上，');
+});
+
+test('rowWords：合译可以延到下一节开头的子句（徒 15:17c–18a），首句一行含两节的词', () => {
+  const words = [{ id: 'n44015017023' }, { id: 'n44015017025' }, { id: 'n44015018001' }];
+  const clause = (id: string, first: string, last: string) => ({ id, firstWordId: first, lastWordId: last }) as ClauseEntity;
+  const text = (bcv: number, sub: string, span: number) => ({ bcv, sub, translationSpan: span }) as ClauseText;
+  const rows = rowWords(
+    [text(44015018, 'a', 0), text(44015017, 'c', 3), text(44015017, 'd', 0)],
+    [clause('44015017c', 'n44015017023', 'n44015017023'), clause('44015017d', 'n44015017025', 'n44015017025'), clause('44015018a', 'n44015018001', 'n44015018001')],
+    words,
+  );
+  assert.deepEqual([...rows.keys()], ['44015017c']);
+  assert.deepEqual(rows.get('44015017c')!.map((word) => word.id), ['n44015017023', 'n44015017025', 'n44015018001']);
 });

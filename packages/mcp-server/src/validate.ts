@@ -70,7 +70,7 @@ const nullableClauseId = z.preprocess((value) => (isNullish(value) ? null : cano
 
 /** 格式错误时按出错字段附上正确写法，免得模型反复猜。 */
 const FORMAT_HINTS: Record<string, string> = {
-  span: 'span 是整数，不是原文：不合并为 1；合并 N 个连续子句时首句写 N，其后各句写 0、text 为 ""',
+  span: 'span 是整数，不是原文：不合并为 1；合并 N 个连续子句时首句写 N，其后各句写 0、text 为 ""（只有下一节开头没有谓词的子句可以并进本节末句，两节一起提交）',
   merge: 'merge 是合并理由（只写在 span>1 的首句上）：reorder（中文调换了语序）、constituent（断开会切在一个成分中间，note 写明切在哪两个成分之间）；第 4、5 档另可用 meaning（按意思合并）',
   tokens: 'tokens 是一个字符串：单个词 id（如 o010010010012、n40001001001）或连续范围「首id-末id」；不连续的几个词分成几条 rendering，不要用逗号或数组',
   zh: 'zh 是这个（些）词在本行译文里的中文，必须原样出现在去掉 [ ] 的 text 中；被别的词隔开时用「…」连接各段（παθεῖν 在「受多少苦」里写「受…苦」）',
@@ -737,7 +737,9 @@ export type TranslationCheckOptions = { level?: number; itemLevels?: boolean; di
 
 /**
  * 译文结构校验（用词统一检查另在 consistency.ts）：
- * - 每节子句齐全且按序；span：未合并 1，合并时首句 N、其后 N-1 句为 0，不跨节
+ * - 每节子句齐全且按序；span：未合并 1，合并时首句 N、其后 N-1 句为 0；
+ *   不跨节，唯一的例外是下一节开头没有谓词的子句（只是本节某个成分的修饰语，徒 15:18a γνωστὰ ἀπ᾽ αἰῶνος）可以并进本节末句的合并，
+ *   两节要一起提交，有一节退回另一节也退回
  * - 模型提交的合并（span>1）须写 merge 理由；写 reorder 却各行与子句一一对应、顺序同原文的，拒绝（应拆开）
  * - span>0 的子句 text 非空；span=0 的 text 必须为空
  * - text 里的 [ ] 是补词，拆成 styleName=added 的段；第 4、5 档不用补词，第 1 档不合并子句
@@ -786,9 +788,15 @@ export function checkTranslations(
   }
   const analysisGroups = checkDisputes ? readingGroups([...clausesByVerse.values()].flat()) : new Map<string, string[]>();
   const rowsByVerse = new Map<number, ClauseText[]>();
-  for (const [bcv, verse] of submitted) {
+  const verseOrder = [...clausesByVerse.keys()].sort((a, b) => a - b);
+  // 跨节合并：上一节末句的合并延到本节开头几句（carry），links 记「后一节 → 前一节」
+  let carry: { bcv: number; count: number } | null = null;
+  const links = new Map<number, number>();
+  for (const [bcv, verse] of [...submitted].sort(([a], [b]) => a - b)) {
     const clauses = clausesByVerse.get(bcv) ?? [];
-    const tokens = tokensByVerse.get(bcv) ?? [];
+    const incoming = carry?.bcv === bcv ? carry.count : 0;
+    carry = null;
+    let tokens = tokensByVerse.get(bcv) ?? [];
     const missing = clauses.filter((clause) => !verse.has(clause.id)).map((clause) => clause.id);
     if (missing.length > 0) {
       fail(bcv, missing.join(','), '整节的每个子句都要提交（被合并的子句也要给出 span=0 的一行）');
@@ -798,6 +806,13 @@ export function checkTranslations(
     if (extra.length > 0) {
       fail(bcv, extra.join(','), '不是本节已分析的子句');
       continue;
+    }
+    const leading = clauses.findIndex((clause) => verse.get(clause.id)!.span !== 0);
+    const leadingZero = leading === -1 ? clauses.length : leading;
+    if (leadingZero !== incoming) {
+      fail(bcv, clauses[0].id, incoming === 0
+        ? 'span=0 却没有被前面的句子合并：跨节合并（上一节末句并进本节开头没有谓词的子句）时，上一节要一起提交'
+        : `上一节末句的合并覆盖本节开头 ${incoming} 句，这几句要写 span=0，其后的句子不再是 0`);
     }
     const rows: ClauseText[] = [];
     for (let index = 0; index < clauses.length; index += 1) {
@@ -814,10 +829,26 @@ export function checkTranslations(
       }
       const covered = clauses.slice(index, index + item.span);
       if (covered.length < item.span) {
-        fail(bcv, clause.id, `span=${item.span} 超出本节子句数`);
-        continue;
+        // 跨节：只能并进紧接的下一节开头、没有谓词的子句，下一节要在这次提交里
+        const overflow = item.span - covered.length;
+        const next = verseOrder[verseOrder.indexOf(bcv) + 1];
+        const nextClauses = next === undefined ? [] : (clausesByVerse.get(next) ?? []).slice(0, overflow);
+        if (next === undefined || chapterFromBcv(next) !== chapterFromBcv(bcv) || nextClauses.length < overflow
+          || nextClauses.some((follower) => follower.verbRange !== null)) {
+          fail(bcv, clause.id, `span=${item.span} 超出本节子句数；跨节合并只限下一节开头没有谓词的子句（如徒 15:18a γνωστὰ ἀπ᾽ αἰῶνος 修饰 17d 的 ποιῶν）`);
+          continue;
+        }
+        if (!submitted.has(next)) {
+          fail(bcv, clause.id, `span=${item.span} 并进了下一节的 ${nextClauses.map((c) => c.id).join(',')}：两节要一起提交`);
+          continue;
+        }
+        covered.push(...nextClauses);
+        tokens = [...tokens, ...(tokensByVerse.get(next) ?? [])];
+        carry = { bcv: next, count: overflow };
+        links.set(next, bcv);
       }
-      const followers = covered.slice(1).filter((follower) => (verse.get(follower.id)?.span ?? 1) !== 0);
+      const spanOf = (follower: ClauseEntity) => submitted.get(parseClauseId(follower.id).bcv)?.get(follower.id)?.span ?? 1;
+      const followers = covered.slice(1).filter((follower) => spanOf(follower) !== 0);
       if (followers.length > 0) {
         fail(bcv, clause.id, `span=${item.span} 覆盖的 ${followers.map((f) => f.id).join(',')} 必须为 span=0`);
       }
@@ -918,6 +949,14 @@ export function checkTranslations(
     rowsByVerse.set(bcv, rows);
   }
   checkParagraphs(rowsByVerse, options.paragraphs, fail);
+  // 跨节合并的两节一起进退
+  for (const [next, previous] of links) {
+    if (errors.has(previous) && !errors.has(next)) {
+      fail(next, `${next}`, `与上一节合并翻译，上一节未通过校验，一起退回`);
+    } else if (errors.has(next) && !errors.has(previous)) {
+      fail(previous, `${previous}`, `末句与下一节合并翻译，下一节未通过校验，一起退回`);
+    }
+  }
   const accepted = [...rowsByVerse].filter(([bcv]) => !errors.has(bcv)).flatMap(([, rows]) => rows);
   // 子句分析已成组的读法由上面的检查管；这里只提示译文里新起、却只标了一句的组
   const submittedGroups = readingGroups([...submitted.values()].flatMap((verse) => [...verse.values()].map((item) => ({ id: item.clauseId, alternatives: item.alternatives }))));

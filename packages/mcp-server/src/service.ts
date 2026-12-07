@@ -36,6 +36,7 @@ import {
   type GrammarTool,
   type TaskModels,
   type ClauseEntity,
+  type ClauseText,
   type HistoryOrigin,
   type Literalness,
   type ScriptureRange,
@@ -628,6 +629,57 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
   };
 }
 
+/** 跨节合译：开头是 span=0 的节 → 上一节（它的末句并进了这一节）。 */
+function crossVerseLinks(rows: ClauseText[]): Map<number, number> {
+  const verses = [...new Set(rows.map((row) => row.bcv))].sort((a, b) => a - b);
+  const links = new Map<number, number>();
+  verses.forEach((bcv, index) => {
+    const first = rows.filter((row) => row.bcv === bcv).sort((a, b) => a.sub.length - b.sub.length || a.sub.localeCompare(b.sub))[0];
+    if (index > 0 && first?.translationSpan === 0) {
+      links.set(bcv, verses[index - 1]);
+    }
+  });
+  return links;
+}
+
+/**
+ * 只提交了跨节合译的一半：范围前一节已存的末句并进了范围第一节，或范围后一节已存的开头并在范围末节的合并里，
+ * 单改这一节会把合并拆坏，退回并提示两节一起提交。
+ */
+async function checkStoredNeighbors(
+  deps: Deps,
+  range: ScriptureRange,
+  entitiesByChapter: Map<number, ClauseEntity[]>,
+  structural: { accepted: ClauseText[]; errors: VerseError[] },
+) {
+  const reject = (bcv: number, message: string) => {
+    structural.errors.push({ bcv, clauseIds: [], messages: [message] });
+    structural.accepted = structural.accepted.filter((text) => text.bcv !== bcv);
+  };
+  const versesOf = (chapter: number) => [...new Set((entitiesByChapter.get(chapter) ?? []).map((clause) => parseClauseId(clause.id).bcv))].sort((a, b) => a - b);
+  const startChapter = chapterFromBcv(range.startBcv);
+  const before = versesOf(startChapter).filter((bcv) => bcv < range.startBcv).at(-1);
+  const first = structural.accepted.filter((text) => text.bcv >= range.startBcv).map((text) => text.bcv).sort((a, b) => a - b)[0];
+  if (before !== undefined && first !== undefined) {
+    const stored = (await deps.store.readClauseTexts(range.bookName, startChapter)).filter((text) => text.bcv === before)
+      .sort((a, b) => a.sub.length - b.sub.length || a.sub.localeCompare(b.sub));
+    const overflows = stored.some((text, index) => text.translationSpan > 0 && index + text.translationSpan > stored.length);
+    if (overflows && first === versesOf(startChapter).find((bcv) => bcv > before)) {
+      reject(first, `上一节 ${verseLabel(before)} 的末句与本节开头合并翻译：连同 ${verseLabel(before)} 一起提交`);
+    }
+  }
+  const endChapter = chapterFromBcv(range.endBcv);
+  const after = versesOf(endChapter).find((bcv) => bcv > range.endBcv);
+  const last = structural.accepted.map((text) => text.bcv).sort((a, b) => b - a)[0];
+  if (after !== undefined && last !== undefined && last === versesOf(endChapter).filter((bcv) => bcv <= range.endBcv).at(-1)) {
+    const stored = (await deps.store.readClauseTexts(range.bookName, endChapter)).filter((text) => text.bcv === after)
+      .sort((a, b) => a.sub.length - b.sub.length || a.sub.localeCompare(b.sub));
+    if (stored[0]?.translationSpan === 0) {
+      reject(last, `下一节 ${verseLabel(after)} 开头并在本节末句的合并里：连同 ${verseLabel(after)} 一起提交`);
+    }
+  }
+}
+
 export async function submitTranslation(deps: Deps, range: ScriptureRange, raw: unknown[], options: SubmitOptions = {}) {
   const verses = rangeTokens(deps, range);
   const chapters = chaptersBetween(range.startBcv, range.endBcv);
@@ -644,7 +696,14 @@ export async function submitTranslation(deps: Deps, range: ScriptureRange, raw: 
   const level = await currentLevel(deps);
   // 编辑器改旧译文时沿用它原来的档位，不因 style.md 换了档位就拒收
   const paragraphs = paragraphStartsFor(deps, range, [...clausesByVerse.values()].flat());
-  const structural = checkTranslations(raw, clausesByVerse, verses, disputes, { level, itemLevels: options.origin === 'human', disputes: withDisputes, paragraphs });
+  // 范围后面紧接的一节也给校验看（跨节合并只能并进它；没一起提交时提示两节一起交）
+  const checkClauses = new Map(clausesByVerse);
+  const after = [...entitiesByChapter.values()].flat().map((clause) => parseClauseId(clause.id).bcv).filter((bcv) => bcv > range.endBcv).sort((a, b) => a - b)[0];
+  if (after !== undefined && chapterFromBcv(after) === chapterFromBcv(range.endBcv)) {
+    checkClauses.set(after, [...entitiesByChapter.values()].flat().filter((clause) => parseClauseId(clause.id).bcv === after));
+  }
+  const structural = checkTranslations(raw, checkClauses, verses, disputes, { level, itemLevels: options.origin === 'human', disputes: withDisputes, paragraphs });
+  await checkStoredNeighbors(deps, range, entitiesByChapter, structural);
   const poetryHints: string[] = [];
   if (range.isOT) {
     const poetryByChapter = new Map(await Promise.all(chapters.map(async (chapter) => [chapter, await deps.store.readPoetry(range.bookName, chapter)] as const)));
@@ -672,13 +731,22 @@ export async function submitTranslation(deps: Deps, range: ScriptureRange, raw: 
   const consistency: Array<{ verse: string; clauseId: string; issues: ConsistencyIssue[] }> = [];
   const blocked = new Set<number>();
   for (const text of structural.accepted) {
-    const issues = checkRenderings(text, verses.get(text.bcv) ?? [], range.bookName, glossary, memory);
+    // 跨节合译的首句，rendering 可能落在下一节
+    const tokens = [...(verses.get(text.bcv) ?? []), ...(verses.get(text.bcv + 1) ?? [])];
+    const issues = checkRenderings(text, tokens, range.bookName, glossary, memory);
     if (issues.length > 0) {
       consistency.push({ verse: verseLabel(text.bcv), clauseId: `${text.bcv}${text.sub}`, issues });
       // 第 4、5 档用词统一只作提示：只有违反 locked 才拦
       if (!isMeaningBased(text.literalness ?? level) || issues.some((issue) => issue.severity === 'error')) {
         blocked.add(text.bcv);
       }
+    }
+  }
+  // 跨节合译的两节一起进退
+  for (const [next, previous] of crossVerseLinks(structural.accepted)) {
+    if (blocked.has(next) || blocked.has(previous)) {
+      blocked.add(next);
+      blocked.add(previous);
     }
   }
   const toWrite = structural.accepted.filter((text) => !blocked.has(text.bcv));

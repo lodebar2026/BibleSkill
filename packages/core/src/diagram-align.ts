@@ -81,21 +81,23 @@ export function coverCuts(cover: WordCell[], from: number, to: number): number[]
 }
 
 /**
- * 每行译文（`${bcv}${sub}`）所译的原文词：首句与并进来的后几句（translationSpan 句，同一节里按子句顺序）自身的词，按原文顺序。
+ * 每行译文（`${bcv}${sub}`）所译的原文词：首句与并进来的后几句（translationSpan 句，按节、子句顺序；
+ * 末句可以并进下一节开头没有谓词的子句，徒 15:17c–18a）自身的词，按原文顺序。
  */
 export function rowWords<T extends Pick<Token, 'id'>>(texts: ClauseText[], clauses: ClauseEntity[], tokens: T[]): Map<string, T[]> {
   const own = clauseWords(clauses, tokens);
-  const byVerse = new Map<number, ClauseText[]>();
-  texts.forEach((text) => byVerse.set(text.bcv, [...(byVerse.get(text.bcv) ?? []), text]));
   const rows = new Map<string, T[]>();
-  for (const verse of byVerse.values()) {
-    const ordered = [...verse].sort((a, b) => a.sub.length - b.sub.length || a.sub.localeCompare(b.sub));
-    ordered.forEach((head, index) => {
-      if (head.translationSpan === 0) return;
-      const group = ordered.slice(index, index + Math.max(1, head.translationSpan));
-      const words = group.flatMap((text) => own.get(`${text.bcv}${text.sub}`) ?? []);
-      rows.set(`${head.bcv}${head.sub}`, words.sort((a, b) => a.id.localeCompare(b.id)));
-    });
-  }
+  const ordered = orderTexts(texts);
+  ordered.forEach((head, index) => {
+    if (head.translationSpan === 0) return;
+    const group = ordered.slice(index, index + Math.max(1, head.translationSpan));
+    const words = group.flatMap((text) => own.get(`${text.bcv}${text.sub}`) ?? []);
+    rows.set(`${head.bcv}${head.sub}`, words.sort((a, b) => a.id.localeCompare(b.id)));
+  });
   return rows;
+}
+
+/** 译文行按节、子句顺序排（a…z、aa…）。 */
+export function orderTexts<T extends Pick<ClauseText, 'bcv' | 'sub'>>(texts: T[]): T[] {
+  return [...texts].sort((a, b) => a.bcv - b.bcv || a.sub.length - b.sub.length || a.sub.localeCompare(b.sub));
 }

@@ -162,6 +162,35 @@ test('合并两句：首句 span=2、次句 span=0 通过', () => {
   assert.deepEqual(result.accepted[0].renderings.map((rendering) => rendering.at), [1, 0, 4]);
 });
 
+test('跨节合并：末句可以并进下一节开头没有谓词的子句（徒 15:17c–18a），两节要一起提交；下一节有谓词的不行，有一节退回另一节也退回', () => {
+  const BCV2 = 1001002;
+  const next = { ...token(1, 'HAamsa', 'H5348'), id: 'o010010020011', bcv: BCV2 };
+  const tokensBoth = new Map([[BCV, tokens], [BCV2, [next]]]);
+  const verbless: ClauseEntity = { ...entities[1], id: '1001002a', parentId: '1001001b', firstWordId: next.id, lastWordId: next.id, verbRange: null };
+  const both = new Map([[BCV, entities], [BCV2, [verbless]]]);
+  const submission = (extra: Record<string, unknown> = {}) => [
+    { clauseId: '1001001a', span: 1, text: '他创造了', renderings: [{ tokens: id(2), zh: '创造' }] },
+    { clauseId: '1001001b', span: 2, merge: 'reorder', text: '斑点的神与大地', renderings: [{ tokens: id(3), zh: '神' }, { tokens: id(4), zh: '大地' }, { tokens: next.id, zh: '斑点' }], ...extra },
+    { clauseId: '1001002a', span: 0, text: '' },
+  ];
+  const ok = checkTranslations(submission(), both, tokensBoth);
+  assert.deepEqual(ok.errors, []);
+  assert.deepEqual(ok.accepted.map((row) => `${row.bcv}${row.sub}:${row.translationSpan}`), ['1001001a:1', '1001001b:2', '1001002a:0']);
+  // 只交上一节
+  const alone = checkTranslations(submission().slice(0, 2), both, tokensBoth);
+  assert.match(alone.errors[0].messages.join(), /两节要一起提交/);
+  // 只交下一节的 span=0
+  const orphan = checkTranslations(submission().slice(2), both, tokensBoth);
+  assert.match(orphan.errors[0].messages.join(), /上一节要一起提交/);
+  // 下一节开头的子句有谓词
+  const withVerb = new Map([[BCV, entities], [BCV2, [{ ...verbless, verbRange: next.id }]]]);
+  assert.match(checkTranslations(submission(), withVerb, tokensBoth).errors[0].messages.join(), /跨节合并只限下一节开头没有谓词的子句/);
+  // 上一节出错，下一节一起退回
+  const bad = checkTranslations(submission({ text: '斑点的神' }), both, tokensBoth);
+  assert.deepEqual(bad.errors.map((error) => error.bcv), [BCV, BCV2]);
+  assert.deepEqual(bad.accepted.map((row) => row.bcv), []);
+});
+
 test('span 不合法、实词缺 rendering、rendering 不在译文里都被拒', () => {
   const badSpan = checkTranslations([
     { clauseId: '1001001a', span: 2, text: '神创造了大地', renderings: allRendered },

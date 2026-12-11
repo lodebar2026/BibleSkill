@@ -1,13 +1,16 @@
 /**
- * 「对照」面板：选中子句所在那一节，上面是我们的译文，下面是各译本（扩展工具按 config.json 的 comparison 取，先到先显示）。
+ * 「对照」面板：选中子句所在那一节，上面是我们的译文和对照纠错的差异条目（compare-items.ts），
+ * 下面是参照项目（config.json 的 reference.projects，直接读目录）与各译本（扩展工具按 config.json 的 comparison 取，先到先显示）。
  * 各译本按 comparison.order 排（列出的在前，其余按调用先后），不按哪次调用先到。版本可勾选隐藏（记在界面偏好，prefs.ts）；外站取不到的可重试。
  */
+import type { ComparisonVerse } from '@bs/core/comparison-schema';
 import { parseFormatted, segmentsMarkup } from '@bs/core/segments';
 import { api } from '../api.js';
 import { $, $$, esc, toast } from '../dom.js';
 import { getPref, setPref } from '../prefs.js';
 import { state } from '../state.js';
 import { currentTab } from '../tabs.js';
+import { bindItems, itemsSection, referenceCards, type ReferenceVerse } from './compare-items.js';
 
 type Entry = { version: string; label: string; text: string; footnotes?: Array<{ marker: string; note: string }>; mappingNote?: string; error?: string; sourceUrl?: string };
 type Part = { call: number; entries: Entry[]; reference?: string; error?: string };
@@ -17,6 +20,9 @@ const HIDDEN_KEY = 'bs-compare-hidden';
 const hidden = (): Set<string> => new Set(JSON.parse(getPref(HIDDEN_KEY) ?? '[]') as string[]);
 let bcv: number | null = null;
 let parts: Array<Part | null> = [];
+let references: ReferenceVerse[] = [];
+/** undefined：还在取；null：这一节没对照过。 */
+let items: ComparisonVerse | null | undefined;
 let request = 0;
 
 function currentBcv(): number | null {
@@ -51,10 +57,12 @@ function ordered(): Array<{ entry: Entry; call: number }> {
     .sort((a, b) => rank(a.entry.version) - rank(b.entry.version) || a.index - b.index);
 }
 
+const hasReference = () => (state.server?.comparison?.reference.projects.length ?? 0) > 0;
+
 function render(): void {
   const configured = state.server?.comparison?.configured;
-  if (!configured) {
-    panel().innerHTML = '<p class="muted">没有配置译本对照。在私有 ext.json 里加 <code>comparison</code>（见 README「译本对照」），然后重跑 install.sh。</p>';
+  if (!configured && !hasReference()) {
+    panel().innerHTML = '<p class="muted">没有配置译本对照。在私有 ext.json 里加 <code>comparison</code>（见 README「译本对照」）或对照纠错的 <code>reference</code>，然后重跑 install.sh。</p>';
     return;
   }
   if (bcv === null) {
@@ -66,11 +74,14 @@ function render(): void {
   const reference = parts.find((part) => part?.reference)?.reference ?? `${Math.floor(bcv / 1000) % 1000}:${bcv % 1000}`;
   panel().innerHTML = `
     <div class="row nav"><button type="button" data-step="-1">‹</button><b>${esc(reference)}</b><button type="button" data-step="1">›</button>
-      <span class="spacer"></span><details class="versions"><summary>版本</summary>${versions.map((entry) => `<label><input type="checkbox" data-toggle="${esc(entry.version)}"${hide.has(entry.version) ? '' : ' checked'}> ${esc(entry.label || entry.version)}</label>`).join('')}</details></div>
+      <span class="spacer"></span><details class="versions"><summary>版本</summary>${[...references.map((ref) => ({ version: ref.name, label: ref.label })), ...versions].map((entry) => `<label><input type="checkbox" data-toggle="${esc(entry.version)}"${hide.has(entry.version) ? '' : ' checked'}> ${esc(entry.label || entry.version)}</label>`).join('')}</details></div>
     <article class="version ours"><header><b>本译</b></header><p class="text">${esc(ours(bcv) || '（还没有译文）')}</p></article>
+    ${itemsSection(items)}
+    ${referenceCards(references.filter((ref) => !hide.has(ref.name)))}
     ${ordered().filter((item) => !hide.has(item.entry.version)).map((item) => card(item.entry, item.call)).join('')}
     ${parts.map((part, call) => (part?.error ? `<p class="error small">${esc(part.error)} <button type="button" data-retry="${call}" class="link">重试</button></p>` : '')).join('')}
     ${parts.includes(null) ? '<p class="muted small">载入中…</p>' : ''}`;
+  bindItems(panel(), items, () => void fetchItems());
   for (const button of $$<HTMLButtonElement>('[data-step]', panel())) {
     button.addEventListener('click', () => step(Number(button.dataset.step)));
   }
@@ -112,14 +123,34 @@ async function fetchPart(call: number, refresh = false): Promise<void> {
   }
 }
 
+/** 对照纠错的条目与参照项目（本地读盘，不经扩展）。 */
+async function fetchItems(): Promise<void> {
+  const id = request;
+  const verse = bcv;
+  if (verse === null) return;
+  const [found, refs] = await Promise.all([
+    api<ComparisonVerse | null>(`/api/compare/items?bcv=${verse}`).catch(() => null),
+    hasReference() ? api<ReferenceVerse[]>(`/api/compare/reference?bcv=${verse}`).catch((error: Error) => [{ name: '?', label: '参照项目', text: '', clauses: [], error: error.message }]) : Promise.resolve([]),
+  ]);
+  if (id === request) {
+    items = found;
+    references = refs;
+    render();
+  }
+}
+
 async function load(verse: number | null): Promise<void> {
   bcv = verse;
   request += 1;
   parts = Array.from({ length: state.server?.comparison?.calls ?? 0 }, () => null);
+  items = undefined;
+  references = [];
   render();
-  if (verse !== null && state.server?.comparison?.configured) {
-    await Promise.all(parts.map((_, call) => fetchPart(call)));
-  }
+  if (verse === null) return;
+  await Promise.all([
+    fetchItems(),
+    ...(state.server?.comparison?.configured ? parts.map((_, call) => fetchPart(call)) : []),
+  ]);
 }
 
 /** 只在对照页签打开时去取，免得每点一句都去外站。 */
@@ -130,7 +161,8 @@ function refresh(): void {
 
 export function setupComparePanel(): void {
   state.on('select', refresh);
-  state.on('data', () => (currentTab() === 'compare' && bcv !== null ? render() : refresh()));
+  // 译文改了（如接受对照差异后重译）：条目、参照也重取
+  state.on('data', () => (currentTab() === 'compare' && bcv !== null ? void fetchItems() : refresh()));
   state.on('server', () => {
     bcv = null;
     refresh();

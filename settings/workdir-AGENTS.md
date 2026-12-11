@@ -11,6 +11,7 @@
 | 检查用词统一、一词多译、整理术语表 | `bible-consistency` |
 | 审校、复查哪些译文需要改 | `bible-review` |
 | 从修改历史学习、生成术语偏好、整理个人风格 | `bible-learn` |
+| 对照其他译本 / 参照项目纠错、找重要差异 | `bible-compare` |
 
 经文范围用中文或英文书名都可以，如 `创 1:1-5`、`约 1`、`John 3:16`。
 
@@ -36,5 +37,6 @@ morph-overrides.json        词法覆盖：按词 id 改数据库的词法标注
 <书名>/chNN/history.jsonl          译文修改历史（自动记录）
 <书名>/chNN/clause_entities.json   子句分析
 <书名>/chNN/clauses.json           译文与实词译法对照
+<书名>/chNN/comparison.json        对照纠错的差异清单（submit_comparison 写入）
 图示/<书名>/                       结构图 HTML，每卷一个文件夹（pnpm run view --diagram 生成）
 ```

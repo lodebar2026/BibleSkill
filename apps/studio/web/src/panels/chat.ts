@@ -18,8 +18,8 @@ import { clearQuote, pendingQuote, quoteLabel, type Quote } from '../quote.js';
 import { agentSessionChoice, refreshAgentSession, resetAgentSession } from './agent-session.js';
 
 type Change = { kind: 'clause' | 'text'; key: string; change: 'added' | 'removed' | 'changed'; before?: string; after?: string };
-type Step = { task: 'analyze' | 'translate' | 'diagram'; model?: string; status: string; startedAt?: string; endedAt?: string; error?: string; usage?: Usage };
-type Chunk = { range: string; verses: number; analyze?: string; translate?: string };
+type Step = { task: 'analyze' | 'translate' | 'compare' | 'diagram'; model?: string; status: string; startedAt?: string; endedAt?: string; error?: string; usage?: Usage };
+type Chunk = { range: string; verses: number; analyze?: string; translate?: string; compare?: string };
 type Turn = {
   id: string; kind: 'job' | 'chat'; request: string; focus?: string; quote?: Quote; model?: string; steps?: Step[]; chunks?: Chunk[]; status: string;
   output: string; tools: string[]; usage?: Usage; startedAt?: string; endedAt?: string; error?: string; changes: Change[]; undone?: boolean;
@@ -28,7 +28,7 @@ type Session = { id: string; bookName: string; range: string; title: string; cre
 type SessionItem = { id: string; range: string; title: string; createdAt: string; turns: number };
 
 const panel = () => $('[data-panel="chat"]');
-const STEP = { analyze: '分析', translate: '翻译', diagram: '结构图' } as const;
+const STEP = { analyze: '分析', translate: '翻译', compare: '对照纠错', diagram: '结构图' } as const;
 const STATUS: Record<string, string> = { queued: '排队', running: '进行中', done: '完成', failed: '失败', cancelled: '已取消', skipped: '跳过' };
 let session: Session | null = null;
 let source: EventSource | null = null;
@@ -82,13 +82,13 @@ function changesHtml(turn: Turn): string {
 function chunksHtml(turn: Turn): string {
   const chunks = turn.chunks ?? [];
   if (chunks.length < 2) return '';
-  const states = (chunk: Chunk) => (['analyze', 'translate'] as const).filter((task) => chunk[task]).map((task) => chunk[task]!);
+  const states = (chunk: Chunk) => (['analyze', 'translate', 'compare'] as const).filter((task) => chunk[task]).map((task) => chunk[task]!);
   const finished = chunks.filter((chunk) => states(chunk).every((status) => status === 'done' || status === 'skipped'));
   const skipped = chunks.filter((chunk) => states(chunk).every((status) => status === 'skipped')).length;
   const current = chunks.find((chunk) => states(chunk).includes('running'));
   const summary = `分 ${chunks.length} 块：完成 ${finished.length}${skipped ? `（其中 ${skipped} 块已做过、跳过）` : ''}${current ? ` · 正在做 ${esc(current.range)}` : ''}`;
   const items = chunks.map((chunk) => {
-    const parts = (['analyze', 'translate'] as const).filter((task) => chunk[task]).map((task) => `<span class="${chunk[task]}">${STEP[task]}${STATUS[chunk[task]!] ?? chunk[task]}</span>`);
+    const parts = (['analyze', 'translate', 'compare'] as const).filter((task) => chunk[task]).map((task) => `<span class="${chunk[task]}">${STEP[task]}${STATUS[chunk[task]!] ?? chunk[task]}</span>`);
     return `<li>${esc(chunk.range)}<span class="muted">（${chunk.verses} 节）</span> ${parts.join(' · ')}</li>`;
   }).join('');
   return `<details class="chunks"><summary class="small">${summary}</summary><ol class="small">${items}</ol></details>`;
@@ -357,6 +357,16 @@ function tick(): void {
     const el = $(`article.turn[data-turn="${turn.id}"] [data-activity]`, panel());
     if (el) el.outerHTML = activityHtml(turn);
   }
+}
+
+/** 切到「对话」并在输入框里预填一段话（如对照纠错「接受」后的改译要求），由用户看过再发。 */
+export function prefillChat(text: string): void {
+  showTab('chat', 'focus');
+  const textarea = $<HTMLTextAreaElement>('#chatForm textarea');
+  if (!textarea) return;
+  textarea.value = text;
+  textarea.dispatchEvent(new Event('input'));
+  textarea.focus();
 }
 
 export function setupChatPanel(): void {

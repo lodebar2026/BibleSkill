@@ -10,8 +10,12 @@ export type RangeData = { bookName: string; isOT: boolean; startBcv: number; end
 export type ServerState = {
   workdir: string | null;
   range: string | null;
-  models: { analyze: string; translate: string; chat: string } | null;
-  comparison: { configured: boolean; calls: number; order: string[] } | null;
+  models: { analyze: string; translate: string; compare: string; chat: string } | null;
+  comparison: {
+    configured: boolean; calls: number; order: string[];
+    /** 对照纠错的参照：参照项目名、要比较的译本代码（config.json 的 reference）。 */
+    reference: { projects: Array<{ name: string; label?: string }>; versions: string[] };
+  } | null;
   lexicon: { configured: boolean } | null;
   grammar: { configured: boolean; article: boolean } | null;
   busy: boolean;

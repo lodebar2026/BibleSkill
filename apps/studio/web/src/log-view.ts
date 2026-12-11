@@ -21,7 +21,7 @@ export type LogEntry = Base & (
 );
 type ToolResult = Extract<LogEntry, { kind: 'tool-result' }>;
 
-const STEP: Record<string, string> = { analyze: '分析', translate: '翻译', diagram: '结构图' };
+const STEP: Record<string, string> = { analyze: '分析', translate: '翻译', compare: '对照纠错', diagram: '结构图' };
 const PREVIEW = 20_000;
 
 let current: { sessionId: string; turnId: string; start: number; last?: LogEntry; lastEl?: HTMLElement } | null = null;

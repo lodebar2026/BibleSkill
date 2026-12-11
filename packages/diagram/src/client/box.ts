@@ -17,7 +17,8 @@ function header(clause: Clause, form: string | null): string {
   };
   const typeBadge = !form ? '' : D.isOT ? `<span class="ty" title="${esc(FORM_ZH[form])}">${esc(clause.type)}</span>${marks}`
     : `<span class="ty" title="谓语动词的时态与语气">${esc(ntBadge())}</span>${marks}`;
-  const status = clause.status === 'ambiguous' ? '<span class="st ambiguous">有歧义</span>' : clause.status === 'needs-review' ? `<span class="st needs-review" title="${esc(reviewTitle(clause))}">待复核</span>` : '';
+  const status = (clause.status === 'ambiguous' ? '<span class="st ambiguous">有歧义</span>' : clause.status === 'needs-review' ? `<span class="st needs-review" title="${esc(reviewTitle(clause))}">待复核</span>` : '')
+    + (clause.compare?.length ? `<span class="st compare" title="${esc(['对照纠错里还没处理的差异（编辑器「对照」页逐条处理）：', ...clause.compare].join('\n'))}">对照有异</span>` : '');
   // 有译注（整句的说明、补词与译法的 note）时框头标「注」，点一下展开或收起详情（同「详情」按钮）
   const notes = clause.records.filter((record) => NOTE_TAGS.has(record.tag)).length;
   const noteBadge = notes > 0 ? `<button type="button" class="nb" title="${notes} 条译注（整句说明、补词、用词），点一下展开或收起详情">注 ${notes}</button>` : '';

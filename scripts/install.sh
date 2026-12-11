@@ -15,6 +15,8 @@
 #        "lxx": {"server", "tool", "args"} 声明能按经文范围取七十士译本的扩展工具（参数补上 range），新约引用旧约时 briefing 点名让模型调用；
 #        "comparison": {"server", "calls": [{"tool", "args", "testament"?}…], "order"?: [version…]} 声明按节取各译本的扩展工具，结构图编辑器（原文读经.app）
 #        的「对照」页用；每次调用的参数补上 {bcv}，几次调用并行、先到先显示；testament 为 ot / nt 时只在旧约 / 新约调用。
+#        "reference": {"projects"?: [{"name", "root", "label"?}…], "versions"?: [version…]} 声明对照纠错（bible-compare）的参照：
+#        projects 是与本项目同格式的另一个翻译工作目录（root 可写 ~ 开头或相对工作目录的路径），versions 是要比较的 comparison 译本代码。
 #        "lexicon": {"server", "tool", "args"} 声明按词查学术词典的扩展工具，结构图编辑器的「词典」页用；参数补上
 #        {wordId（Macula 词 id）, detail: gloss | definition | full, resource?}，返回格式见 README「词典」。
 #        "grammar": {"server", "tool", "args"?, "article"?: {"tool", "args"?}} 声明按节反查语法书的扩展工具（参数补上 {bcv}；
@@ -157,6 +159,18 @@ if (extConfig.criticalText) {
     console.log(`configured comparison: ${extConfig.comparison.server}（${(extConfig.comparison.calls || []).length} 次调用）`);
   } else {
     delete config.comparison;
+  }
+  fs.writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
+}
+// 可选：对照纠错的参照（参照项目目录、要比较的译本代码），bible-compare 与结构图编辑器的「对照」页用
+{
+  const configFile = path.join(workdir, 'config.json');
+  const config = fs.existsSync(configFile) ? JSON.parse(fs.readFileSync(configFile, 'utf8')) : {};
+  if (extConfig.reference) {
+    config.reference = extConfig.reference;
+    console.log(`configured reference: ${(extConfig.reference.projects || []).map((item) => item.name).join('、') || '（无参照项目）'}；译本 ${(extConfig.reference.versions || []).join('、') || '（无）'}`);
+  } else {
+    delete config.reference;
   }
   fs.writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
 }

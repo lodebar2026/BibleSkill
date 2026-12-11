@@ -61,6 +61,10 @@
     "./ref": {
       "types": "./dist/ref.d.ts",
       "import": "./dist/ref.js"
+    },
+    "./comparison-schema": {
+      "types": "./dist/comparison-schema.d.ts",
+      "import": "./dist/comparison-schema.js"
     }
   },
   "scripts": {

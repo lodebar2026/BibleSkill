@@ -95,7 +95,7 @@ export function createStudio(options: StudioOptions): { server: Server; close():
     workdir: opened?.ws.workdir ?? null,
     range: readState().range ?? null,
     models: opened?.ws.config.models ?? null,
-    comparison: opened ? { configured: opened.comparison.configured, calls: opened.comparison.calls, order: opened.ws.config.comparison?.order ?? [] } : null,
+    comparison: opened ? { configured: opened.comparison.configured, calls: opened.comparison.calls, order: opened.ws.config.comparison?.order ?? [], reference: opened.comparison.reference } : null,
     lexicon: opened ? { configured: opened.lexicon.configured } : null,
     grammar: opened ? { configured: opened.grammar.configured, article: opened.grammar.canFetchArticle } : null,
     busy: opened?.runner.busy ?? false,
@@ -169,6 +169,19 @@ export function createStudio(options: StudioOptions): { server: Server; close():
       case 'GET /api/compare': {
         const { comparison } = need();
         return sendJson(response, 200, await comparison.lookup(Number(query('bcv')), Number(query('call') ?? 0), query('refresh') === '1'));
+      }
+      case 'GET /api/compare/reference': {
+        return sendJson(response, 200, await need().comparison.referenceVerse(Number(query('bcv'))));
+      }
+      case 'GET /api/compare/items': {
+        return sendJson(response, 200, await need().comparison.items(Number(query('bcv'))));
+      }
+      case 'POST /api/compare/status': {
+        const body = await readJson<{ ids?: string[]; status?: string; note?: string }>(request);
+        if (!Array.isArray(body.ids) || !['open', 'accepted', 'dismissed'].includes(body.status ?? '')) {
+          return sendJson(response, 400, { error: 'ids 须为数组，status 为 open / accepted / dismissed' });
+        }
+        return sendJson(response, 200, await need().comparison.setStatus(body.ids, body.status as 'open' | 'accepted' | 'dismissed', body.note));
       }
       case 'GET /api/lexicon': {
         const id = query('id');

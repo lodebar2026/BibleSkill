@@ -52,6 +52,7 @@ import {
   sessionChapters,
   snapshot,
   undoTurn,
+  type CompareSources,
   type JobChunk,
   type JobStep,
   type Session,
@@ -164,7 +165,19 @@ function interrupt(session: Session): boolean {
   return changed;
 }
 
-export type JobRequest = { range: string; steps: StepTask[]; models?: Partial<Record<SkillTask, string>>; disputes?: boolean; skipDone?: boolean };
+/** 译读里指定的对照参照，写进提示让模型照传给 build_comparison_briefing。 */
+function compareSourcesAsk(sources: CompareSources | undefined): string {
+  const parts = [
+    sources?.projects?.length ? `projects: ${JSON.stringify(sources.projects)}` : '',
+    sources?.versions?.length ? `versions: ${JSON.stringify(sources.versions)}` : '',
+  ].filter(Boolean);
+  return parts.length > 0 ? `取 briefing 时传 ${parts.join('、')}。` : '';
+}
+
+const TASK_NAMES: Record<SkillTask, string> = { analyze: '分析', translate: '翻译', compare: '对照纠错' };
+
+/** compare：对照纠错用哪些参照（参照项目名、译本代码），不给用 config.json 的 reference 全部。 */
+export type JobRequest = { range: string; steps: StepTask[]; models?: Partial<Record<SkillTask, string>>; disputes?: boolean; skipDone?: boolean; compare?: CompareSources };
 /**
  * chapter：当前打开的章（没选中子句 / 文字时按它挑模型会话）；sessionMode：auto（缓存期内接着上次）、continue、new；
  * agentSessionId：界面上指定接着哪个模型会话。
@@ -252,9 +265,12 @@ export class Runner {
 
   /** open：开始后界面打开的范围——分了块的（长篇、整卷）只开第一块所在的章。 */
   startJob(request: JobRequest): { session: Session; turn: Turn; open: string } {
-    const steps = (['analyze', 'translate', 'diagram'] as const).filter((task) => request.steps.includes(task));
+    const steps = (['analyze', 'translate', 'compare', 'diagram'] as const).filter((task) => request.steps.includes(task));
     if (steps.length === 0) {
       throw new Error('至少选一步');
+    }
+    if (steps.includes('compare') && !this.ws.config.reference && !request.compare?.versions?.length) {
+      throw new Error('没有配置对照纠错的参照：在 ext.json 里加 reference（参照项目、译本），重跑 install.sh');
     }
     const models = { ...this.ws.config.models, ...Object.fromEntries(Object.entries(request.models ?? {}).filter(([, value]) => value)) };
     const jobSteps: JobStep[] = steps.map((task) => {
@@ -264,7 +280,7 @@ export class Runner {
       parseModelSpec(models[task]);
       return { task, model: models[task], status: 'queued' };
     });
-    const names = { analyze: '分析', translate: '翻译', diagram: '结构图' };
+    const names = { ...TASK_NAMES, diagram: '结构图' };
     // 只写书名时是整卷
     const range = resolveRangeText(this.ws.deps.db, request.range);
     const modelTasks = steps.filter((task): task is SkillTask => task !== 'diagram');
@@ -282,6 +298,7 @@ export class Runner {
     const session = this.newSession(range, `译读 ${range}`);
     const turn: Turn = {
       id: newId(), kind: 'job', request: describe, steps: jobSteps, disputes: request.disputes, skipDone: request.skipDone, chunks,
+      ...(steps.includes('compare') && request.compare ? { compare: request.compare } : {}),
       status: 'queued', output: '', tools: [], changes: [],
     };
     session.turns.push(turn);
@@ -517,22 +534,22 @@ export class Runner {
         }
         if (turn.skipDone) {
           const progress = await this.chunkProgress(session.bookName, plans?.[index], session.range);
-          if (task === 'analyze' ? progress.analyzed : progress.translated) {
+          if (task === 'analyze' ? progress.analyzed : task === 'translate' ? progress.translated : progress.compared) {
             chunk[task] = 'skipped';
-            append(`\n跳过${tag ? ` ${tag}` : ''} ${task === 'analyze' ? '分析' : '翻译'}：已做过\n`);
+            append(`\n跳过${tag ? ` ${tag}` : ''} ${TASK_NAMES[task]}：已做过\n`);
             this.finishTurn(session, turn);
             continue;
           }
         }
         chunk[task] = 'running';
         this.finishTurn(session, turn);
-        append(`\n=== ${tag ? `${tag} · ` : ''}${task === 'analyze' ? '分析' : '翻译'} · ${modelName(step.model)} ===\n`);
+        append(`\n=== ${tag ? `${tag} · ` : ''}${TASK_NAMES[task]} · ${modelName(step.model)} ===\n`);
         log({ kind: 'step', task, model: step.model, range: tag ? chunk.range : undefined, step: task });
         const start = turn.output.length;
         try {
           await this.runSkill(session, turn, step, chunk.range, disputes, signal, append, log);
           // 模型说做完了不算数，看工作文件：这一步没写全的节新开会话重做一次（agy 刚启动时第一个会话可能还没连上 MCP 工具）
-          const name = task === 'analyze' ? '分析' : '翻译';
+          const name = TASK_NAMES[task];
           let missing = await this.missingVerses(task, session.bookName, plans?.[index], chunk.range);
           if (missing.length > 0 && !signal.aborted) {
             const retry = chunkLabel(session.bookName, missing[0], missing.at(-1)!);
@@ -565,14 +582,14 @@ export class Runner {
   private async runSkill(session: Session, turn: Turn, step: JobStep, range: string, disputes: boolean, signal: AbortSignal, append: (text: string) => void, log: Log): Promise<void> {
     const task = step.task as SkillTask;
     const spec = parseModelSpec(step.model!);
-    const ask = taskAsk(task, range, disputes);
+    const ask = taskAsk(task, range, disputes) + (task === 'compare' ? compareSourcesAsk(turn.compare) : '');
     // agy 自己会按名字加载工作目录里的 skill；claude 不加载 skill 列表，直接把 SKILL.md 作提示词
     const text = spec.cli === 'agy' ? `用 ${TASK_SKILLS[task]} skill ${ask}` : skillPrompt(this.ws.workdir, TASK_SKILLS[task], ask);
     log({ kind: 'prompt', text, model: step.model!, step: task });
     const { sessionId } = await this.agents.open({ spec });
     (step.agentSessionIds ??= []).push(sessionId);
     const target = rangeTarget(range);
-    this.index.record(sessionId, step.model!, spec.cli, target, { firstAsk: `${task === 'analyze' ? '分析' : '翻译'} ${range}` });
+    this.index.record(sessionId, step.model!, spec.cli, target, { firstAsk: `${TASK_NAMES[task]} ${range}` });
     try {
       await this.agents.prompt({ sessionId, text, onOutput: this.titled(sessionId, spec, this.onOutput(turn, append, log, step)), signal });
     } finally {
@@ -595,8 +612,21 @@ export class Runner {
   /** 块里这一步还没写入的节。 */
   private async missingVerses(task: SkillTask, bookName: string, plan: Chunk | undefined, range: string): Promise<number[]> {
     const { chunk, clauses, texts } = await this.chunkFiles(bookName, plan, range);
+    if (task === 'compare') {
+      return this.uncompared(bookName, chunk, texts);
+    }
     const missing = chunkMissing(chunk, clauses, texts);
     return task === 'analyze' ? missing.unanalyzed : missing.untranslated;
+  }
+
+  /** 块里有译文、还没对照过（comparison.json 没有记录）的节。 */
+  private async uncompared(bookName: string, chunk: Chunk, texts: Array<{ bcv: number }>): Promise<number[]> {
+    const compared = new Set<number>();
+    for (let chapter = chapterFromBcv(chunk.startBcv); chapter <= chapterFromBcv(chunk.endBcv); chapter += 1) {
+      (await this.ws.deps.store.readComparison(bookName, chapter)).forEach((verse) => compared.add(verse.bcv));
+    }
+    const translated = new Set(texts.map((text) => text.bcv));
+    return chunk.verses.filter((bcv) => translated.has(bcv) && !compared.has(bcv));
   }
 
   private async chunkFiles(bookName: string, plan: Chunk | undefined, range: string) {
@@ -612,7 +642,8 @@ export class Runner {
 
   private async chunkProgress(bookName: string, plan: Chunk | undefined, range: string) {
     const { chunk, clauses, texts } = await this.chunkFiles(bookName, plan, range);
-    return chunkProgress(chunk, clauses, texts);
+    const progress = chunkProgress(chunk, clauses, texts);
+    return { ...progress, compared: progress.translated && (await this.uncompared(bookName, chunk, texts)).length === 0 };
   }
 
   /**

@@ -209,6 +209,22 @@ export class BibleDb {
     return (this.db.prepare('select macula_id as id from token_macula where token_id = ? order by macula_id').all(tokenId) as Array<{ id: string }>).map((row) => row.id);
   }
 
+  /** Macula 词 id 对应的主干词 id（maculaIds 的反查）；映射不上为 undefined。 */
+  tokenOfMacula(maculaId: string): string | undefined {
+    const row = this.db.prepare('select token_id as id from token_macula where macula_id = ? order by token_id limit 1').get(maculaId) as { id: string } | undefined;
+    return row?.id;
+  }
+
+  hasToken(id: string): boolean {
+    return this.db.prepare('select 1 from token where id = ?').get(id) !== undefined;
+  }
+
+  /** 一节里第 ord 个词（0 起）的 id。 */
+  tokenAtOrd(bcv: number, ord: number): string | undefined {
+    const row = this.db.prepare('select id from token where bcv = ? and ord = ?').get(bcv, ord) as { id: string } | undefined;
+    return row?.id;
+  }
+
   /**
    * Macula 编号的一节（`o` / `n` + 书 2 + 章 3 + 节 3，旧约希伯来节号）换成本库的英文节号 bcv；
    * 找不到映射上的词时为 null。

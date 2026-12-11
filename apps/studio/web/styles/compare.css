@@ -1,0 +1,20 @@
+/* 「对照」页的对照纠错条目与参照项目（panels/compare-items.ts） */
+article.version.reference { border-style: dashed; }
+details.ref-clauses { margin-top: 4px; }
+details.ref-clauses summary { cursor: pointer; color: var(--accent); }
+.ref-clause { display: grid; grid-template-columns: auto auto 1fr; gap: 2px 6px; align-items: baseline; padding: 2px 0; border-top: 1px dotted var(--line); }
+.ref-clause .src { direction: rtl; text-align: right; font-size: 13px; }
+.ref-clause .zh { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
+
+section.cmp-items { margin: 4px 0 10px; }
+section.cmp-items h4 { margin: 6px 0; font-size: 13px; }
+article.cmp-item { border: 1px solid var(--line); border-left-width: 3px; border-radius: 6px; padding: 6px 10px; margin-bottom: 6px; }
+article.cmp-item.major { border-left-color: var(--accent); }
+article.cmp-item.accepted, article.cmp-item.dismissed { opacity: .6; }
+article.cmp-item header { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+article.cmp-item .tag { font-size: 11px; padding: 0 5px; border-radius: 4px; background: var(--accent-bg); }
+article.cmp-item .tag.major, article.cmp-item .tag.verdict.ours-wrong { background: var(--del); }
+article.cmp-item .tag.verdict.theirs-wrong { background: var(--ins); }
+article.cmp-item .pair { margin-top: 2px; }
+article.cmp-item .reason, article.cmp-item .fix { margin: 4px 0 0; font-size: 13px; }
+article.cmp-item .actions { margin-top: 4px; }

@@ -1,21 +1,28 @@
 /**
  * 译本对照：按 config.json 的 comparison 调扩展 MCP 工具（ext.json 里登记，如私有扩展的按节取各译本），本仓库不含任何译本或来源。
  * 扩展服务器由 ExtServers 启动、常驻复用；结果按 (bcv, 第几次调用) 缓存。
+ *
+ * 另外：参照项目（config.json 的 reference.projects，对照纠错用）的译文与子句切分直接读目录；对照纠错的差异条目（comparison.json）读、标状态。
  */
+import {
+  chapterFromBcv,
+  bookById,
+  bookFromBcv,
+  parseComparisonResult,
+  readReferenceRange,
+  referenceIdMapper,
+  type ComparisonPart,
+  type ComparisonStatus,
+  type ComparisonVerse,
+} from '@bs/core';
+import { setComparisonStatus } from '@bs/mcp-server/compare';
 import type { ExtServers } from './ext-servers.js';
 import type { Workspace } from './workspace.js';
 
-export type ComparisonEntry = {
-  version: string;
-  label: string;
-  text: string;
-  footnotes?: Array<{ marker: string; note: string }>;
-  mappingNote?: string;
-  error?: string;
-  sourceUrl?: string;
-};
+export type { ComparisonEntry, ComparisonPart } from '@bs/core';
 
-export type ComparisonPart = { call: number; entries: ComparisonEntry[]; reference?: string; error?: string };
+/** 参照项目一节的译文与子句（原文词连写，嵌入的从句不单独拆出）。 */
+export type ReferenceVerse = { name: string; label: string; text: string; clauses: Array<{ id: string; type: string; words: string; text?: string }>; error?: string };
 
 export class Comparison {
   private readonly cache = new Map<string, ComparisonPart>();
@@ -28,6 +35,12 @@ export class Comparison {
 
   get calls(): number {
     return this.ws.config.comparison?.calls.length ?? 0;
+  }
+
+  /** 参照项目名（对照纠错可选的）与要比较的译本代码。 */
+  get reference(): { projects: Array<{ name: string; label?: string }>; versions: string[] } {
+    const reference = this.ws.config.reference;
+    return { projects: (reference?.projects ?? []).map(({ name, label }) => ({ name, label })), versions: reference?.versions ?? [] };
   }
 
   /** 第 call 次调用的结果；工具出错时 error 里写原因，不抛出。 */
@@ -47,7 +60,7 @@ export class Comparison {
     let part: ComparisonPart;
     try {
       const text = await (await this.servers.get(comparison.server)).callText(tool, { ...args, bcv });
-      part = parseResult(call, text);
+      part = parseComparisonResult(call, text);
     } catch (error) {
       return { call, entries: [], error: (error as Error).message };
     }
@@ -57,16 +70,45 @@ export class Comparison {
     }
     return part;
   }
-}
 
-function parseResult(call: number, text: string): ComparisonPart {
-  try {
-    const parsed = JSON.parse(text) as { reference?: string; entries?: ComparisonEntry[]; note?: string };
-    if (Array.isArray(parsed.entries)) {
-      return { call, reference: parsed.reference, entries: parsed.entries };
+  /** 各参照项目这一节的译文与子句切分（每次都读盘：参照项目可能正在改）。 */
+  async referenceVerse(bcv: number): Promise<ReferenceVerse[]> {
+    const { db } = this.ws.deps;
+    const mapId = referenceIdMapper(db);
+    const bookName = bookById(bookFromBcv(bcv)).name;
+    const tokens = db.tokensInRange(bcv, bcv);
+    const result: ReferenceVerse[] = [];
+    for (const project of this.ws.config.reference?.projects ?? []) {
+      const label = project.label ?? project.name;
+      try {
+        const data = await readReferenceRange(project.root, bookName, bcv, bcv, mapId);
+        const textOf = new Map(data.texts.map((text) => [text.clauseId, text]));
+        result.push({
+          name: project.name,
+          label,
+          text: data.texts.filter((text) => text.span > 0).map((text) => text.text).join(' '),
+          clauses: data.clauses.map((clause) => ({
+            id: clause.id.replace(/^\d+?(\d{3})([a-z]+)$/, (_, verse: string, sub: string) => `${Number(verse)}${sub}`),
+            type: clause.type,
+            words: tokens.filter((token) => token.id >= clause.firstWordId && token.id <= clause.lastWordId).map((token) => token.surface).join(' '),
+            text: textOf.get(clause.id)?.text,
+          })),
+        });
+      } catch (error) {
+        result.push({ name: project.name, label, text: '', clauses: [], error: (error as Error).message });
+      }
     }
-  } catch {
-    // 不是 JSON：整段当一条显示
+    return result;
   }
-  return { call, entries: [{ version: `#${call + 1}`, label: '扩展返回', text }] };
+
+  /** 这一节的对照纠错结果；没对照过为 null。 */
+  async items(bcv: number): Promise<ComparisonVerse | null> {
+    const bookName = bookById(bookFromBcv(bcv)).name;
+    const verses = await this.ws.deps.store.readComparison(bookName, chapterFromBcv(bcv));
+    return verses.find((verse) => verse.bcv === bcv) ?? null;
+  }
+
+  setStatus(ids: string[], status: ComparisonStatus, note?: string) {
+    return setComparisonStatus(this.ws.deps, ids, status, note);
+  }
 }

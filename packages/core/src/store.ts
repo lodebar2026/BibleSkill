@@ -11,6 +11,7 @@ import { Document, isMap, isNode, isScalar, isSeq, parseDocument } from 'yaml';
 import { z } from 'zod';
 import { MORPH_OVERRIDES_FILE, MorphOverrideFile } from './morph-overrides.js';
 import { parseClauseId } from './ref.js';
+import { ComparisonVerseSchema, comparisonKey, type ComparisonStatus, type ComparisonVerse } from './comparison-schema.js';
 import { PoetryFileSchema, emptyPoetry, type PoetryContent, type PoetryFile } from './poetry-schema.js';
 import {
   ClauseEntitySchema,
@@ -44,6 +45,7 @@ const FILE_NAMES = {
   clauses: 'clauses.json',
   history: 'history.jsonl',
   poetry: 'poetry.json',
+  comparison: 'comparison.json',
 } as const;
 
 type ChapterFile = keyof typeof FILE_NAMES;
@@ -261,6 +263,58 @@ export class WorkFileStore {
     const byKey = new Map(existing.map((item) => [`${item.bcv}${item.sub}`, item]));
     const next = rows.map((item) => ClauseTextSchema.parse({ ...item, version: nextVersion(byKey.get(`${item.bcv}${item.sub}`), item) }));
     await atomicWrite(filePath, next.sort(clauseTextOrder));
+  }
+
+  /** 对照纠错的结果（comparison.json），按节。 */
+  readComparison(bookName: string, chapter: number): Promise<ComparisonVerse[]> {
+    return readJsonArray(this.chapterFile(bookName, chapter, 'comparison'), ComparisonVerseSchema);
+  }
+
+  /**
+   * 整节替换对照结果。同一条差异（comparisonKey 相同）以前人已标过状态的，保留状态与说明。
+   */
+  async replaceComparisonVerses(bookName: string, chapter: number, incoming: ComparisonVerse[]): Promise<ComparisonVerse[]> {
+    const filePath = this.chapterFile(bookName, chapter, 'comparison');
+    const existing = await readJsonArray(filePath, ComparisonVerseSchema);
+    const byBcv = new Map(existing.map((verse) => [verse.bcv, verse]));
+    const replaced = incoming.map((verse) => {
+      const previous = byBcv.get(verse.bcv);
+      const marked = new Map((previous?.items ?? []).filter((item) => item.status !== 'open').map((item) => [comparisonKey(item), item]));
+      const items = verse.items.map((item) => {
+        const old = marked.get(comparisonKey(item));
+        return old ? { ...item, status: old.status, note: old.note } : item;
+      });
+      const next = ComparisonVerseSchema.parse({ ...verse, items, version: 0 });
+      next.version = previous ? previous.version + 1 : 0;
+      return next;
+    });
+    const incomingBcv = new Set(incoming.map((verse) => verse.bcv));
+    const merged = [...existing.filter((verse) => !incomingBcv.has(verse.bcv)), ...replaced].sort((a, b) => a.bcv - b.bcv);
+    await atomicWrite(filePath, merged);
+    return replaced;
+  }
+
+  /** 改几条对照差异的状态（id 见 ComparisonItem.id）；返回找到并改了的 id。 */
+  async setComparisonStatus(bookName: string, chapter: number, ids: string[], status: ComparisonStatus, note?: string): Promise<string[]> {
+    const filePath = this.chapterFile(bookName, chapter, 'comparison');
+    const existing = await readJsonArray(filePath, ComparisonVerseSchema);
+    const wanted = new Set(ids);
+    const changed: string[] = [];
+    const next = existing.map((verse) => {
+      if (!verse.items.some((item) => wanted.has(item.id))) {
+        return verse;
+      }
+      const items = verse.items.map((item) => {
+        if (!wanted.has(item.id)) return item;
+        changed.push(item.id);
+        return { ...item, status, note: note ?? item.note };
+      });
+      return { ...verse, items, version: verse.version + 1 };
+    });
+    if (changed.length > 0) {
+      await atomicWrite(filePath, next);
+    }
+    return changed;
   }
 
   async appendHistory(bookName: string, chapter: number, entries: HistoryEntry[]): Promise<void> {

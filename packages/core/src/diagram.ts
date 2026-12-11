@@ -224,6 +224,8 @@ export type DiagramClause = {
   status: ClauseEntity['status'];
   /** 待复核（needs-review）的原因：模型推翻 Macula 的理由（seedDiff）与被推翻的检查；其余状态为 null。框头「待复核」悬停显示。 */
   review: { seedDiff: string | null; reasons: string[] } | null;
+  /** 对照纠错里这一句还没处理（open）的差异，每条一行；框头「对照有异」悬停显示。没有时不给。 */
+  compare?: string[];
   /** 旧约句型展示码（WayX、XQtl、NmCl…）；新约为空。 */
   type: string;
   /** 新约：谓语动词的时态与语气，如 `aor-ind`；没有动词谓语时为 null。 */
@@ -1430,7 +1432,29 @@ export async function loadDiagram(db: BibleDb, store: WorkFileStore, range: Scri
     }
     lexicon[strong] = [...bySource.values()];
   }
+  await attachComparison(store, range, data.clauses);
   return { ...data, lexicon, ...(poetryView ? { poetry: poetryView } : {}) };
+}
+
+const COMPARE_KIND_ZH: Record<string, string> = { lexical: '用词', grammar: '语法', syntax: '句法', meaning: '意思', omission: '漏译', addition: '增译' };
+
+/** 对照纠错（comparison.json）里还没处理的差异，挂到对应子句上。 */
+async function attachComparison(store: WorkFileStore, range: ScriptureRange, clauses: DiagramClause[]): Promise<void> {
+  const byClause = new Map<string, string[]>();
+  for (let chapter = chapterFromBcv(range.startBcv); chapter <= chapterFromBcv(range.endBcv); chapter += 1) {
+    for (const verse of await store.readComparison(range.bookName, chapter)) {
+      for (const item of verse.items) {
+        if (item.status !== 'open' || !item.sub) continue;
+        const key = `${verse.bcv}${item.sub}`;
+        const line = `${COMPARE_KIND_ZH[item.kind] ?? item.kind}（${item.source}）：本译「${item.ours}」/ 参照「${item.theirs}」— ${item.reason}`;
+        byClause.set(key, [...(byClause.get(key) ?? []), line]);
+      }
+    }
+  }
+  for (const clause of clauses) {
+    const lines = byClause.get(clause.id);
+    if (lines) clause.compare = lines;
+  }
 }
 
 /** 工作目录里某段旧约的译文（按节，诗行用换行）；新约引用旧约时悬停显示。 */

@@ -7,11 +7,12 @@
  */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { BibleDb, HISTORY_ORIGINS, WorkFileStore, findBookByName, resolveConfig, type HistoryOrigin, type RuntimeConfig, type ScriptureRange } from '@bs/core';
+import { BibleDb, HISTORY_ORIGINS, WorkFileStore, findBookByName, parseComparisonResult, resolveConfig, type HistoryOrigin, type RuntimeConfig, type ScriptureRange } from '@bs/core';
 import { z } from 'zod';
 import { optionalBoolean, optionalString, resolveArray, resolveRange } from './args.js';
 import { connectExt, workdirServer, type ExtClient } from './ext-client.js';
 import { briefingGlosses } from './ext-lexicon.js';
+import { buildComparisonBriefing, comparisonReport, setComparisonStatus, submitComparison } from './compare.js';
 import {
   buildAnalysisBriefing,
   buildTranslationBriefing,
@@ -28,6 +29,7 @@ import {
   updateTermPreferences,
   upsertGlossary,
   upsertRules,
+  type ComparisonLookup,
   type Deps,
   type ExtLexiconLookup,
 } from './service.js';
@@ -38,7 +40,7 @@ function getDeps(): Deps {
   if (!deps) {
     const config = resolveConfig();
     const db = new BibleDb(config.dataDb);
-    deps = createDeps(db, new WorkFileStore(config.workdir), { ...config, extLexicon: extLexiconLookup(config, db) });
+    deps = createDeps(db, new WorkFileStore(config.workdir), { ...config, extLexicon: extLexiconLookup(config, db), comparisonLookup: extComparisonLookup(config) });
   }
   return deps;
 }
@@ -63,6 +65,32 @@ function extLexiconLookup(config: RuntimeConfig, db: BibleDb): ExtLexiconLookup 
     const glosses = await briefingGlosses(connected, lexicon, wordId);
     cache.set(wordId, glosses);
     return glosses;
+  };
+}
+
+/**
+ * 对照纠错按节取各译本：调 config.json 的 comparison（与编辑器「对照」页同一套扩展工具），每次调用参数补上 { bcv }。
+ * 服务器第一次用到时才启动；起不来时返回空，briefing 里记为取不到。
+ */
+function extComparisonLookup(config: RuntimeConfig): ComparisonLookup | undefined {
+  const comparison = config.comparison;
+  const server = comparison ? workdirServer(config.workdir, comparison.server) : undefined;
+  if (!comparison || !server) return undefined;
+  let client: Promise<ExtClient | null> | undefined;
+  return async (bcv) => {
+    client ??= connectExt(server, { cwd: config.workdir, name: 'bibleskill-compare' }).catch(() => null);
+    const connected = await client;
+    if (!connected) return [];
+    const isOT = Math.floor(bcv / 1_000_000) <= 39;
+    const parts = await Promise.all(comparison.calls.map(async ({ tool, args, testament }, call) => {
+      if (testament && (testament === 'ot') !== isOT) return [];
+      try {
+        return parseComparisonResult(call, await connected.callText(tool, { ...args, bcv })).entries;
+      } catch {
+        return [];
+      }
+    }));
+    return parts.flat();
   };
 }
 
@@ -240,5 +268,47 @@ server.registerTool('replace_rendering', {
   from: optionalString(args, ['from', 'old']) ?? '',
   to: optionalString(args, ['to', 'new']) ?? '',
 }, args.apply === true || args.apply === 'true')));
+
+const listArg = (raw: unknown): string[] | undefined => {
+  let value = raw;
+  if (typeof raw === 'string' && raw.trim().startsWith('[')) {
+    try { value = JSON.parse(raw); } catch { /* 当逗号分隔的字符串 */ }
+  }
+  const list = (Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[,，、\s]+/) : []).map(String).filter(Boolean);
+  return list.length > 0 ? list : undefined;
+};
+
+server.registerTool('build_comparison_briefing', {
+  description:
+    '对照纠错简报：本项目的子句与译文，对照参照项目（与本项目同格式的另一个翻译目录，逐子句比译文与子句分析）和指定译本（整节译文），'
+    + '附机械比出的子句结构差异（structure）与实词用词候选（lexical）。规则见 references/compare-task.md。'
+    + 'projects、versions 不给时用 config.json 的 reference 全部；versions 给译本代码，如 CUVS,CNVS,ESV。',
+  inputSchema: loose({ range, projects: z.any().optional(), versions: z.any().optional() }),
+  annotations: { readOnlyHint: true },
+}, async (args) => json(await buildComparisonBriefing(getDeps(), resolveRange(args), {
+  projects: listArg((args as Record<string, unknown>).projects),
+  versions: listArg((args as Record<string, unknown>).versions),
+})));
+
+server.registerTool('submit_comparison', {
+  description:
+    '提交对照纠错的差异清单。items 为 JSON 数组，每条 {clauseId?, verse?, kind: lexical|grammar|syntax|meaning|omission|addition, severity: major|minor, source, ours, theirs, tokens?, '
+    + 'verdict: ours-wrong|theirs-wrong|both-ok|unsure, reason, fix?, redo?: translate|analyze}；ours-wrong 要写 fix 与 redo。只列重要差异，连词、虚字、近义词、语序不报。'
+    + '范围内有译文的节都记为对照过（没有差异的节不写条目）；按节校验，未通过的节在 errors 返回，改好后这几节一次重提。',
+  inputSchema: loose({ range, items: z.any().optional(), sources: z.any().optional() }),
+}, async (args) => json(await submitComparison(getDeps(), resolveRange(args), resolveArray(args, ['items', 'differences', 'diffs']), listArg((args as Record<string, unknown>).sources))));
+
+server.registerTool('comparison_report', {
+  description:
+    '对照纠错清单：列出待处理（open）的差异，按严重程度排，以及要重做的范围（redo.analyze 先重做子句分析、redo.translate 重译）。'
+    + 'range 给书卷名、经文范围或不给（全部）；all: true 连已处理的一起列。',
+  inputSchema: loose({ range, all: z.any().optional() }),
+  annotations: { readOnlyHint: true },
+}, async (args) => json(await comparisonReport(getDeps(), bookOrRange(args), { all: optionalBoolean(args, 'all') })));
+
+server.registerTool('set_comparison_status', {
+  description: '标对照差异的状态：ids 为 comparison_report 里的 id 数组，status: accepted（已按它改）| dismissed（不改）| open；note 可写理由。',
+  inputSchema: loose({ ids: z.any().optional(), status: z.string().optional(), note: z.string().optional() }),
+}, async (args) => json(await setComparisonStatus(getDeps(), listArg((args as Record<string, unknown>).ids) ?? [], optionalString(args, ['status']) ?? '', optionalString(args, ['note']))));
 
 await server.connect(new StdioServerTransport());

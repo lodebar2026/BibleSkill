@@ -35,6 +35,23 @@ export type ComparisonTool = {
 };
 
 /**
+ * 对照纠错的参照（ext.json 的 reference）：
+ * - projects：参照项目，与本项目目录布局相同的另一个翻译工作目录（见 reference-project.ts），逐子句比译文与子句分析；
+ * - versions：送去比较的译本（comparison 返回的 version 码，如 CUVS、ESV），只比整节译文的意思。
+ */
+export type ReferenceProject = { name: string; root: string; label?: string };
+export type ReferenceConfig = { projects: ReferenceProject[]; versions: string[] };
+
+function referenceConfig(value: unknown, workdir: string): ReferenceConfig | undefined {
+  const given = (value && typeof value === 'object' ? value : {}) as { projects?: unknown; versions?: unknown };
+  const projects = (Array.isArray(given.projects) ? given.projects : [])
+    .filter((item): item is ReferenceProject => !!item && typeof item.name === 'string' && typeof item.root === 'string' && !!item.name && !!item.root)
+    .map((item) => ({ ...item, root: path.resolve(workdir, item.root.replace(/^~(?=\/|$)/, process.env.HOME ?? '~')) }));
+  const versions = (Array.isArray(given.versions) ? given.versions : []).filter((item): item is string => typeof item === 'string' && !!item);
+  return projects.length > 0 || versions.length > 0 ? { projects, versions } : undefined;
+}
+
+/**
  * 语法书反查：扩展里能按节列出语法书中讨论这一节之处的工具（install.sh --ext 的 grammar）。
  * 列表工具参数补上 { bcv }（英文节号编码），article 是取某篇正文的工具，参数补上 { resource, ref }；格式见 README「扩展 MCP」。
  */
@@ -47,12 +64,12 @@ export type GrammarTool = {
 
 /**
  * 各任务用哪个 CLI 与模型，写法 `<cli>:<模型>[@思考级别]`，cli 为 claude 或 agy（core/agent.ts 按它调用）。
- * chat 是结构图编辑器（studio）里对话用的模型，没写时同 analyze。
+ * chat 是结构图编辑器（studio）里对话用的模型，没写时同 analyze；compare 是对照纠错用的，没写时同 translate。
  */
-export type TaskModels = { analyze: string; translate: string; chat: string };
+export type TaskModels = { analyze: string; translate: string; compare: string; chat: string };
 
 /** 测试中 Argon 找争议最全，Opus 译文最好（创 30:32-33、徒 7:16 对比）。 */
-export const DEFAULT_MODELS: TaskModels = { analyze: 'agy:gemini-4-hydrogen-medium', translate: 'agy:gemini-4-hydrogen-medium', chat: 'agy:gemini-4-hydrogen-medium' };
+export const DEFAULT_MODELS: TaskModels = { analyze: 'agy:gemini-4-hydrogen-medium', translate: 'agy:gemini-4-hydrogen-medium', compare: 'agy:gemini-4-hydrogen-medium', chat: 'agy:gemini-4-hydrogen-medium' };
 
 export type ModelSpec = { cli: 'claude' | 'agy'; model: string; effort?: string };
 
@@ -70,7 +87,7 @@ export function parseModelSpec(spec: string): ModelSpec {
  * grammar：按节反查语法书的扩展工具，分析 briefing、编辑器「语法」页与对话用。
  */
 export type RuntimeConfig = {
-  workdir: string; dataDb: string; criticalText?: CriticalTextTool; lxx?: CriticalTextTool; lexicon?: LexiconTool; comparison?: ComparisonTool; grammar?: GrammarTool; models: TaskModels;
+  workdir: string; dataDb: string; criticalText?: CriticalTextTool; lxx?: CriticalTextTool; lexicon?: LexiconTool; comparison?: ComparisonTool; grammar?: GrammarTool; reference?: ReferenceConfig; models: TaskModels;
   /** 只含 config.json 里写了的（没写的自动取，见上）。 */
   sessionReuseMinutes: SessionReuseMinutes;
 };
@@ -91,14 +108,16 @@ function taskModels(value: unknown): TaskModels {
   const given = (value ?? {}) as Partial<Record<keyof TaskModels, unknown>>;
   const pick = (key: keyof TaskModels) => (typeof given[key] === 'string' && given[key] ? given[key] as string : DEFAULT_MODELS[key]);
   const analyze = pick('analyze');
-  return { analyze, translate: pick('translate'), chat: typeof given.chat === 'string' && given.chat ? given.chat : analyze };
+  const translate = pick('translate');
+  const orDefault = (key: keyof TaskModels, fallback: string) => (typeof given[key] === 'string' && given[key] ? given[key] as string : fallback);
+  return { analyze, translate, compare: orDefault('compare', translate), chat: orDefault('chat', analyze) };
 }
 
 export function resolveConfig(env: NodeJS.ProcessEnv = process.env): RuntimeConfig {
   const workdir = path.resolve(env.BS_WORKDIR ?? process.cwd());
   const configPath = path.join(workdir, 'config.json');
   const config = existsSync(configPath)
-    ? JSON.parse(readFileSync(configPath, 'utf8')) as { dataDb?: unknown; criticalText?: CriticalTextTool | CriticalTextTool[]; lxx?: CriticalTextTool; lexicon?: LexiconTool; comparison?: ComparisonTool; grammar?: GrammarTool; models?: unknown; sessionReuseMinutes?: unknown }
+    ? JSON.parse(readFileSync(configPath, 'utf8')) as { dataDb?: unknown; criticalText?: CriticalTextTool | CriticalTextTool[]; lxx?: CriticalTextTool; lexicon?: LexiconTool; comparison?: ComparisonTool; grammar?: GrammarTool; reference?: unknown; models?: unknown; sessionReuseMinutes?: unknown }
     : {};
   const criticalText = [config.criticalText ?? []].flat().find((item) => item?.server && item.tool);
   const lxx = config.lxx?.server && config.lxx.tool ? config.lxx : undefined;
@@ -107,10 +126,11 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): RuntimeConf
   const grammar = config.grammar?.server && config.grammar.tool
     ? { ...config.grammar, article: config.grammar.article?.tool ? config.grammar.article : undefined }
     : undefined;
+  const reference = referenceConfig(config.reference, workdir);
   const models = taskModels(config.models);
   const reuse = sessionReuseMinutes(config.sessionReuseMinutes);
   if (env.BS_DATA_DB) {
-    return { workdir, dataDb: path.resolve(env.BS_DATA_DB), criticalText, lxx, lexicon, comparison, grammar, models, sessionReuseMinutes: reuse };
+    return { workdir, dataDb: path.resolve(env.BS_DATA_DB), criticalText, lxx, lexicon, comparison, grammar, reference, models, sessionReuseMinutes: reuse };
   }
   if (!existsSync(configPath)) {
     throw new Error(`工作目录 ${workdir} 下没有 config.json，也没有设置 BS_DATA_DB：请先运行 scripts/install.sh`);
@@ -118,5 +138,5 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): RuntimeConf
   if (typeof config.dataDb !== 'string' || config.dataDb.length === 0) {
     throw new Error(`${configPath} 缺少 dataDb`);
   }
-  return { workdir, dataDb: path.resolve(workdir, config.dataDb), criticalText, lxx, lexicon, comparison, grammar, models, sessionReuseMinutes: reuse };
+  return { workdir, dataDb: path.resolve(workdir, config.dataDb), criticalText, lxx, lexicon, comparison, grammar, reference, models, sessionReuseMinutes: reuse };
 }

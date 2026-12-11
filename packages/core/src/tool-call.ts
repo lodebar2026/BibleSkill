@@ -41,6 +41,10 @@ const TOOL_NAMES: Record<string, string> = {
   upsert_rule: '写规则',
   revision_report: '汇总修改历史',
   replace_rendering: '批量替换译法',
+  build_comparison_briefing: '取对照资料',
+  submit_comparison: '提交对照差异',
+  comparison_report: '对照差异清单',
+  set_comparison_status: '标对照差异',
   lookup_web_translations: '查译本对照',
   // agy 自带
   read_file: '读文件',

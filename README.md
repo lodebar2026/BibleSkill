@@ -10,9 +10,11 @@
 4. **review**：按当前子句分析与术语表复查已写入的译文，列出需要整节改译的范围和需要人工复核的子句。
 5. **learn**：汇总人工修改历史，整理成术语偏好、个人风格和项目规则，经用户确认后写入；可以批量替换不一致的译词。
 
+另有 **compare**（对照纠错）：拿参照项目（另一个同格式的翻译项目，逐子句比译文与子句分析）和指定译本对照已写入的译文，列出用词、语法理解、句法理解上的重要差异（连词、近义词之类不报），用户确认后再重新分析或重译。
+
 结果用脚本画成原文结构图（单文件交互 HTML）：主句、从句与修饰关系，附译文。
 
-> **English summary.** BibleSkill is an open-source AI workflow for translating the Hebrew Bible (Old Testament) and the Greek New Testament into Chinese. It ships agent skills (`bible-analyze`, `bible-translate`, `bible-consistency`, `bible-review`, `bible-learn`) and a Model Context Protocol (MCP) server built only from openly licensed data: STEPBible TAHOT/TAGNT, Clear Bible's Macula Hebrew/Greek syntax trees, and the UBS Chinese Hebrew and Greek dictionaries. The model first segments each passage into clauses, then translates clause by clause at one of five literalness levels (word-for-word, literal, balanced, dynamic equivalence, paraphrase), records a rendering for every content word, enforces a shared glossary, and, on request (off by default to save tokens), flags interpretive disputes (textual variants are not listed: the New Testament follows the UBS5/NA28 text, the Old Testament the Leningrad Codex read with Qere) with alternative renderings. The same skills run in Claude Code, Gemini CLI, Google Antigravity CLI (agy), and OpenAI Codex. Results are rendered by a script as an interactive source-text structure diagram (standalone HTML). MIT licensed.
+> **English summary.** BibleSkill is an open-source AI workflow for translating the Hebrew Bible (Old Testament) and the Greek New Testament into Chinese. It ships agent skills (`bible-analyze`, `bible-translate`, `bible-consistency`, `bible-review`, `bible-learn`, `bible-compare`) and a Model Context Protocol (MCP) server built only from openly licensed data: STEPBible TAHOT/TAGNT, Clear Bible's Macula Hebrew/Greek syntax trees, and the UBS Chinese Hebrew and Greek dictionaries. The model first segments each passage into clauses, then translates clause by clause at one of five literalness levels (word-for-word, literal, balanced, dynamic equivalence, paraphrase), records a rendering for every content word, enforces a shared glossary, and, on request (off by default to save tokens), flags interpretive disputes (textual variants are not listed: the New Testament follows the UBS5/NA28 text, the Old Testament the Leningrad Codex read with Qere) with alternative renderings. The same skills run in Claude Code, Gemini CLI, Google Antigravity CLI (agy), and OpenAI Codex. Results are rendered by a script as an interactive source-text structure diagram (standalone HTML). MIT licensed.
 
 ## 数据来源
 
@@ -109,6 +111,7 @@ literalness: 4   # 1 逐字 / 2 直译 / 3 平衡 / 4 意义对等 / 5 意译
 /bible-consistency 创世记
 /bible-review 创世记
 /bible-learn 创世记
+/bible-compare 尼 1
 ```
 
 查看结果（原文结构图）：
@@ -214,10 +217,10 @@ macOS 桌面应用，`scripts/install.sh` 在装了 Rust（cargo）时构建并�
 - **编辑诗行**：诗行视图里右键词——在这个词后分诗行（或取消）；右键成分块——与另一行的成分对应（再点另一行的成分，选词对类型；两行不在同一联时先合成一联）、删去对应；右键行——与下一行成联、联的语义标签、拆开这个联、从这一行起设诗节（再点诗节最后一行）。分行改了，同一节后面诗行的编号跟着挪，联与诗节一起更新（`core/poetry-edit.ts`）；保存走分析提交时同一套诗行校验，整章一个版本号作乐观锁。对应细到词、补偿成分、诗节小标题、修辞手法与长段交错，在「对话」里让模型改。
 - **改译文**：「译文」页改一行译文（补词用 `[ ]`）、整句说明、补词说明、段落标题、用词对照，合并 / 拆分译文行，看这一行的改动记录。也可以在对照阅读里就地改译：选中原文的词（几个相邻的词也行）或译文的字，点「改译」写新译法（原文侧可顺带写用词说明），译文正文与用词对照一起改——原文侧按词级对齐找到它在译文里的那几个字换掉，几个词并成一条 `首-末` 对照；译文侧照选中的位置换，与它正好重合的对照跟着改。没有用词对照的词（冠词、连词等）、译法被隔开的（「受…苦」）、跨了补词边界的，提示改选译文文字或到「译文」页改；改动照常走提交校验，记为人工改动。
 - **复核**：点结构图框头的「待复核」（或右键「复核…」）打开「复核」页，看这一句的原因；每句下面直接有说明输入框（可空）与「复核通过」按钮，点按钮或在输入框里回车即写入（同 `pnpm clause-review`）。
-- **译本对照**：「对照」页按节列出各译本，来自私有扩展（ext.json 的 `comparison`，见下文「扩展 MCP」）；没配置时这一页为空。
+- **译本对照**：「对照」页按节列出各译本，来自私有扩展（ext.json 的 `comparison`，见下文「扩展 MCP」）；配置了参照项目（`reference`，见下文「对照纠错」）时，参照项目这一节的译文排在译本前面，展开可看它的子句切分。两样都没配置时这一页为空。做过对照纠错的节，本译下面列出差异条目（类型、哪边对、理由、改法）：「接受」标为已采纳，本译有误的把改法预填进「对话」，看过再发给模型重做；「不改」标为不改，以后再对照不再报；「问 AI」把这条带进对话问。结构图框头对还没处理差异的子句标「对照有异」，悬停看条目。
 - **词典**：点原文词（对照阅读、结构图都行）或有词级对照的中文（查它译的原文词，几个词合译时查第一个），「词典」页换成这个词（不自动切页签）；选中原文点「查词」则切过去，查选区的第一个词。上面是原形、音译、Strong、本处词形与词法；「UBS 语义」逐义项列出语义域、简义、释义、子域与核心域，新约带 LN 号；本处用的义项标「本处」（新约按 LN 号；旧约 UBS 词典与 Macula 的义项编号不是一套，看哪个义项的出处含本节，只有一个时才标），每个义项列前 10 节出处（别卷的加书卷简称，同一节出现几次只列一次），点了打开那一章、选中那一节。下面是 STEPBible 简明词典（折叠）。配置了扩展词典（ext.json 的 `lexicon`，见下文「扩展 MCP」）时，中间多一段「扩展词典」，分简义 / 释义 / 详细三档（选过的下次沿用）。释义、详细两档列的是同一份词典（比简义档全）；详细档进来就取各部全文，在沙箱 iframe 里显示。每部词典一个标题行：词典名（点了收起 / 展开）、「原文 | 译文」、「收起 / 展开」，简义在标题下面一行，再下面是释义或全文。英文的扩展词典内容与 STEPBible 释义（中文版词典除外）有「原文 | 译文」切换（三档都有，都在各部词典自己的标题行里；STEPBible 的在它可折叠的标题行里）：点「译文」由对话模型（models.chat）译成简体中文（原文词与经文出处照抄，术语括注英文）。提示词按内容分开（`apps/studio/server/src/prompts/translate-*.md`）：语法书论述带一张语法术语对照表（不定式独立形、附属形、qatal 等照写……），词典的释义 / 全文保留义项结构、译出同源语言与语法缩写，简义只输出一行「；」分隔的中文词；请求里带上词头（原形、转写、Strong、词法、本处词形）或语法书名与正在读的节，帮模型挑贴切的词。这些固定要求作系统提示（claude 整个替换 Claude Code 的系统提示、不带任何工具与 MCP；agy 追加），每次只开一个只要文字的模型会话，译完关掉；带格式的内容（词典全文、语法书正文）翻译时把格式标签换成编号占位符交给模型、译完按编号还原，斜体、加粗、经文出处、链接与原文字体都保留，模型弄乱了占位符时只显示文字。译文存在工作目录 `.studio/translations/<lexicon|grammar>/`（按标题与原文的 hash，与模型无关），以后同一段直接用；「重译」重新调模型并覆盖。最后选的是原文还是译文会记住（「语法」「词典」各记各的）：选的是译文时，打开有存过译文的内容直接显示译文，没存过的仍显示原文，不会自动调模型。
 - **语法**：配置了语法书反查（ext.json 的 `grammar`，见下文「扩展 MCP」）时，列出选中子句所在那一节在语法书里被讨论的地方，按讨论主题（词法、句法、话语……）分组，每条是书名与章节；‹ › 换节，只在页签打开时去取。本机有的书点「展开」或书名看正文（再点收起）：默认只显示提到本节的那一小节（按语法书的小节字母切，如只显示 § 113 r），本节的「章:节」高亮，「显示整篇」看全篇（滚到同一小节）；找不到提到本节的小节时直接显示整篇。扩展给了带格式的正文时照原样排版（斜体、经文出处、原文字体），没有时按纯文本分段。正文头上有「原文 | 译文」切换（见下文「词典」）。对话里问某节的语法点时，模型也会按同一个配置去查（见下文）。
-- **译读**：顶栏「结构图」右边的「译读」选范围与步骤（分析 → 翻译 → 结构图），各步模型从下拉里选（Hydrogen、Neon、Opus；界面上的模型名只留一个词，不带厂家、版本与思考级别，列表在 `apps/studio/web/src/models.ts`），默认选中 config.json 的 models；提示词与 `pnpm passage` 相同（`packages/core/src/agent.ts`），每块每步开一个新的模型会话（见下面「模型调用」）。同一工作目录同时只跑一个任务。范围可以只写书名（整卷）；长的范围按段首分块（见下文“长篇与整卷”），「对话」页列出共几块、做完几块、正在做哪块，展开看每块各步的状态，完整记录里每步标出是哪一块；开始后只打开第一块所在的章。勾选「跳过已做完的段」（默认勾上）时，已分析、已翻译的块跳过，中断后再跑一次就是接着做；要重做已有的分析、译文就取消勾选。每块每步做完后看工作文件核对：模型说做完了、但有节没写入的（如 agy 刚启动时第一个会话还没连上 MCP 工具），新开会话把没写入的那段重做一次，仍没写入就报失败（列出哪几节），不接着往下做。结构图跨章时每章写一张（`图示/<书名>/<书名><章>.html`），没有分析的章不画。
+- **译读**：顶栏「结构图」右边的「译读」选范围与步骤（分析 → 翻译 → 对照纠错 → 结构图；配置了参照才有对照纠错，可勾选参照项目、填要比的译本，只列差异、不改译文），各步模型从下拉里选（Hydrogen、Neon、Opus；界面上的模型名只留一个词，不带厂家、版本与思考级别，列表在 `apps/studio/web/src/models.ts`），默认选中 config.json 的 models；提示词与 `pnpm passage` 相同（`packages/core/src/agent.ts`），每块每步开一个新的模型会话（见下面「模型调用」）。同一工作目录同时只跑一个任务。范围可以只写书名（整卷）；长的范围按段首分块（见下文“长篇与整卷”），「对话」页列出共几块、做完几块、正在做哪块，展开看每块各步的状态，完整记录里每步标出是哪一块；开始后只打开第一块所在的章。勾选「跳过已做完的段」（默认勾上）时，已分析、已翻译的块跳过，中断后再跑一次就是接着做；要重做已有的分析、译文就取消勾选。每块每步做完后看工作文件核对：模型说做完了、但有节没写入的（如 agy 刚启动时第一个会话还没连上 MCP 工具），新开会话把没写入的那段重做一次，仍没写入就报失败（列出哪几节），不接着往下做。结构图跨章时每章写一张（`图示/<书名>/<书名><章>.html`），没有分析的章不画。
 - **对话**：译读结束后在「对话」页接着说要怎么改（可针对选中的子句），模型（下拉选，默认 config.json 的 `models.chat`，没写时同 analyze）按 bible-analyze / bible-translate / bible-review 的规则通过 MCP 直接写入，结构图自动刷新；在对照阅读里选中文字点「问 AI」，引用显示在输入框上方（可去掉），模型拿到选中的文字（原文侧逐词带词法、简义）和所在各节的原文与现译，只回答、不改；每轮列出改动，可「撤销本轮」（之后又被改过则不覆盖）。会话存在工作目录 `.studio/sessions/`，重开应用可以继续。多轮对话在同一个模型会话里进行：每轮按目标节（选中的文字，其次选中的子句，再其次当前打开的章）挑**做过这几节的最近一个模型会话**接着用——可以是之前对话留下的，也可以是译读某一块留下的，模型直接记得之前的 briefing、提交与问答；那个会话已过提示词缓存期时默认新开。缓存期：claude 按登录方式自动取，Claude 订阅 1 小时、API key 等 5 分钟（与 Claude Code 自动选的一致，经适配器的 `auth/status` 得知，并以 `CLAUDE_CODE_PROMPT_CACHE_TTL` 显式传给 Claude Code，两边用同一个期限）；agy 用的 Gemini 隐式缓存没有承诺的期限，按 5 分钟。config.json 的 `sessionReuseMinutes` 可以改：一个数两家都用，或按家写 `{"claude": 60, "agy": 5}`，写了就不自动取（claude 超过 5 分钟时用 1 小时的缓存）。输入框上方一行写着这一轮会「接着」哪个会话（标题、范围、模型、上次用的时间）或「新开」，点开可以改为接着别的会话（列出与当前节有交集的）或新开，发出后回到自动。会话第一次收到对话时发开场说明（`apps/studio/server/src/prompts/chat-opening.md`：怎么改、回复要求、语法书、待复核），之后每轮只发选中的内容、这个会话没经历过的几轮（译读、换了另一家模型时）的要点和用户这句话（`chat-turn.md`）；新开的会话补上最近 6 轮的要点。会话标题由 claude 生成；agy 没有标题，显示首次提问的开头。索引存在 `.studio/agent-sessions.json`（90 天）。
 - **完整记录**：译读、对话的每一轮实时显示此刻在做什么（调用哪个工具、等了几秒）和用量（输入 / 输出 token）；点「完整记录」在结构图位置打开这一轮发给模型的提示词、模型的文字与思考、每次工具调用的参数与结果（太长的先显示前一段）。两家的输出都来自 ACP 的更新；agy 把 MCP 工具包在 `call_mcp_tool` 里，显示时拆成真正的工具与参数；工具显示中文名（如“查词典”“提交译文”，悬停看原名；扩展的工具注明服务器），数组参数只写项数；对话输出里的工具行写成「动作：对象」：读 skill 文件只写文件名（「读 skill bible-analyze：SKILL.md」），agy 读工具定义写「查工具说明：取分析资料」，读存起来的长输出写「读工具输出：第 1–800 行」，只有一个参数的只写值（「取分析资料：尼希米记 1:1-11」），相邻、冒号前相同的几行合成一行；模型的文字与思考按简单 Markdown 显示（标题、列表、加粗、斜体、行内代码、代码块、引用）；agy 自带工具（如读文件）的结果只有摘要。记录存在 `.studio/sessions/<会话>/<轮>.json`。应用关闭时还在跑的轮次，下次打开标为「中断」（已写入的数据保留）。
 - **模型调用**：译读、对话、语法书与词典的翻译都经 ACP（Agent Client Protocol）调用（`packages/core/src/acp-host.ts`）：claude 用 [`@agentclientprotocol/claude-agent-acp`](https://www.npmjs.com/package/@agentclientprotocol/claude-agent-acp) 适配器（PATH 上有 `claude` 时用本机的 Claude Code 与它的登录，要 2.1.328 以上），agy 用自带的 `agy acp`。每个工作目录每家一个常驻进程，用到时启动，空闲 30 分钟关掉，模型会话之后可以 resume；进程中途退出时这一轮报错，下次自动重启。claude 的会话配置与 `pnpm passage` 相同（只带 Read 与工作目录 `.mcp.json` 的 MCP，不加载用户级设置、MCP 与 skill，hideTools 不放进上下文，`packages/core/src/acp-agents.ts`）；agy 按工作目录自己的配置加载 MCP 与 skill。同一会话换模型时就地切换（claude 用 config option，agy 用 `session/set_model`），换到另一家时另开会话。权限请求一律允许（能用的工具已在会话配置里限定）。取消一轮发 `session/cancel`。命令行 `pnpm passage` 仍直接跑 `claude -p` / `agy -p`。
@@ -234,6 +237,8 @@ macOS 桌面应用，`scripts/install.sh` 在装了 Rust（cargo）时构建并�
 | `build_translation_briefing` / `submit_translation` | 翻译（按档位） |
 | `upsert_glossary` / `consistency_report` | 术语表与用词统一报告 |
 | `review_report` | 审校：复查已写入的译文，列出需要改译的范围与需要人工复核的子句 |
+| `build_comparison_briefing` / `submit_comparison` | 对照纠错：对照参照项目与译本，提交重要差异 |
+| `comparison_report` / `set_comparison_status` | 对照差异清单与要重做的范围；标已采纳 / 不改 |
 | `revision_report` | 修改历史：按原文义项汇总人工改过的译词，以及导入历史里的文本替换 |
 | `replace_rendering` | 批量替换某个原文词的译法（默认预览，`apply` 才写入） |
 | `update_style` / `update_term_preferences` / `upsert_rule` | 写入个人风格、术语偏好、项目规则 |
@@ -272,6 +277,7 @@ morph-overrides.json               词法覆盖 [{token, morph, note}]（pnpm mo
 图示/<中文书名>/                    结构图 HTML，每卷一个文件夹
 <中文书名>/chNN/history.jsonl         译文修改历史 {bcv, sub, at, origin: ai|human|replace|import, before, after}
 <中文书名>/chNN/alignment.json        词级对照（每行译文的切分：所译原文词、语法带出的字及来源），见“词级对照与词义统计”
+<中文书名>/chNN/comparison.json       对照纠错的差异清单（按节，见“对照纠错”）
 ```
 
 `clause_entities.json`（`ClauseEntity`）与 `clauses.json`（`ClauseText`）的字段保持稳定，新功能只追加字段：
@@ -321,6 +327,29 @@ morph-overrides.json               词法覆盖 [{token, morph, note}]（pnpm mo
 
 报告给出两份清单：`retranslate` 把需要改译的节合并成连续范围（如 `创世记 1:3-5`），可以直接交给 bible-translate；`humanReview` 列出 needs-review 子句（开启争议时另有 ambiguous），交人工复核。`bible-review` skill 按这份报告逐段重译，最后再跑一次确认清零。`upsert_glossary` 返回时会提示跑审校；重新分析已有译文的节时，`submit_clause_analysis` 会在 `translatedVerses` 里提醒。
 
+## 对照纠错
+
+审校只按本项目自己的分析与术语表查。对照纠错拿别的译文来找本项目可能读错的地方（`bible-compare`，提示见 [prompts/compare-task.md](prompts/compare-task.md)）。参照分两种，在私有 ext.json 的 `reference` 里配置（install.sh 拷进 config.json）：
+
+```json
+"reference": {
+  "projects": [{ "name": "P", "root": "~/另一个翻译项目", "label": "参照项目" }],
+  "versions": ["CUVS", "CNVS", "ESV"]
+}
+```
+
+- **参照项目**：另一个按同样目录布局存放的翻译工作目录（`<书名>/chNN/clauses.json`、`clause_entities.json`，可有词级对齐 `alignments.json`：`[{bcv, translationWords: [{text, wordIds, pos?, semantic?}]}]`）。逐子句比译文，也比子句分析。它的词 id 可以和本库不同：旧约按 Macula 语素 id（希伯来文节号）经 `token_macula` 换算，新约按 NA28 节内第几个词对应本库同一节的第几个词（`core/reference-project.ts`）。
+- **译本**：`comparison`（见“扩展 MCP”）返回的译本代码，只比整节译文的意思。调用时可以用 `versions` 临时换一组。
+
+`build_comparison_briefing` 先机械地比出两类候选，交模型逐条按原文判断：
+
+- **子句结构**（`core/structure-diff.ts`）：切分、挂靠（母句）、修饰对象、子句类型不同之处。只差连词、冠词等非实词归前句还是后句的不报；一方把关系从句、不定式、说话动词单切成一句、另一方留在母句里的（切分粗细不同、读法相同）不报；一方没标修饰对象或类型的不比；类型只比动词形式（XQtl / Qtl0 / QtlX 算同一种）。
+- **用词**（`core/rendering-diff.ts`）：本项目每个实词的译词对参照项目词级对齐里同一原文词的中文词。字面相同、互相包含（王 / 君王）、只差虚字（了、着、的、们……）的不列；参照一方只是连词、语法成分、标点、补词的不比。近义词留给模型判断。
+
+模型只报重要差异：实词义项、语法读法（时体、语态、人称数、格、分词与不定式的功能）、句法读法、意思不同、漏译、增译；连词、虚字、近义词、语序、补字、档位造成的直译意译之别都不报。每条写 `verdict`（`ours-wrong` 本项目错，须写改法与要重做哪一步；`theirs-wrong`；`both-ok` 两可；`unsure`）和依据原文的理由。`submit_comparison` 另外挡掉只差虚字、连词的用词条目。
+
+结果按节写进 `comparison.json`：对照过就有记录（没差异时为空）。重新对照时整节替换，用户已标过「已采纳 / 不改」的同一条差异保留状态；标了不改的，下次 briefing 里列出、不再报。`comparison_report` 列出待处理的条目和要重做的范围（`redo.analyze` 先重做分析再重译，`redo.translate` 重译）；用户确认后按 bible-analyze / bible-translate 重做，再用 `set_comparison_status` 标已采纳。
+
 ## 个人风格、术语偏好与修改历史
 
 - **个人风格**（`style.md`）进入 analyze、translate briefing 和审校报告的 `style` 字段。它是偏好级：原文两种译法都成立时才采用，与当前档位的原则、术语表冲突时以原则为准（档位 `literalness` 本身不是偏好，必须遵守）；审校不会因为风格不符要求重译。frontmatter 的 `clauseOrder` 控制后置状语从句是合并前置（`fluent`，默认）还是保留原文语序（`source`）。
@@ -362,6 +391,8 @@ skill 不依赖任何私有数据。私有扩展用 `install.sh --ext <ext.json>
 同一份原文还用来定新约的标点（`critical-punctuation.ts`）：逐节与主干词对齐，词后标点改成校勘本的（约 5,300 个词与 THGNT 不同）；校勘符号只跳过，不记。直接引语的开头按两种本子各自的写法标出：NA28 不用引号、引语开头也不大写，而是在说话动词后加上点 `·`；UBS5 在说话动词后用逗号、引语首词大写（εἶπεν, Ἆρά γε …），`ὅτι` 引出的直接引语也大写。briefing 原文里写成词前的 `“`。这样模型不用再取原文自己核对，briefing 也不再提示它去取。扩展里用不到的工具（写入、校验、扩展自己的工作流）可以列在 `"hideTools": {"<服务器>": [工具名…]}` 里，不放进模型上下文，省 token：agy 写成 `disabledTools`，Gemini 写成 `excludeTools`，`pnpm passage` 调 Claude Code 时转成 `--disallowedTools`。`--no-ext` 可以跳过自动读取扩展配置。
 
 结构图编辑器的「对照」页用顶层字段 `"comparison": {"server", "calls": [{"tool", "args", "testament"?}…], "order"?}` 声明按节取各译本的扩展工具：每次调用的参数补上 `{bcv}`，几次调用并行、先到先显示（如按来源拆开，快的先出来）；`testament` 为 `ot` / `nt` 时只在旧约 / 新约调用。可选 `"order": [版本码…]` 定各译本的先后：列出的按此顺序排在前面，没列出的按调用先后排在后面（不受哪次调用先到影响）。工具返回 JSON `{ reference?, entries: [{ version, label, text, footnotes?, mappingNote?, error? }] }`。本仓库不含任何译本或来源，译文只在界面上显示，不写入工作文件。
+
+对照纠错的参照用顶层字段 `"reference": {"projects"?: [{"name", "root", "label"?}…], "versions"?: [版本码…]}` 声明，见上文「对照纠错」；`versions` 要比的译本由 `comparison` 的工具取。
 
 「词典」页用顶层字段 `"lexicon": {"server", "tool", "args"?}` 声明按词查学术词典的扩展工具。参数是 `{...args, wordId, detail, sources: []}`：`wordId` 是这个词的 Macula 词 id（旧约 Macula 编号，新约 Macula SBLGNT 编号；扩展用别的编号时在 `args` 里说明，由扩展自己换算），`detail` 为 `gloss`（每部一行简义）、`definition`（另附一段释义）或 `full`（整篇词条，同时给 `resource` 指定一部）。返回 JSON，词典列表放在 `lexicons` 字段（或以 `Lexicons` 结尾的同类字段）：`gloss` / `definition` 时是 `[{ resource, title, glosses, definition? }]`，`full` 时是 `{ resource, title, html }`；不可用时给 `{ available: false, reason }`，找不到词时给 `{ found: false, reason }`。同一部词典有简体中文版（代号多 `-zh-hans` 后缀）时，界面上不再列英文版。词典内容只在界面上显示，不写入工作文件。
 

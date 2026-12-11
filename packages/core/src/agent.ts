@@ -16,12 +16,16 @@ import type { ModelSpec } from './config.js';
 /** 仓库根目录（core/dist 往上三级），agy-pty.py 在它的 scripts/ 下。 */
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
-export type SkillTask = 'analyze' | 'translate';
-export const TASK_SKILLS: Record<SkillTask, string> = { analyze: 'bible-analyze', translate: 'bible-translate' };
+export type SkillTask = 'analyze' | 'translate' | 'compare';
+export const TASK_SKILLS: Record<SkillTask, string> = { analyze: 'bible-analyze', translate: 'bible-translate', compare: 'bible-compare' };
 
 /** 译读一步的请求：范围、是否标出争议。 */
 export function taskAsk(task: SkillTask, range: string, disputes = false): string {
   const disputesAsk = disputes ? '，并标出解经争议（briefing 与提交都传 disputes: true）' : '';
+  if (task === 'compare') {
+    // 译读里没有人在旁边确认：只对照、提交清单，不重译
+    return `对照纠错 ${range}：取 briefing、逐节判断、submit_comparison 提交（做到第 4 步取 comparison_report 为止），不要重新分析或重译。完成后用一段话总结主要差异。`;
+  }
   return task === 'analyze'
     ? `切分 ${range}${disputesAsk}。完成后用一段话总结切分结果${disputes ? '与标为 ambiguous 的地方' : ''}。`
     : `翻译 ${range}${disputesAsk}。完成后用一段话总结译文${disputes ? '、争议' : ''}与取舍。`;

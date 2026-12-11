@@ -32,8 +32,10 @@ import {
   type BibleDb,
   type ParagraphBreak,
   type ParagraphStart,
+  type ComparisonEntry,
   type CriticalTextTool,
   type GrammarTool,
+  type ReferenceConfig,
   type TaskModels,
   type ClauseEntity,
   type ClauseText,
@@ -85,18 +87,24 @@ export type { ReviewIssue } from './review.js';
  */
 export type ExtLexiconLookup = (token: Token) => Promise<Record<string, string> | undefined>;
 
-export type Deps = { db: BibleDb; store: WorkFileStore; memory: RenderingMemoryIndex; criticalText?: CriticalTextTool; lxx?: CriticalTextTool; grammar?: GrammarTool; models?: TaskModels; extLexicon?: ExtLexiconLookup };
+/** 对照纠错按节取扩展里的各译本（config.json 的 comparison，由 server.ts 接上）。 */
+export type ComparisonLookup = (bcv: number) => Promise<ComparisonEntry[]>;
+
+export type Deps = {
+  db: BibleDb; store: WorkFileStore; memory: RenderingMemoryIndex; criticalText?: CriticalTextTool; lxx?: CriticalTextTool; grammar?: GrammarTool; models?: TaskModels;
+  extLexicon?: ExtLexiconLookup; reference?: ReferenceConfig; comparisonLookup?: ComparisonLookup;
+};
 
 /** 工作目录 config.json 里声明的扩展工具与模型（resolveConfig 的结果），都可以没有。 */
-export type DepsOptions = Pick<Deps, 'criticalText' | 'lxx' | 'grammar' | 'models' | 'extLexicon'>;
+export type DepsOptions = Pick<Deps, 'criticalText' | 'lxx' | 'grammar' | 'models' | 'extLexicon' | 'reference' | 'comparisonLookup'>;
 
 export function createDeps(db: BibleDb, store: WorkFileStore, options: DepsOptions = {}): Deps {
   db.setMorphOverrides(() => store.morphOverrides.current());
-  const { criticalText, lxx, grammar, models, extLexicon } = options;
-  return { db, store, memory: new RenderingMemoryIndex(store, db), criticalText, lxx, grammar, models, extLexicon };
+  const { criticalText, lxx, grammar, models, extLexicon, reference, comparisonLookup } = options;
+  return { db, store, memory: new RenderingMemoryIndex(store, db), criticalText, lxx, grammar, models, extLexicon, reference, comparisonLookup };
 }
 
-function groupByVerse(tokens: Token[]): Map<number, Token[]> {
+export function groupByVerse(tokens: Token[]): Map<number, Token[]> {
   const map = new Map<number, Token[]>();
   for (const token of tokens) {
     map.set(token.bcv, [...(map.get(token.bcv) ?? []), token]);
@@ -104,11 +112,11 @@ function groupByVerse(tokens: Token[]): Map<number, Token[]> {
   return map;
 }
 
-function verseLabel(bcv: number): string {
+export function verseLabel(bcv: number): string {
   return `${chapterFromBcv(bcv)}:${bcv % 1000}`;
 }
 
-function rangeTokens(deps: Deps, range: ScriptureRange): Map<number, Token[]> {
+export function rangeTokens(deps: Deps, range: ScriptureRange): Map<number, Token[]> {
   const verses = groupByVerse(deps.db.tokensInRange(range.startBcv, range.endBcv));
   if (verses.size === 0) {
     throw new Error(`范围内没有经文：${range.bookName} ${verseLabel(range.startBcv)}-${verseLabel(range.endBcv)}`);
@@ -157,7 +165,7 @@ function disputesBriefing(enabled: boolean) {
 }
 
 /** briefing 里的翻译档位：总是给出。 */
-async function approachBriefing(deps: Deps) {
+export async function approachBriefing(deps: Deps) {
   const options = (await deps.store.readStyle())?.options ?? { clauseOrder: 'fluent' as const, literalness: DEFAULT_LITERALNESS, disputes: 'off' as const };
   const { name, summary } = LITERALNESS_LEVELS[options.literalness];
   return { literalness: options.literalness, name, summary, clauseOrder: effectiveClauseOrder(options), rules: 'references/literalness.md' };
@@ -176,7 +184,7 @@ const TOKEN_HEADER = 'id\ttext\tlemma\tstrong\tmorph\tgloss\tzh\tcontent';
  * 原文词的写法：引语开头前加 “（数据按校勘本标点标出）。
  * 标点（词后）新约按 UBS5 / NA28（构建时有校勘本原文）。
  */
-function tokenText(token: Token): string {
+export function tokenText(token: Token): string {
   return `${token.speechStart ? '“' : ''}${token.surface}`;
 }
 
@@ -194,7 +202,7 @@ function tokenLine(token: Token): string {
 }
 
 /** 逐词 TSV，节之间以 `# 章:节` 分隔。 */
-function tokensTsv(verses: Map<number, Token[]>): string {
+export function tokensTsv(verses: Map<number, Token[]>): string {
   const lines = [TOKEN_HEADER];
   for (const [bcv, tokens] of verses) {
     lines.push(`# ${verseLabel(bcv)}`);
@@ -215,7 +223,7 @@ function morphOverrideLines(verses: Map<number, Token[]>): string[] | undefined 
   return lines.length > 0 ? lines : undefined;
 }
 
-function morphLegend(deps: Deps, verses: Map<number, Token[]>): Record<string, string> {
+export function morphLegend(deps: Deps, verses: Map<number, Token[]>): Record<string, string> {
   const legend: Record<string, string> = {};
   for (const tokens of verses.values()) {
     for (const token of tokens) {
@@ -280,7 +288,7 @@ async function chapterEntities(deps: Deps, bookName: string, chapters: number[])
   return result;
 }
 
-function inRange(bcv: number, range: ScriptureRange): boolean {
+export function inRange(bcv: number, range: ScriptureRange): boolean {
   return bcv >= range.startBcv && bcv <= range.endBcv;
 }
 

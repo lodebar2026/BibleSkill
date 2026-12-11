@@ -173,7 +173,10 @@ pnpm clause-review 徒 13 --refresh --workdir ~/圣经翻译               # 给
 pnpm passage 创 30:32-33 --workdir ~/圣经翻译                      # 先分析再翻译
 pnpm passage 创 30:32-33 --workdir ~/圣经翻译 --step translate     # 只翻译
 pnpm passage 创 30:32-33 --workdir ~/圣经翻译 --translate claude:opus@high   # 本次临时换模型
+pnpm passage 尼 1 --workdir ~/圣经翻译 --step compare --compare claude:opus@medium --versions CUVS   # 对照纠错，只列差异
 ```
+
+对照纠错（`--step compare`，见“对照纠错”）的模型是 `models.compare`，没写时同 translate；`--versions` 指定要比的译本，不给时用 config.json 的 reference。它只对照、提交清单，不重译，清单用 `/bible-compare` 或编辑器「对照」页处理。
 
 模型写在工作目录 `config.json` 的 `models` 里，写法 `claude:<模型>[@思考级别]` 或 `agy:<模型>`（agy 的思考级别含在模型名里，见 `agy models`）：
 

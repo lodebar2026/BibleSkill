@@ -10,8 +10,9 @@
  *   agy:<模型>                 用 agy（经 scripts/agy-pty.py），思考级别已含在模型名里，见 `agy models`
  *
  * 选项：
- *   --step analyze|translate|all   只跑一步（默认 all）
- *   --analyze <spec> / --translate <spec>   本次临时换模型
+ *   --step analyze|translate|compare|all   只跑一步（默认 all = 分析、翻译；compare 对照纠错只列差异、不改译文）
+ *   --analyze <spec> / --translate <spec> / --compare <spec>   本次临时换模型
+ *   --versions CUVS,ESV   对照纠错时要比的译本（不给用 config.json 的 reference）
  *   --no-skip-permissions          agy 不加 --dangerously-skip-permissions（需已在 agy 设置里放行 bibleskill 工具）
  *   --disputes                     本次标出解经争议（默认按 style.md，一般不处理）
  *   --skip-done                    跳过已分析 / 已翻译的块（中断后接着做）
@@ -43,6 +44,8 @@ for (let index = 0; index < argv.length; index += 1) {
   else if (arg === '--step') options.step = argv[++index];
   else if (arg === '--analyze') options.analyze = argv[++index];
   else if (arg === '--translate') options.translate = argv[++index];
+  else if (arg === '--compare') options.compare = argv[++index];
+  else if (arg === '--versions') options.versions = argv[++index];
   else if (arg === '--no-skip-permissions') options.skipPermissions = false;
   else if (arg === '--disputes') options.disputes = true;
   else if (arg === '--skip-done') options.skipDone = true;
@@ -51,7 +54,7 @@ for (let index = 0; index < argv.length; index += 1) {
 }
 const rangeInput = words.join(' ').trim();
 if (!rangeInput || !options.workdir) usage('需要经文范围与 --workdir');
-if (!['analyze', 'translate', 'all'].includes(options.step)) usage(`--step 只能是 analyze、translate 或 all`);
+if (!['analyze', 'translate', 'compare', 'all'].includes(options.step)) usage(`--step 只能是 analyze、translate、compare 或 all`);
 
 const workdir = path.resolve(options.workdir.replace(/^~(?=\/|$)/, process.env.HOME ?? '~'));
 const configPath = path.join(workdir, 'config.json');
@@ -91,7 +94,7 @@ for (const [index, chunk] of chunks.entries()) {
   for (const task of tasks) {
     if (options.skipDone) {
       const done = await progress(chunk);
-      if (task === 'analyze' ? done.analyzed : done.translated) {
+      if (task !== 'compare' && (task === 'analyze' ? done.analyzed : done.translated)) {
         console.log(`\n跳过 ${tag}${task}：已做过`);
         continue;
       }
@@ -103,7 +106,8 @@ for (const [index, chunk] of chunks.entries()) {
 async function runTask(task, range, tag) {
   const spec = specs[task];
   console.log(`\n=== ${tag}${task}：${spec.cli}:${spec.model}${spec.effort ? `@${spec.effort}` : ''} ===\n`);
-  const ask = taskAsk(task, range, options.disputes);
+  const versions = task === 'compare' && options.versions ? options.versions.split(/[,，\s]+/).filter(Boolean) : [];
+  const ask = taskAsk(task, range, options.disputes) + (versions.length > 0 ? `取 briefing 时传 versions: ${JSON.stringify(versions)}。` : '');
   const result = await runAgent({
     workdir,
     spec,

@@ -14,7 +14,7 @@ description: 对照译本给圣经译文纠错。当用户要求「对照」「�
 3. 按 compare-task.md 逐节判断，用 `submit_comparison(range, items, sources)` 一次提交。返回 `errors` 时，把没写入的几节一次改好重提。
 4. 全部提交后调 `comparison_report(range)`，向用户汇报：
    - 先列 `major`，再列 `minor`；每条写经节、类型、两边的译法、哪边对与理由；本项目错的写出改法。
-   - `theirs-wrong`、`both-ok` 单列，说明本项目的取舍为什么成立。
+   - `theirs-wrong`、`both-ok` 单列，说明本项目的取舍为什么成立。`both-ok` 是意思差得大、两种都成立的选择，请用户决定取哪一种；不要建议把它们整批标为不改。
    - `unsure` 列给用户判断。
    - 问用户哪些要改。
 5. 用户确认后：

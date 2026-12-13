@@ -7,7 +7,7 @@
  */
 import { HEBREW_STEMS } from './clause-type.js';
 import { clauseOfWord, clauseWords, containerOf, embedSlots } from './clause-words.js';
-import { cellFields, coverCuts, rowWords, wordCover, type WordCell } from './diagram-align.js';
+import { cellFields, coverCuts, orderTexts, rowWords, wordCover, type WordCell } from './diagram-align.js';
 import { alignmentCells, ensureAlignment } from './alignment-store.js';
 import { type BibleDb, type SyntaxNode, type Token, type TokenSyntax } from './db.js';
 import { parseTokenRange } from './ids.js';
@@ -278,6 +278,8 @@ export type DiagramText = Array<{
 /**
  * 一节的原文与译文。paragraphs：本节里的段首（可在节中）：wordId 为段首子句的首词（原文从这里断段），
  * at 为译文从 translation 的第几段起属于新段。
+ * through：合译跨到后面的节、那几节自己没有译文时（徒 15:17c–18a，18 节整节并进 17 节），译文译到的最后一节的 bcv；
+ * 阅读时把这几节并成一组，标「17-18」。
  */
 export type DiagramVerse = {
   bcv: number;
@@ -285,6 +287,7 @@ export type DiagramVerse = {
   wordIds: string[];
   translation: DiagramText;
   paragraphs: Array<DiagramParagraph & { wordId: string; at: number }>;
+  through?: number;
 };
 
 /** 译文分段 → DiagramText：去掉换行，只留补词的说明（主译理由在详情的记录里）；按词级对照切开，各段带所译的原文词（w）。 */
@@ -1313,6 +1316,22 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     }
     verse.wordIds.push(token.id);
   }
+  // 合译跨节：首句所在的节译到合并组末句所在的节；中间、后面的节自己没有译文的，并进首句那节
+  const reach = new Map<number, number>();
+  const ordered = orderTexts(input.texts);
+  ordered.forEach((head, index) => {
+    if (head.translationSpan < 2) return;
+    const last = ordered[Math.min(ordered.length, index + head.translationSpan) - 1].bcv;
+    reach.set(head.bcv, Math.max(reach.get(head.bcv) ?? head.bcv, last));
+  });
+  verses.forEach((verse, index) => {
+    const end = reach.get(verse.bcv);
+    if (verse.translation.length === 0 || end === undefined) return;
+    for (const next of verses.slice(index + 1)) {
+      if (next.bcv > end || next.translation.length > 0) break;
+      verse.through = next.bcv;
+    }
+  });
 
   const level = input.texts.find((text) => text.translationSpan > 0)?.literalness;
   const literalness = input.texts.some((text) => text.translationSpan > 0)

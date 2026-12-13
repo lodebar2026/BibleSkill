@@ -29,6 +29,15 @@ function paragraphs(container: HTMLElement) {
 }
 
 export type ZhText = (typeof D.verses)[number]['translation'];
+type Verse = (typeof D.verses)[number];
+
+/** 节号：合译跨节、后几节没有自己的译文时标成一组（17-18；跨章 7:60-8:1 写作 60-8:1）。 */
+export function verseLabel(verse: Verse): string {
+  if (!verse.through) return String(verse.verse);
+  const chapter = (bcv: number) => Math.floor(bcv / 1000) % 1000;
+  const prefix = chapter(verse.through) === chapter(verse.bcv) ? '' : `${chapter(verse.through)}:`;
+  return `${verse.verse}-${prefix}${verse.through % 1000}`;
+}
 type Colons = Map<number, NonNullable<typeof D.poetry>['colons']>;
 const plain = (parts: ZhText) => parts.map((part) => part.text).join('');
 
@@ -116,7 +125,7 @@ export function renderText(): void {
       } else if (target.el.childNodes.length > 0) {
         target.el.insertAdjacentHTML('beforeend', '<br>');
       }
-      target.el.insertAdjacentHTML('beforeend', `<span class="vn" data-bcv="${verse.bcv}">${verse.verse}</span>${poem}`);
+      target.el.insertAdjacentHTML('beforeend', `<span class="vn" data-bcv="${verse.bcv}">${verseLabel(verse)}</span>${poem}`);
       continue;
     }
     // 译文按段首切开：节首的段首在节号之前，节中的段首另起一段、不再标节号
@@ -126,7 +135,7 @@ export function renderText(): void {
       if (paragraph) {
         target.start(paragraph.title);
       }
-      const number = i === 0 ? `<span class="vn" data-bcv="${verse.bcv}">${verse.verse}</span>` : '';
+      const number = i === 0 ? `<span class="vn" data-bcv="${verse.bcv}">${verseLabel(verse)}</span>` : '';
       target.el.insertAdjacentHTML('beforeend', `${number}${zh(verse.translation.slice(cuts[i], cuts[i + 1]))}`);
     }
   }

@@ -140,6 +140,24 @@ test('合并说明：几句合译时整句的 note 是合并理由，详情里�
   assert.equal(withAlt.clauses[0].records[0].tag, '译注');
 });
 
+test('合译跨节：后一节整节并进前一节（徒 15:17c–18a）时，前一节记下译到哪一节（through），阅读时标「17-18」；后一节另有译文时不记', () => {
+  const next = (n: number) => `n44007019${String(n).padStart(3, '0')}`;
+  const tokens = TOKENS.map((item, i) => (i < 7 ? item : { ...item, id: next(i + 1), bcv: 44007019 }));
+  const clauses = [
+    clause('44007018a', 1, 7, { verbRange: 'n44007018003' }),
+    { ...clause('44007019a', 8, 12), firstWordId: next(8), lastWordId: next(12), verbRange: next(10) },
+  ];
+  const texts = (span: number, second: Partial<ClauseText>): ClauseText[] => [
+    { ...TEXTS[0], translationSpan: span, formatted: JSON.stringify([{ text: '直到另一个王兴起治理埃及，他不认识约瑟。' }]), renderings: [] },
+    { ...TEXTS[1], bcv: 44007019, sub: 'a', renderings: [], alternatives: [], ...second },
+  ];
+  const merged = buildDiagram({ title: '', isOT: false, clauses, tokens, morphExpansion: () => null,
+    texts: texts(2, { translationSpan: 0, formatted: '[]' }) });
+  assert.deepEqual(merged.verses.map((verse) => [verse.verse, verse.through, verse.translation.length > 0]), [[18, 44007019, true], [19, undefined, false]]);
+  const apart = buildDiagram({ title: '', isOT: false, clauses, tokens, morphExpansion: () => null, texts: texts(1, {}) });
+  assert.deepEqual(apart.verses.map((verse) => verse.through), [undefined, undefined]);
+});
+
 test('常规说明：过渡用的 וַיְהִי 译作 ∅ 的说明只列在详情（用词（常规）），不进词的译注、不在页首译文标注', () => {
   const hebrew = (n: number, surface: string, morph: string, strong: string): Token => ({
     ...token(n, surface, morph), id: `o0103800${String(n).padStart(4, '0')}1`, bcv: 1038001, strong,

@@ -10,7 +10,7 @@
 ## 流程
 
 1. 调 `build_comparison_briefing(range)` 一次。范围超过一章时按章分批。
-2. 读 `approach`（本项目的翻译档位）、`verses`（每节本项目的子句：`source` 是原文，嵌入的从句写成 ⟨id⟩，`zh` 是译文；`theirs` 是参照项目这一节的译文；`versions` 是各译本的译文）、`structure`、`lexical`、`tokens`（逐词：词法、英文语境译词）。
+2. 读 `approach`（本项目的翻译档位）、`verses`（每节本项目的子句：`source` 是原文，嵌入的从句写成 ⟨id⟩，`zh` 是译文；`theirs` 是参照项目这一节的译文；`versions` 是各译本的译文）、`structure`、`lexical`、`tokens`（逐词：词法；没有配置学术词典时还有英文语境译词）。
 3. 逐节对照：先看 `structure` 和 `lexical` 里列出的地方，再通读各参照的整节译文，找出意思上的差别。每处都回到原文判断哪边对。
 4. 只把重要差异写成条目，用 `submit_comparison` 一次提交整个范围。没有重要差异的节不写条目，也照样算对照过。
 5. 返回 `errors` 时按提示改好，把没写入的那几节一次重提。

@@ -34,9 +34,24 @@ const BOOK_ABBR: Record<number, string[]> = {
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** 词条 HTML → 纯文本（去标签、解实体、压空白）。 */
+/** 简义的包裹符号：词条转纯文本时把简义包起来，之后按义项取出。 */
+const OPEN = '\u27ea';
+const CLOSE = '\u27eb';
+
+/** 旧约词干名等粗体标签（HALOT 的粗体多是简义，但也标词干），不算简义。 */
+const NOT_GLOSS = /^(qal|nif|niph|pi|piel|pu|pual|hif|hiph|hof|hoph|hitp|hithp|hišt|pil|pol|polel|pilp|peal|pael|haf|aph|itpe|itpa|cj|rd|sf|cs|pl|sg|du|abs|fem|masc|adj|subst)\.?$/i;
+
+/**
+ * 词条 HTML → 纯文本（去标签、解实体、压空白），简义用 ⟪ ⟫ 包起来。简义的认法：有 field-transeq（BDAG 的译词等值）就只认它；
+ * 没有时认粗体（HALOT 的简义是粗体），不含数字（出处）、不是词干名的。
+ */
 export function articleText(html: string): string {
-  return html
+  const transeq = /class="field-transeq/.test(html);
+  const marked = transeq
+    ? html.replace(/<span class="field-transeq[^"]*">((?:<span[^>]*>)?)([^<]+)/g, (_, inner: string, gloss: string) => `${inner}${OPEN}${gloss}${CLOSE}`)
+    : html.replace(/(<span[^>]*font-weight:\s*bold[^>]*>)([^<]+)/g, (whole, open: string, gloss: string) =>
+      (/\d/.test(gloss) || NOT_GLOSS.test(gloss.trim()) || !/[a-z]/.test(gloss) ? whole : `${open}${OPEN}${gloss}${CLOSE}`));
+  return marked
     .replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
@@ -49,7 +64,7 @@ export function articleText(html: string): string {
 
 /**
  * 文中列出本节（bcv）的出处，返回出处末尾的位置。认「书卷 章:节」开头、后面用逗号分号接的一串：
- * 「Ac 15:22, 25, 28」里的 25、「Ac 15:23; 23:26」里的 23:26 都算，节的范围（15:22–25）也算。
+ * 「Ac 15:22, 25, 28」里的 25、「Ac 15:23; 23:26」里的 23:26、「Gn 22:8 41:33」里的 41:33 都算，节的范围（15:22–25）也算。
  */
 export function citationPositions(text: string, bcv: number): number[] {
   const book = bookFromBcv(bcv);
@@ -58,7 +73,8 @@ export function citationPositions(text: string, bcv: number): number[] {
   const names = (BOOK_ABBR[book] ?? []).map((name) => escape(name).replace(/^(\d)\\? ?/, '$1\\s?').replace(/ /g, '\\s'));
   if (names.length === 0) return [];
   const head = new RegExp(`(?<![\\p{L}\\d])(?:${names.join('|')})\\.?\\s+(?=\\d+:\\d)`, 'gu');
-  const item = /^\s*(?:(\d+):)?(\d+)(?:\s*[-–]\s*(\d+))?\s*[a-z]?/;
+  // 节号后可紧跟一个字母（13:5f、3:16ab 的 a）；不吃后面的空格，HALOT 只隔空格的连写出处要靠它接下一项
+  const item = /^\s*(?:(\d+):)?(\d+)(?:\s*[-–]\s*(\d+))?(?:[a-z]{1,2}(?![a-z]))?/;
   const found: number[] = [];
   for (let match = head.exec(text); match; match = head.exec(text)) {
     let at = match.index + match[0].length;
@@ -75,7 +91,8 @@ export function citationPositions(text: string, bcv: number): number[] {
         found.push(at);
         break;
       }
-      const sep = /^\s*[,;]\s*/.exec(text.slice(at));
+      // HALOT 连写的出处只用空格隔开（Gn 22:8 41:33 Dt 12:13）：只隔空格时下一项须是「章:节」
+      const sep = /^\s*[,;]\s*/.exec(text.slice(at)) ?? /^\s+(?=\d+:\d)/.exec(text.slice(at));
       if (!sep) break;
       // 逗号后是新的书卷名时这一串结束（「Ac 15:23; Js 1:1」由下一轮 head 接着认）
       if (/^\s*[,;]\s*\p{L}/u.test(text.slice(at))) break;
@@ -85,17 +102,23 @@ export function citationPositions(text: string, bcv: number): number[] {
   return found;
 }
 
-/** 义项标号：圆圈数字、圆圈字母，「β.」「2.」「b.」（前面是空白或句首）。 */
-const MARKER = /[①-⑳]|[ⓐ-ⓩ]|(?<=^|\s)(?:[α-ω]|\d{1,2}|[a-h])\.(?=\s)/gu;
+/** 义项标号：圆圈数字、圆圈字母，「β.」「2.」「b.」（前面是空白、句首或破折号：HALOT 的「—12.」「—a.」）。 */
+const MARKER = /[①-⑳]|[ⓐ-ⓩ]|(?<=^|\s|—)(?:[α-ω]|\d{1,2}|[a-h])\.(?=\s)/gu;
 
 const markerKind = (marker: string) => (/[①-⑳]/.test(marker) ? 'circled-digit' : /[ⓐ-ⓩ]/.test(marker) ? 'circled-letter'
   : /^[α-ω]/.test(marker) ? 'greek' : /^\d/.test(marker) ? 'digit' : 'letter');
 
 const clip = (text: string, length: number) => (text.length > length ? `${text.slice(0, length).trimEnd()}…` : text);
 
+/** 本处义项最多给几条简义、合起来最多几个字（省 token）。 */
+const GLOSS_COUNT = 6;
+const GLOSS_CHARS = 120;
+/** 找不到简义时退回的摘录（义项开头）最多几个字。 */
+const EXCERPT_CHARS = 120;
+
 /**
- * 词条里列了本节的义项摘录：上一级义项的开头、本义项的开头，到出处为止（中间过长时省略）。找不到本节时为 undefined。
- * bcvs 给几处（同一义项在范围内出现几次）时取第一个找得到的。
+ * 词条里列了本节出处的那个义项：给它的简义（BDAG 的 field-transeq、HALOT 的粗体），本义项没有简义时取上一级义项的；
+ * 紧挨着本节出处的例句译文作「本节：…」附上。都没有时退回义项开头一段（去掉括号里的文献出处，120 字内）。找不到本节时为 undefined。bcvs 给几处时取第一个找得到的。
  */
 export function senseExcerpt(html: string, bcvs: number[]): string | undefined {
   const text = articleText(html);
@@ -111,8 +134,38 @@ export function senseExcerpt(html: string, bcvs: number[]): string | undefined {
   const own = markers.at(-1);
   const start = own?.at ?? Math.max(0, end - 300);
   const parent = own ? [...markers].reverse().find((marker) => marker.kind !== own.kind) : undefined;
-  const parentHead = parent ? `${clip(text.slice(parent.at, Math.min(own!.at, parent.at + 120)).trim(), 120)} … ` : '';
-  const body = text.slice(start, end).trim();
-  const ownText = body.length <= 320 ? body : `${body.slice(0, 200).trimEnd()} … ${body.slice(-100).trimStart()}`;
-  return `${parentHead}${ownText}`;
+  const glossRe = () => new RegExp(`${OPEN}([^${CLOSE}]+)${CLOSE}`, 'g');
+  // 例句的原文也可能标成 transeq，只要英文
+  const clean = (gloss: string) => gloss.trim().replace(/[,;:.]$/, '');
+  const english = (gloss: string) => /[a-z]/i.test(gloss);
+  // 义项的简义：标号之后 120 字内、第一个出处（数字）之前的那几条；后面标成 transeq 的多是例句的译文（Simon the Zealot），不算
+  const headGlosses = (from: number, to: number) => {
+    const window = text.slice(from, Math.min(to, from + 120));
+    const cut = window.slice(2).search(/\d/);
+    const head = cut < 0 ? window : window.slice(0, cut + 2);
+    return [...new Set([...head.matchAll(glossRe())].map((match) => clean(match[1])).filter(english))];
+  };
+  const glosses = headGlosses(start, end);
+  const picked = glosses.length > 0 ? glosses : parent ? headGlosses(parent.at, start) : [];
+  // 紧挨着本节出处的例句译文，往往就是词典对本节的翻译（Ac 15:26 men who have risked … their lives）
+  // 例句与本节出处之间不能隔着别的经文出处（否则是别处的例句：Mt 5:26 you will never be released from there … Ac 15:24）
+  const segment = text.slice(start, end);
+  const before = [...segment.matchAll(glossRe())].filter((match) => {
+    const gap = segment.slice(match.index! + match[0].length);
+    return gap.length <= 150 && (gap.match(/\d+:\d+/g) ?? []).length <= 1 && english(match[1]);
+  }).at(-1);
+  const example = before ? clean(before[1]) : undefined;
+  if (picked.length > 0 || example) {
+    const head = clip(picked.slice(0, GLOSS_COUNT).join('; '), GLOSS_CHARS);
+    return [head, example && !picked.includes(example) ? `本节：${clip(example, 80)}` : ''].filter(Boolean).join(' ｜ ');
+  }
+  // 括号里多是词典引的古典、教父文献出处，可以嵌套：由内向外反复去
+  let body = text.slice(start, end).replace(new RegExp(`[${OPEN}${CLOSE}]`, 'g'), '');
+  for (let previous = ''; previous !== body;) {
+    previous = body;
+    body = body.replace(/\([^()]*\d[^()]*\)/g, '');
+  }
+  body = body.replace(/\s+([,;.])/g, '$1').replace(/\s+/g, ' ').trim();
+  // 只取义项开头（多是释义本身），后面的例句、出处对选词用处不大
+  return clip(body, EXCERPT_CHARS);
 }

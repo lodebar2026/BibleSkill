@@ -21,6 +21,7 @@ import {
   formattedMarkup,
   grammarToolHint,
   isAppositive,
+  type LexiconTool,
   isContentWord,
   isMeaningBased,
   parseSegments,
@@ -95,15 +96,17 @@ export type ComparisonLookup = (bcv: number) => Promise<ComparisonEntry[]>;
 export type Deps = {
   db: BibleDb; store: WorkFileStore; memory: RenderingMemoryIndex; criticalText?: CriticalTextTool; lxx?: CriticalTextTool; grammar?: GrammarTool; models?: TaskModels;
   extLexicon?: ExtLexiconLookup; reference?: ReferenceConfig; comparisonLookup?: ComparisonLookup;
+  /** 扩展学术词典工具（ext.json 的 lexicon）：briefing 里告诉模型要查释义时怎么调、用哪一档。 */
+  lexicon?: LexiconTool;
 };
 
 /** 工作目录 config.json 里声明的扩展工具与模型（resolveConfig 的结果），都可以没有。 */
-export type DepsOptions = Pick<Deps, 'criticalText' | 'lxx' | 'grammar' | 'models' | 'extLexicon' | 'reference' | 'comparisonLookup'>;
+export type DepsOptions = Pick<Deps, 'criticalText' | 'lxx' | 'grammar' | 'models' | 'extLexicon' | 'reference' | 'comparisonLookup' | 'lexicon'>;
 
 export function createDeps(db: BibleDb, store: WorkFileStore, options: DepsOptions = {}): Deps {
   db.setMorphOverrides(() => store.morphOverrides.current());
-  const { criticalText, lxx, grammar, models, extLexicon, reference, comparisonLookup } = options;
-  return { db, store, memory: new RenderingMemoryIndex(store, db), criticalText, lxx, grammar, models, extLexicon, reference, comparisonLookup };
+  const { criticalText, lxx, grammar, models, extLexicon, reference, comparisonLookup, lexicon } = options;
+  return { db, store, memory: new RenderingMemoryIndex(store, db), criticalText, lxx, grammar, models, extLexicon, reference, comparisonLookup, lexicon };
 }
 
 export function groupByVerse(tokens: Token[]): Map<number, Token[]> {
@@ -190,28 +193,39 @@ export function tokenText(token: Token): string {
   return `${token.speechStart ? '“' : ''}${token.surface}`;
 }
 
-function tokenLine(token: Token, zh: boolean): string {
+function tokenLine(token: Token, columns: TokenColumns): string {
   return [
     token.id,
     tokenText(token) + token.after.trimEnd(),
     token.lemma,
     token.strong,
     token.morph,
-    token.glossEn,
-    ...(zh ? [token.glossZh ?? ''] : []),
+    ...(columns.gloss ? [token.glossEn] : []),
+    ...(columns.zh ? [token.glossZh ?? ''] : []),
     isContentWord(token.morph, token.strong) ? '1' : '',
   ].join('\t');
 }
 
+/** 逐词数据带不带英文语境译词（gloss，STEPBible）与 Macula 机器对齐的中文（zh）。 */
+type TokenColumns = { gloss: boolean; zh: boolean };
+
 /**
- * 逐词 TSV，节之间以 `# 章:节` 分隔。academic：工作目录配置了学术词典（ext.json 的 lexicon 写了 briefing），
- * 这时不给 Macula 机器对齐的中文（zh 列），免得模型拿它当译词（徒 15:23 χαίρειν 的“问候”即来自它）。
+ * 逐词数据要哪几列。工作目录配置了学术词典时（deps.extLexicon）不给 zh；翻译、对照纠错也不给 gloss：
+ * 两者都是为读顺而给的语境译法，不是词义，模型常直接拿来当译词（徒 15:23 χαίρειν gloss“Greeting.”、zh“问候”，
+ * 15:25 ἔδοξεν gloss“it seemed good”）。子句分析不选译词，保留 gloss 帮它读懂句子。
  */
-export function tokensTsv(verses: Map<number, Token[]>, academic = false): string {
-  const lines = [academic ? TOKEN_HEADER.replace('\tzh', '') : TOKEN_HEADER];
+export function tokenColumns(deps: Pick<Deps, 'extLexicon'>, task: 'analyze' | 'translate' | 'compare'): TokenColumns {
+  const academic = deps.extLexicon !== undefined;
+  return { gloss: !academic || task === 'analyze', zh: !academic };
+}
+
+/** 逐词 TSV，节之间以 `# 章:节` 分隔。 */
+export function tokensTsv(verses: Map<number, Token[]>, columns: TokenColumns = { gloss: true, zh: true }): string {
+  const header = TOKEN_HEADER.split('\t').filter((name) => (name !== 'gloss' || columns.gloss) && (name !== 'zh' || columns.zh)).join('\t');
+  const lines = [header];
   for (const [bcv, tokens] of verses) {
     lines.push(`# ${verseLabel(bcv)}`);
-    tokens.forEach((token) => lines.push(tokenLine(token, !academic)));
+    tokens.forEach((token) => lines.push(tokenLine(token, columns)));
   }
   return lines.join('\n');
 }
@@ -303,10 +317,22 @@ export function getPassage(deps: Deps, range: ScriptureRange) {
   const verses = rangeTokens(deps, range);
   return {
     range: `${range.bookName} ${verseLabel(range.startBcv)}-${verseLabel([...verses.keys()].at(-1)!)}`,
-    tokens: tokensTsv(verses, deps.extLexicon !== undefined),
+    tokens: tokensTsv(verses, tokenColumns(deps, 'analyze')),
     morphLegend: morphLegend(deps, verses),
     morphOverrides: morphOverrideLines(verses),
   };
+}
+
+/**
+ * 要查学术词典释义时怎么调扩展工具：只取一部词典的释义（detail: definition，约 2 KB），不附带开放数据（sources: []）。
+ * 不用整篇词条（detail: full，BDAG 一条可达 10 万字节）；所有词典一起取释义也有 10 KB。briefing 已给本处义项时一般不必再查。
+ */
+function lexiconToolHint(deps: Pick<Deps, 'lexicon'>): string | undefined {
+  const lexicon = deps.lexicon;
+  if (!lexicon?.briefing?.length) return undefined;
+  const args = JSON.stringify({ ...lexicon.args, wordId: '<terms 里这个词的 wordId>', detail: 'definition', resource: lexicon.briefing[0], sources: [] });
+  return `要看学术词典的释义时调 ${lexicon.server} 的 ${lexicon.tool}，参数 ${args}（resource 换成要查的那一部：${lexicon.briefing.join(' / ')}）；`
+    + 'wordId 用 terms 给的（与 tokens 的词 id 不一定相同）。一次只查一部，不要 detail: "full"（整篇词条可达十万字），也不要不带 resource 一次取所有词典。terms 已给 lexiconSense 的词一般不必再查。';
 }
 
 export function lookupLexicon(deps: Deps, input: { strong?: string; tokenId?: string }) {
@@ -322,12 +348,13 @@ export function lookupLexicon(deps: Deps, input: { strong?: string; tokenId?: st
   if (!strong) {
     throw new Error('请给 strong（如 H7225G、G0976）或 tokenId');
   }
-  // 配置了学术词典时不给 UBS 中文词典（Louw-Nida 体系，按意义对等编写，容易被直接拿来当译词），查词义用扩展的学术词典
+  // 配置了学术词典时不给开放数据的词典：UBS 中文词典（Louw-Nida 体系，按意义对等编写）、STEPBible 简明词典
+  // （TBESG 取自 Abbott-Smith 1922、TBESH 取自节本 BDB），都比学术词典简略、旧，模型容易直接拿来当译词。只留词法信息
   const academic = deps.extLexicon !== undefined;
-  const entries = deps.db.lookupLexicon(strong).filter((entry) => !(academic && /^UBS/.test(entry.source)));
+  const entries = academic ? [] : deps.db.lookupLexicon(strong);
   return {
     strong,
-    note: academic ? '本工作目录配置了学术词典，这里不给 UBS 中文词典；查词义、判断义项用扩展的学术词典工具（ext.json 的 lexicon）' : undefined,
+    note: academic ? `本工作目录配置了学术词典，这里不给 UBS 中文词典与 STEPBible 简明词典。${lexiconToolHint(deps) ?? ''}` : undefined,
     token: token ? { id: token.id, surface: token.surface, morph: token.morph, morphExpansion: deps.db.morphExpansion(token.morph), senseKey: tokenSenseKey(token) } : undefined,
     entries: entries.map((entry) => ({ ...entry, definition: entry.definition.length > 3000 ? `${entry.definition.slice(0, 3000)}…（已截断）` : entry.definition })),
   };
@@ -393,7 +420,7 @@ export async function buildAnalysisBriefing(deps: Deps, range: ScriptureRange, o
     baseText: baseTextNote(deps, range, disputes),
     grammarRefs: deps.grammar ? grammarToolHint(deps.grammar, 'analyze') : undefined,
     disputes: disputesBriefing(disputes),
-    tokens: tokensTsv(verses, deps.extLexicon !== undefined),
+    tokens: tokensTsv(verses, tokenColumns(deps, 'analyze')),
     morphLegend: morphLegend(deps, verses),
     morphOverrides: morphOverrideLines(verses),
     maculaSeeds: seedsTsv(deps.db.seedsInRange(range.startBcv, range.endBcv), verses),
@@ -602,10 +629,13 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
     }
     // 配置了学术词典时不给 UBS：只在学术词典里没有这个词（专名等）时才给
     const ubs = settled || (looked && 'glosses' in looked) ? {} : ubsBriefing(deps.db, token);
-    const lexicons = looked?.glosses;
+    // 已按出处找到本处义项时不再给词条开头的几条简义（省 token，也免得模型照开头几条选词）
     const lexiconSense = looked?.sense;
+    const lexicons = lexiconSense ? undefined : looked?.glosses;
     terms.push({
       senseKey: key,
+      // 查扩展学术词典用的词 id（Macula 的，与 tokens 里的 id 不一定相同）；只给要查的词
+      wordId: deps.extLexicon && !settled ? deps.db.maculaIds(token.id)[0] : undefined,
       lemma: token.lemma,
       gloss: token.glossEn,
       ...ubs,
@@ -637,9 +667,10 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
       ? Object.fromEntries([...readings].map(([label, ids]) => [label, { clauses: ids, note: '这几句的同组可选读法要连起来才成立：各句都给 reading 相同的 alternative，连读要通' }]))
       : undefined,
     ambiguityHints: withDisputes ? ambiguityHints(verses, deps.db.seedsInRange(range.startBcv, range.endBcv)) : undefined,
-    tokens: tokensTsv(verses, deps.extLexicon !== undefined),
+    tokens: tokensTsv(verses, tokenColumns(deps, 'translate')),
     morphOverrides: morphOverrideLines(verses),
     terms,
+    lexiconTool: lexiconToolHint(deps),
     precedingTranslations: preceding.length > 0 ? preceding : undefined,
     existingTranslations: existingTexts.some((text) => inRange(text.bcv, range))
       ? existingTexts.filter((text) => inRange(text.bcv, range)).map((text) => {

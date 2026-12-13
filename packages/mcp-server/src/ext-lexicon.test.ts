@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ExtClient } from './ext-client.js';
-import { briefingGlosses } from './ext-lexicon.js';
+import { briefingGlosses, fullArticle } from './ext-lexicon.js';
 
 const client = (text: string | Error): ExtClient => ({
   async callText() {
@@ -45,4 +45,17 @@ test('扩展出错时给出原因：调用失败、返回不了词典、列出�
   assert.deepEqual(await briefingGlosses(client('读取逐词数据出错'), lexicon, 'n1'), { error: '读取逐词数据出错' });
   const broken = JSON.stringify({ lexicons: [{ resource: 'a', glosses: [], reason: 'AppSettings is missing value' }, { resource: 'b', glosses: [], reason: null }] });
   assert.deepEqual(await briefingGlosses(client(broken), lexicon, 'n1'), { error: 'AppSettings is missing value' });
+});
+
+test('列出的词典里没有这个词、别的词典有：不算出错', async () => {
+  const partial = JSON.stringify({ lexicons: [{ resource: 'a', glosses: [], reason: 'no entry' }, { resource: 'x', glosses: ['y'] }] });
+  assert.equal(await briefingGlosses(client(partial), { server: 's', tool: 't', briefing: ['a'] }, 'n1'), undefined);
+});
+
+test('整篇词条：取 html；词典里没有为 undefined；调用失败、报了原因的给 error', async () => {
+  const lexicon = { server: 's', tool: 't', briefing: ['a'] };
+  assert.deepEqual(await fullArticle(client(JSON.stringify({ wordId: 'n1', fooLexicons: { resource: 'a', html: '<p>x</p>' } })), lexicon, 'n1', 'a'), { html: '<p>x</p>' });
+  assert.equal(await fullArticle(client(JSON.stringify({ wordId: 'n1' })), lexicon, 'n1', 'a'), undefined);
+  assert.deepEqual(await fullArticle(client(new Error('down')), lexicon, 'n1', 'a'), { error: 'down' });
+  assert.deepEqual(await fullArticle(client(JSON.stringify({ fooLexicons: { resource: 'a', notFound: true, reason: 'broken' } })), lexicon, 'n1', 'a'), { error: 'broken' });
 });

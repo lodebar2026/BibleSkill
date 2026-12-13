@@ -44,13 +44,14 @@ export function parseExtResult(text: string): ExtResult {
 const GLOSS_LIMIT = 3;
 const GLOSS_CHARS = 40;
 
-/** 翻译 briefing 查一个词的结果：简义，或出错的原因（briefing 据此告诉模型这次没有学术词典）。 */
-export type BriefingGlosses = { glosses: Record<string, string> } | { error: string };
+/** 翻译 briefing 查一个词的结果：简义（resource 是有简义的第一部，按出处取义项时查它的全文），或出错的原因。 */
+export type BriefingGlosses = { glosses: Record<string, string>; resource: string } | { error: string };
 
 /**
  * 翻译 briefing 用：查一个词，只留 lexicon.briefing 列出的几部（按列出的顺序），每部压成一行简义 `{ 代号: "a; b; c" }`。
- * 没列词典、扩展说没有这个词、这几部都没有这个词时为 undefined；扩展出错（调用失败、返回不了词典、列出的词典都报了原因）时给 error。
- * 出错不影响 briefing 生成，但要报出来：扩展环境坏了（如本机词典程序升级后连不上）时，不能让模型在没有学术词典的情况下照常选词而无人知道。
+ * 没列词典、扩展说没有这个词、只是列出的几部里没有这个词（别的词典有）时为 undefined。
+ * 扩展出错时给 error：调用失败、返回的不是词典结果、返回的词典全都没有简义而报了原因（扩展整个坏了，如本机词典程序升级后连不上，
+ * 每部词典都报同一个错；某部词典里没有这个词时，别的词典照样有简义，不算）。briefing 遇到 error 就停下，不在没有学术词典的情况下选词。
  */
 export async function briefingGlosses(client: ExtClient, lexicon: LexiconTool, wordId: string): Promise<BriefingGlosses | undefined> {
   const wanted = lexicon.briefing ?? [];
@@ -69,7 +70,35 @@ export async function briefingGlosses(client: ExtClient, lexicon: LexiconTool, w
     const glosses = [...new Set(entry?.glosses.map((gloss) => gloss.trim()).filter(Boolean) ?? [])].slice(0, GLOSS_LIMIT);
     if (glosses.length > 0) out[resource] = glosses.map((gloss) => (gloss.length > GLOSS_CHARS ? `${gloss.slice(0, GLOSS_CHARS)}…` : gloss)).join('; ');
   }
-  if (Object.keys(out).length > 0) return { glosses: out };
-  const reason = wanted.map((resource) => result.lexicons.find((item) => item.resource === resource)?.reason).find(Boolean);
-  return reason ? { error: reason } : undefined;
+  const first = Object.keys(out)[0];
+  if (first) return { glosses: out, resource: first };
+  const broken = result.lexicons.length > 0 && result.lexicons.every((item) => item.glosses.length === 0);
+  const reason = result.lexicons.map((item) => item.reason).find(Boolean);
+  return broken && reason ? { error: reason } : undefined;
+}
+
+/**
+ * 取一部词典里这个词的整篇词条（HTML），按出处找本处义项用。扩展返回 `{ html }`（或同类字段里的 html）。
+ * 出错时给 error（同样让 briefing 停下）；词典里没有这个词时为 undefined。
+ */
+export async function fullArticle(client: ExtClient, lexicon: LexiconTool, wordId: string, resource: string): Promise<{ html: string } | { error: string } | undefined> {
+  let text: string;
+  try {
+    text = await client.callText(lexicon.tool, { ...lexicon.args, wordId, detail: 'full', resource, sources: [] });
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : String(error) };
+  }
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    return { error: text.slice(0, 300) || '扩展返回的不是 JSON' };
+  }
+  const holders = [parsed, ...Object.entries(parsed).filter(([key]) => /lexicons?$/i.test(key)).map(([, value]) => value)]
+    .flatMap((value) => (Array.isArray(value) ? value : [value])) as Array<{ resource?: string; html?: string; notFound?: boolean; reason?: string | null }>;
+  const entry = holders.find((item) => item && typeof item.html === 'string' && item.html && (!item.resource || item.resource === resource));
+  if (entry) return { html: entry.html! };
+  const failed = holders.find((item) => item && item.notFound && item.reason);
+  // 前面已经取到过这部词典的简义，全文却取不到，多半是扩展出了问题
+  return failed ? { error: failed.reason! } : undefined;
 }

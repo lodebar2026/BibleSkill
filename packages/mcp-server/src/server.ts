@@ -11,7 +11,8 @@ import { BibleDb, HISTORY_ORIGINS, WorkFileStore, findBookByName, parseCompariso
 import { z } from 'zod';
 import { optionalBoolean, optionalString, resolveArray, resolveRange } from './args.js';
 import { connectExt, workdirServer, type ExtClient } from './ext-client.js';
-import { briefingGlosses, type BriefingGlosses } from './ext-lexicon.js';
+import { briefingGlosses, fullArticle, type BriefingGlosses } from './ext-lexicon.js';
+import { senseExcerpt } from './citation-sense.js';
 import { buildComparisonBriefing, comparisonReport, setComparisonStatus, submitComparison } from './compare.js';
 import {
   buildAnalysisBriefing,
@@ -46,8 +47,9 @@ function getDeps(): Deps {
 }
 
 /**
- * ext.json 的 lexicon 写了 briefing 时，翻译 briefing 按词查扩展学术词典：扩展服务器第一次用到时才启动、之后常驻；
- * 结果按 Macula 词 id 缓存。服务器起不来时不再重试；出错时 briefing 照常生成，但在 lexiconError 里写明（见 service.ts）。
+ * ext.json 的 lexicon 写了 briefing 时，翻译 briefing 按词查扩展学术词典：扩展服务器第一次用到时才启动、之后常驻。
+ * 每个词取简义，再取有简义的第一部词典的整篇词条，找出列了本节出处的义项（citation-sense.ts）。
+ * 简义按 Macula 词 id、词条按「词典 + Strong + 原形」缓存；出错的不缓存（扩展修好后下一次就能取到）。出错时 briefing 停下（见 service.ts）。
  */
 function extLexiconLookup(config: RuntimeConfig, db: BibleDb): ExtLexiconLookup | undefined {
   const lexicon = config.lexicon;
@@ -55,21 +57,29 @@ function extLexiconLookup(config: RuntimeConfig, db: BibleDb): ExtLexiconLookup 
   if (!lexicon || !server) return undefined;
   let client: Promise<ExtClient | null> | undefined;
   let startError = '';
-  const cache = new Map<string, BriefingGlosses | undefined>();
-  return async (token) => {
+  const glossCache = new Map<string, BriefingGlosses | undefined>();
+  const articleCache = new Map<string, string | null>();
+  return async (token, bcvs) => {
     const wordId = db.maculaIds(token.id)[0];
     if (!wordId) return undefined;
-    if (cache.has(wordId)) return cache.get(wordId);
     client ??= connectExt(server, { cwd: config.workdir, name: 'bibleskill-briefing' }).catch((error: unknown) => {
       startError = error instanceof Error ? error.message : String(error);
       return null;
     });
     const connected = await client;
     if (!connected) return { error: `扩展服务器 ${lexicon.server} 起不来：${startError}` };
-    const result = await briefingGlosses(connected, lexicon, wordId);
-    // 出错的不缓存：扩展修好后（如重启了本机词典程序）下一次 briefing 就能取到
-    if (!result || 'glosses' in result) cache.set(wordId, result);
-    return result;
+    const glosses = glossCache.has(wordId) ? glossCache.get(wordId) : await briefingGlosses(connected, lexicon, wordId);
+    if (!glosses || 'error' in glosses) return glosses;
+    glossCache.set(wordId, glosses);
+    const key = `${glosses.resource}|${token.strong}|${token.lemma}`;
+    if (!articleCache.has(key)) {
+      const article = await fullArticle(connected, lexicon, wordId, glosses.resource);
+      if (article && 'error' in article) return article;
+      articleCache.set(key, article?.html ?? null);
+    }
+    const html = articleCache.get(key);
+    const excerpt = html ? senseExcerpt(html, bcvs) : undefined;
+    return { glosses: glosses.glosses, ...(excerpt ? { sense: { [glosses.resource]: excerpt } } : {}) };
   };
 }
 

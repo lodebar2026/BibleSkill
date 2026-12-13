@@ -13,6 +13,7 @@ export * from './clause-type.js';
 export * from './align.js';
 export * from './segments.js';
 export * from './clause-words.js';
+export * from './appositive.js';
 export * from './diagram.js';
 export * from './morph-overrides.js';
 export * from './paragraphs.js';

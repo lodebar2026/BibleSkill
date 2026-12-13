@@ -20,6 +20,7 @@ import {
   effectiveClauseOrder,
   formattedMarkup,
   grammarToolHint,
+  isAppositive,
   isContentWord,
   isMeaningBased,
   parseSegments,
@@ -83,21 +84,10 @@ export { listForReview, markReviewed, refreshReviewReasons, type ReviewEntry } f
 export type { ReviewIssue } from './review.js';
 
 /**
- * extLexicon：翻译 briefing 查扩展学术词典的简义（ext.json 的 lexicon 写了 briefing 时由 server.ts 接上）；返回 `{ glosses: { 词典代号: 简义 } }`，出错时 `{ error }`。
+ * extLexicon：翻译 briefing 查扩展学术词典的简义（ext.json 的 lexicon 写了 briefing 时由 server.ts 接上）；返回 `{ glosses: { 词典代号: 简义 }, sense?: { 词典代号: 本处义项摘录 } }`，出错时 `{ error }`（briefing 停下）。
  */
-/**
- * 扩展学术词典查询出错时 briefing 里的提示：几个词没取到、第一个原因。模型据此知道 terms 缺了学术词典，
- * 词义拿不准的不能只凭 gloss、zh 定，并在交回的结果里告诉用户（扩展环境要修）。
- */
-function lexiconErrorNote(errors: Array<{ lemma: string; error: string }>): string | undefined {
-  if (errors.length === 0) return undefined;
-  const lemmas = [...new Set(errors.map((item) => item.lemma))];
-  console.error(`[bibleskill] 扩展学术词典查询失败（${lemmas.length} 个词）：${errors[0].error}`);
-  return `扩展学术词典查询失败，${lemmas.length} 个词（${lemmas.slice(0, 5).join('、')}${lemmas.length > 5 ? '…' : ''}）没有 lexicons：${errors[0].error.slice(0, 200)}。`
-    + '这些词按 ubs 判断义项；ubs 只给功能义（问候、再见）或拿不准的，用 lookup_lexicon 再查；做完后在回复里告诉用户扩展词典出错、需要检查。';
-}
-
-export type ExtLexiconLookup = (token: Token) => Promise<{ glosses: Record<string, string> } | { error: string } | undefined>;
+/** 查一个词：bcvs 是范围内这个义项出现的各节（按出处找本处义项用）。sense 是列了本节出处的义项摘录。 */
+export type ExtLexiconLookup = (token: Token, bcvs: number[]) => Promise<{ glosses: Record<string, string>; sense?: Record<string, string> } | { error: string } | undefined>;
 
 /** 对照纠错按节取扩展里的各译本（config.json 的 comparison，由 server.ts 接上）。 */
 export type ComparisonLookup = (bcv: number) => Promise<ComparisonEntry[]>;
@@ -548,6 +538,9 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
   const ownWords = clauseWords(clauses, allTokens);
   const paragraphs = paragraphStartsFor(deps, range, clauses);
   const poetry = await translationPoetryBriefing(deps, range, clauses, existingTexts);
+  // 同位语从句（单切出来的名词短语，与所配的词同属 Macula 的同位结构）：所配的词可能在范围之外（徒 15:26a 配 25 节）
+  const targetOf = (clause: ClauseEntity) => (clause.modifies ? parseTokenRange(clause.modifies)[0] : undefined);
+  const syntax = deps.db.syntaxForTokens([...new Set([...allTokens.map((token) => token.id), ...clauses.map(targetOf).filter((id): id is string => !!id)])]);
   const clauseLines = clauses.map((clause) => {
     // 自身的词；嵌在中间的子句写成「⟨1030038b⟩」
     const tokens = ownWords.get(clause.id) ?? [];
@@ -560,6 +553,7 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
       parentId: clause.parentId,
       // 子句修饰父句里的哪个词：名词 → 定语，动词 → 状语。嵌入处 ⟨⟩ 只标位置，不说明修饰谁
       modifies: modifiedText(clause.modifies, allTokens),
+      appositive: isAppositive((ownWords.get(clause.id) ?? []).find((token) => !/^(CONJ|[HA][Cc])$/.test(token.morph)), targetOf(clause), syntax) || undefined,
       type: clause.type,
       status: clause.status === 'accepted' || (!withDisputes && clause.status === 'ambiguous') ? undefined : clause.status,
       alternatives: withDisputes && clause.alternatives.length > 0 ? clause.alternatives : undefined,
@@ -578,7 +572,6 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
 
   const seen = new Set<string>();
   const terms: Array<Record<string, unknown>> = [];
-  const lexiconErrors: Array<{ lemma: string; error: string }> = [];
   for (const token of allTokens) {
     if (!isContentWord(token.morph, token.strong)) {
       continue;
@@ -591,19 +584,26 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
     const entry = glossaryFor(token, range.bookName, glossary);
     const distribution = renderingDistribution(memory.get(key));
     const preference = entry ? undefined : preferenceFor({ key, strong: token.strong, lemma: token.lemma }, preferences);
-    // 已定的词（术语表 locked / preferred，或既有译法只有一种、用过 3 次以上）不查学术词典；术语表定了的连 UBS 也不给：省 token，也免得模型另起译法
+    // 术语表定了的（locked / preferred）不查学术词典、也不给 UBS：省 token，也免得模型另起译法。既有译法再稳定也照查：
+    // 早先选错的词（徒 15 ἔδοξεν 连用三次“认为好”）要靠本处义项（lexiconSense）才看得出来
     const settled = entry?.level === 'locked' || entry?.level === 'preferred';
-    const stable = settled || (distribution.length === 1 && distribution[0].count >= 3);
     const ubs = settled ? {} : ubsBriefing(deps.db, token);
-    const looked = !stable && deps.extLexicon ? await deps.extLexicon(token) : undefined;
-    const lexicons = looked && 'glosses' in looked ? looked.glosses : undefined;
-    if (looked && 'error' in looked) lexiconErrors.push({ lemma: token.lemma, error: looked.error });
+    const bcvs = [...new Set(allTokens.filter((item) => tokenSenseKey(item) === key).map((item) => item.bcv))];
+    const looked = !settled && deps.extLexicon ? await deps.extLexicon(token, bcvs) : undefined;
+    // 学术词典是判义项的主要依据：扩展出错（如本机词典程序与扩展不匹配、连不上）时不生成 briefing，不在没有它的情况下选词
+    if (looked && 'error' in looked) {
+      throw new Error(`扩展学术词典查询出错（${token.lemma}）：${looked.error.slice(0, 300)}。学术词典是判断义项的主要依据，出错时不生成翻译 briefing：`
+        + '停下，把这个错误告诉用户，等扩展修好再译。确实要在没有学术词典的情况下翻译，由用户在 ext.json 的 lexicon 去掉 briefing 后重跑 install.sh。');
+    }
+    const lexicons = looked?.glosses;
+    const lexiconSense = looked?.sense;
     terms.push({
       senseKey: key,
       lemma: token.lemma,
       gloss: token.glossEn,
       ...ubs,
       lexicons,
+      lexiconSense,
       glossary: entry ? { zh: entry.zh, level: entry.level, note: entry.note || undefined } : undefined,
       history: distribution.length > 0 ? distribution.slice(0, 4).map((item) => ({ ...item, examples: item.examples.slice(0, 2) })) : undefined,
       preference: preference
@@ -633,7 +633,6 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
     tokens: tokensTsv(verses),
     morphOverrides: morphOverrideLines(verses),
     terms,
-    lexiconError: lexiconErrorNote(lexiconErrors),
     precedingTranslations: preceding.length > 0 ? preceding : undefined,
     existingTranslations: existingTexts.some((text) => inRange(text.bcv, range))
       ? existingTexts.filter((text) => inRange(text.bcv, range)).map((text) => {

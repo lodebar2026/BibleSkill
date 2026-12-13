@@ -7,6 +7,7 @@
  */
 import { HEBREW_STEMS } from './clause-type.js';
 import { clauseOfWord, clauseWords, containerOf, embedSlots } from './clause-words.js';
+import { isAppositive } from './appositive.js';
 import { cellFields, coverCuts, orderTexts, rowWords, wordCover, type WordCell } from './diagram-align.js';
 import { alignmentCells, ensureAlignment } from './alignment-store.js';
 import { type BibleDb, type SyntaxNode, type Token, type TokenSyntax } from './db.js';
@@ -1114,7 +1115,11 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     // 旧约：挂在 אמר、דבר 下的是话语内容（创 30:31c וַיֹּאמֶר יַעֲקֹב 下的 31d–33d）；关系从句、只有说话动词的 לֵאמֹר 框架不算
     const otQuote = isOT && target !== undefined && SPEECH_OT.test(target.strong) && !(lead && /^[HA]Tr/.test(lead.morph))
       && !own.filter((word) => !/^H9/.test(word.strong)).every((word) => SPEECH_OT.test(word.strong));
-    return quote || otQuote ? '引语' : argument ? ARGUMENT_LABELS[argument].role : attributive(clause, parent, target) ? '定语' : null;
+    if (quote || otQuote) return '引语';
+    if (argument) return ARGUMENT_LABELS[argument].role;
+    // 名词短语单切出来、与所配的词同属 Macula 的同位结构：同位语，不是定语（徒 15:26a ἀνθρώποις … 配 25 节的 Βαρναβᾷ καὶ Παύλῳ）
+    if (target && isAppositive(lead, target.id, input.syntax)) return '同位语';
+    return attributive(clause, parent, target) ? '定语' : null;
   };
 
   // 母句同一侧的几句汇成一条主干（与页面连线 wires/routes.ts 的 trunkKey 同一判据）：后一句以 καί、τε、ἤ、וְ 开头，
@@ -1129,7 +1134,7 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
         label = '引语';
       }
       // 定语从句与不带标签的修饰从句同是「修饰」（与页面的 link 一样），相邻的汇成一条（徒 14:15f、16a 定语，17a 无标签）
-      const relation = label === null || label === '定语' ? '修饰' : label;
+      const relation = label === null || label === '定语' || label === '同位语' ? '修饰' : label;
       const joins = i === 0 || Boolean(first && isConjunction(first, isOT) && COORD.test(first.strong)) || relation === previous;
       previous = relation;
       return joins;
@@ -1256,15 +1261,16 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     }
 
     const targetZh = target ? targetWordIds.map((id) => words[id]?.rendering ?? tokenById.get(id)?.glossZh ?? tokenById.get(id)?.surface ?? '').join('') : null;
-    const quote = labelOf(clause) === '引语';
+    const wire = labelOf(clause);
+    const quote = wire === '引语';
     return {
       id: clause.id,
       parentId,
       // 子句在母句里的作用（宾语、引语、定语等）标在连线上，框头不再重复
       label: clause.parentId === null ? '主句' : '从句',
-      wireLabel: labelOf(clause),
+      wireLabel: wire,
       wholeClause,
-      link: wholeClause ? '修饰全句' : !targetZh ? null : quote ? `“${targetZh}”的内容` : argument ? `作“${targetZh}”的${ARGUMENT_LABELS[argument].role}` : `修饰“${targetZh}”`,
+      link: wholeClause ? '修饰全句' : !targetZh ? null : quote ? `“${targetZh}”的内容` : argument ? `作“${targetZh}”的${ARGUMENT_LABELS[argument].role}` : wire === '同位语' ? `“${targetZh}”的同位语` : `修饰“${targetZh}”`,
       gist,
       paragraph: paraTitle === undefined ? null : { title: paraTitle },
       status: clause.status,

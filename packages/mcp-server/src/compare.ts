@@ -210,7 +210,7 @@ export async function buildComparisonBriefing(deps: Deps, range: ScriptureRange,
     verses: verseBlocks,
     structure: structure.length > 0 ? structure : undefined,
     lexical: lexical.length > 1 ? lexical.join('\n') : undefined,
-    tokens: tokensTsv(new Map([...verses].filter(([bcv]) => translated.includes(bcv)))),
+    tokens: tokensTsv(new Map([...verses].filter(([bcv]) => translated.includes(bcv))), deps.extLexicon !== undefined),
     untranslated: untranslated.length > 0 ? untranslated.map(verseLabel) : undefined,
     submit: `submit_comparison：range 同本次，sources 写 ${JSON.stringify(sourceNames)}（实际用到的），items（JSON 数组）每条 {clauseId?（本项目子句 id）, verse?（没有 clauseId 时写「章:节」）, kind: ${COMPARISON_KINDS.join('|')}, severity: major|minor, source（参照名或译本代码）, ours, theirs, tokens?（原文词 id 或 id-id）, verdict: ${COMPARISON_VERDICTS.join('|')}, reason, fix?, redo?: translate|analyze}。`
       + 'verdict 为 ours-wrong 时必须写 fix 与 redo。没有重要差异的节不写条目，也照样算对照过。dismissed 里是用户已判定不改的，不再报。',

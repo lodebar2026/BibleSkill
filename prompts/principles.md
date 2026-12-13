@@ -45,9 +45,9 @@
 
 ## 数据与查询
 
-- 逐词数据中的 `gloss` 是 STEPBible 的英文语境译词，`zh` 是 Macula 机器对齐的中文简义，均为**参考**，不是定译；词义以 briefing `terms` 里的词典为准：学术词典（`lexicons`）优先，UBS 中文词典（`ubs`）其次，`zh` 最次。词典按功能给的释义（“greetings”“farewell”“问候”）说的是套语的作用，不是词义，第 1–3 档不拿来作译词（见 translate-task.md 的“套语照词义译”）。UBS 中文词典（Louw-Nida 体系）按意义对等编写，用来判断义项；第 1–3 档的译词要在这个义项里取最直译的说法（见 translate-task.md 的“判断义项和选译词是两步”）。
-- 需要更完整的词义时用 `lookup_lexicon`（UBS 中文词典 + STEPBible 简明词典）。
-- 先用足 briefing 已给出的数据（`gloss`、`zh`、`terms` 的 `ubs` / `lexicons`、术语表与既有译法）。查询只在 briefing 不足以判断时做：词义拿不准、要给争议找依据（开启争议时）、关键词没有术语表条目且各处释义不一致。术语表已有 `locked` / `preferred` 的词、常见虚词与高频词不查；同一个 Strong 号只查一次。
+- 逐词数据中的 `gloss` 是 STEPBible 的英文语境译词，`zh` 是 Macula 机器对齐的中文简义，均为**参考**，不是定译；词义以 briefing `terms` 里的词典为准。工作目录配置了学术词典时只用学术词典（`lexiconSense`、`lexicons`）：briefing 不给 UBS 中文词典与 `zh`（学术词典里没有这个词时才给 `ubs`），也不要另去查它们。没有学术词典时用 UBS 中文词典（`ubs`），`zh` 最次。词典按功能给的释义（“greetings”“farewell”“问候”）说的是套语的作用，不是词义，第 1–3 档不拿来作译词（见 translate-task.md 的“套语照词义译”）。UBS 中文词典（Louw-Nida 体系）按意义对等编写，用来判断义项；第 1–3 档的译词要在这个义项里取最直译的说法（见 translate-task.md 的“判断义项和选译词是两步”）。
+- 需要更完整的词义时：配置了学术词典的用扩展的学术词典工具；没有的用 `lookup_lexicon`（UBS 中文词典 + STEPBible 简明词典；配置了学术词典时它不给 UBS）。
+- 先用足 briefing 已给出的数据（`gloss`、`terms` 的 `lexiconSense` / `lexicons`，没有学术词典时的 `ubs` 与 `zh`、术语表与既有译法）。查询只在 briefing 不足以判断时做：词义拿不准、要给争议找依据（开启争议时）、关键词没有术语表条目且各处释义不一致。术语表已有 `locked` / `preferred` 的词、常见虚词与高频词不查；同一个 Strong 号只查一次。
 - 工具返回过长、被存成文件时，读一遍即可，不要重复读同一个文件。
 
 ## 扩展工具

@@ -42,6 +42,7 @@ import {
   type Chunk,
   type ModelSpec,
   type SkillTask,
+  type Token,
 } from '@bs/core';
 import { DIAGRAM_ASSETS, renderDiagramPage } from '@bs/diagram';
 import {
@@ -816,7 +817,9 @@ export class Runner {
     const tokens = this.ws.deps.db.tokensInRange(quote.startBcv, quote.endBcv);
     if (quote.side === 'source') {
       const picked = tokens.filter((token) => quote.wordIds?.includes(token.id));
-      lines.push(...picked.map((token) => `- ${token.id} ${token.surface}（${token.lemma}，${token.morph}${token.glossZh ? `，${token.glossZh}` : ''}）`));
+      // 配置了学术词典时不带 Macula 机器对齐的中文（与翻译 briefing 一致），模型查词义用扩展的学术词典
+      const zh = (token: Token) => (!this.ws.config.lexicon?.briefing?.length && token.glossZh ? `，${token.glossZh}` : '');
+      lines.push(...picked.map((token) => `- ${token.id} ${token.surface}（${token.lemma}，${token.morph}${zh(token)}）`));
     }
     const verses = [...new Set(tokens.map((token) => token.bcv))];
     const shown = verses.length > QUOTE_VERSES ? [verses[0], verses.at(-1)!] : verses;

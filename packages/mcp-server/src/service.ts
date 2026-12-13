@@ -190,7 +190,7 @@ export function tokenText(token: Token): string {
   return `${token.speechStart ? '“' : ''}${token.surface}`;
 }
 
-function tokenLine(token: Token): string {
+function tokenLine(token: Token, zh: boolean): string {
   return [
     token.id,
     tokenText(token) + token.after.trimEnd(),
@@ -198,17 +198,20 @@ function tokenLine(token: Token): string {
     token.strong,
     token.morph,
     token.glossEn,
-    token.glossZh ?? '',
+    ...(zh ? [token.glossZh ?? ''] : []),
     isContentWord(token.morph, token.strong) ? '1' : '',
   ].join('\t');
 }
 
-/** 逐词 TSV，节之间以 `# 章:节` 分隔。 */
-export function tokensTsv(verses: Map<number, Token[]>): string {
-  const lines = [TOKEN_HEADER];
+/**
+ * 逐词 TSV，节之间以 `# 章:节` 分隔。academic：工作目录配置了学术词典（ext.json 的 lexicon 写了 briefing），
+ * 这时不给 Macula 机器对齐的中文（zh 列），免得模型拿它当译词（徒 15:23 χαίρειν 的“问候”即来自它）。
+ */
+export function tokensTsv(verses: Map<number, Token[]>, academic = false): string {
+  const lines = [academic ? TOKEN_HEADER.replace('\tzh', '') : TOKEN_HEADER];
   for (const [bcv, tokens] of verses) {
     lines.push(`# ${verseLabel(bcv)}`);
-    tokens.forEach((token) => lines.push(tokenLine(token)));
+    tokens.forEach((token) => lines.push(tokenLine(token, !academic)));
   }
   return lines.join('\n');
 }
@@ -300,7 +303,7 @@ export function getPassage(deps: Deps, range: ScriptureRange) {
   const verses = rangeTokens(deps, range);
   return {
     range: `${range.bookName} ${verseLabel(range.startBcv)}-${verseLabel([...verses.keys()].at(-1)!)}`,
-    tokens: tokensTsv(verses),
+    tokens: tokensTsv(verses, deps.extLexicon !== undefined),
     morphLegend: morphLegend(deps, verses),
     morphOverrides: morphOverrideLines(verses),
   };
@@ -319,9 +322,12 @@ export function lookupLexicon(deps: Deps, input: { strong?: string; tokenId?: st
   if (!strong) {
     throw new Error('请给 strong（如 H7225G、G0976）或 tokenId');
   }
-  const entries = deps.db.lookupLexicon(strong);
+  // 配置了学术词典时不给 UBS 中文词典（Louw-Nida 体系，按意义对等编写，容易被直接拿来当译词），查词义用扩展的学术词典
+  const academic = deps.extLexicon !== undefined;
+  const entries = deps.db.lookupLexicon(strong).filter((entry) => !(academic && /^UBS/.test(entry.source)));
   return {
     strong,
+    note: academic ? '本工作目录配置了学术词典，这里不给 UBS 中文词典；查词义、判断义项用扩展的学术词典工具（ext.json 的 lexicon）' : undefined,
     token: token ? { id: token.id, surface: token.surface, morph: token.morph, morphExpansion: deps.db.morphExpansion(token.morph), senseKey: tokenSenseKey(token) } : undefined,
     entries: entries.map((entry) => ({ ...entry, definition: entry.definition.length > 3000 ? `${entry.definition.slice(0, 3000)}…（已截断）` : entry.definition })),
   };
@@ -387,7 +393,7 @@ export async function buildAnalysisBriefing(deps: Deps, range: ScriptureRange, o
     baseText: baseTextNote(deps, range, disputes),
     grammarRefs: deps.grammar ? grammarToolHint(deps.grammar, 'analyze') : undefined,
     disputes: disputesBriefing(disputes),
-    tokens: tokensTsv(verses),
+    tokens: tokensTsv(verses, deps.extLexicon !== undefined),
     morphLegend: morphLegend(deps, verses),
     morphOverrides: morphOverrideLines(verses),
     maculaSeeds: seedsTsv(deps.db.seedsInRange(range.startBcv, range.endBcv), verses),
@@ -587,7 +593,6 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
     // 术语表定了的（locked / preferred）不查学术词典、也不给 UBS：省 token，也免得模型另起译法。既有译法再稳定也照查：
     // 早先选错的词（徒 15 ἔδοξεν 连用三次“认为好”）要靠本处义项（lexiconSense）才看得出来
     const settled = entry?.level === 'locked' || entry?.level === 'preferred';
-    const ubs = settled ? {} : ubsBriefing(deps.db, token);
     const bcvs = [...new Set(allTokens.filter((item) => tokenSenseKey(item) === key).map((item) => item.bcv))];
     const looked = !settled && deps.extLexicon ? await deps.extLexicon(token, bcvs) : undefined;
     // 学术词典是判义项的主要依据：扩展出错（如本机词典程序与扩展不匹配、连不上）时不生成 briefing，不在没有它的情况下选词
@@ -595,6 +600,8 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
       throw new Error(`扩展学术词典查询出错（${token.lemma}）：${looked.error.slice(0, 300)}。学术词典是判断义项的主要依据，出错时不生成翻译 briefing：`
         + '停下，把这个错误告诉用户，等扩展修好再译。确实要在没有学术词典的情况下翻译，由用户在 ext.json 的 lexicon 去掉 briefing 后重跑 install.sh。');
     }
+    // 配置了学术词典时不给 UBS：只在学术词典里没有这个词（专名等）时才给
+    const ubs = settled || (looked && 'glosses' in looked) ? {} : ubsBriefing(deps.db, token);
     const lexicons = looked?.glosses;
     const lexiconSense = looked?.sense;
     terms.push({
@@ -630,7 +637,7 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
       ? Object.fromEntries([...readings].map(([label, ids]) => [label, { clauses: ids, note: '这几句的同组可选读法要连起来才成立：各句都给 reading 相同的 alternative，连读要通' }]))
       : undefined,
     ambiguityHints: withDisputes ? ambiguityHints(verses, deps.db.seedsInRange(range.startBcv, range.endBcv)) : undefined,
-    tokens: tokensTsv(verses),
+    tokens: tokensTsv(verses, deps.extLexicon !== undefined),
     morphOverrides: morphOverrideLines(verses),
     terms,
     precedingTranslations: preceding.length > 0 ? preceding : undefined,

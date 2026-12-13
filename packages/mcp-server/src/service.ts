@@ -83,9 +83,21 @@ export { listForReview, markReviewed, refreshReviewReasons, type ReviewEntry } f
 export type { ReviewIssue } from './review.js';
 
 /**
- * extLexicon：翻译 briefing 查扩展学术词典的简义（ext.json 的 lexicon 写了 briefing 时由 server.ts 接上）；返回 `{ 词典代号: 简义 }`。
+ * extLexicon：翻译 briefing 查扩展学术词典的简义（ext.json 的 lexicon 写了 briefing 时由 server.ts 接上）；返回 `{ glosses: { 词典代号: 简义 } }`，出错时 `{ error }`。
  */
-export type ExtLexiconLookup = (token: Token) => Promise<Record<string, string> | undefined>;
+/**
+ * 扩展学术词典查询出错时 briefing 里的提示：几个词没取到、第一个原因。模型据此知道 terms 缺了学术词典，
+ * 词义拿不准的不能只凭 gloss、zh 定，并在交回的结果里告诉用户（扩展环境要修）。
+ */
+function lexiconErrorNote(errors: Array<{ lemma: string; error: string }>): string | undefined {
+  if (errors.length === 0) return undefined;
+  const lemmas = [...new Set(errors.map((item) => item.lemma))];
+  console.error(`[bibleskill] 扩展学术词典查询失败（${lemmas.length} 个词）：${errors[0].error}`);
+  return `扩展学术词典查询失败，${lemmas.length} 个词（${lemmas.slice(0, 5).join('、')}${lemmas.length > 5 ? '…' : ''}）没有 lexicons：${errors[0].error.slice(0, 200)}。`
+    + '这些词按 ubs 判断义项；ubs 只给功能义（问候、再见）或拿不准的，用 lookup_lexicon 再查；做完后在回复里告诉用户扩展词典出错、需要检查。';
+}
+
+export type ExtLexiconLookup = (token: Token) => Promise<{ glosses: Record<string, string> } | { error: string } | undefined>;
 
 /** 对照纠错按节取扩展里的各译本（config.json 的 comparison，由 server.ts 接上）。 */
 export type ComparisonLookup = (bcv: number) => Promise<ComparisonEntry[]>;
@@ -566,6 +578,7 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
 
   const seen = new Set<string>();
   const terms: Array<Record<string, unknown>> = [];
+  const lexiconErrors: Array<{ lemma: string; error: string }> = [];
   for (const token of allTokens) {
     if (!isContentWord(token.morph, token.strong)) {
       continue;
@@ -582,7 +595,9 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
     const settled = entry?.level === 'locked' || entry?.level === 'preferred';
     const stable = settled || (distribution.length === 1 && distribution[0].count >= 3);
     const ubs = settled ? {} : ubsBriefing(deps.db, token);
-    const lexicons = !stable && deps.extLexicon ? await deps.extLexicon(token) : undefined;
+    const looked = !stable && deps.extLexicon ? await deps.extLexicon(token) : undefined;
+    const lexicons = looked && 'glosses' in looked ? looked.glosses : undefined;
+    if (looked && 'error' in looked) lexiconErrors.push({ lemma: token.lemma, error: looked.error });
     terms.push({
       senseKey: key,
       lemma: token.lemma,
@@ -618,6 +633,7 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
     tokens: tokensTsv(verses),
     morphOverrides: morphOverrideLines(verses),
     terms,
+    lexiconError: lexiconErrorNote(lexiconErrors),
     precedingTranslations: preceding.length > 0 ? preceding : undefined,
     existingTranslations: existingTexts.some((text) => inRange(text.bcv, range))
       ? existingTexts.filter((text) => inRange(text.bcv, range)).map((text) => {

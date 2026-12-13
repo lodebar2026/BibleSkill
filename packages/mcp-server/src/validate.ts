@@ -291,6 +291,40 @@ function checkSubject(
   return messages;
 }
 
+/** 带不定式作主语的无人称动词（按 Strong，原形的重音写法不一）：δοκέω（ἔδοξέν μοι 我认为好、决定）、δεῖ、ἔξεστιν、συμφέρει、πρέπει。 */
+const IMPERSONAL = new Set(['G1380', 'G1163', 'G1832', 'G4851', 'G4241']);
+
+/**
+ * 不定式作主语：Macula 把不定式句标为上一层谓词的主语（role s），或上一层谓词是带不定式的无人称动词（种子的 role 有时没标，徒 15:22）。
+ * 这种不定式是谓词的论元，与谓词同句；中间夹着的分词句嵌在里面单列（⟨⟩）。分开切会让译文断在谓词与主语之间：
+ * 徒 15:25 曾译“我们便认为好，｜既一致起来，｜拣选人，｜派到你们那里去”。只查新约（旧约没有这种结构）。
+ */
+function checkInfinitiveSubjects(
+  clauses: ClauseEntity[],
+  seeds: SeedClause[],
+  morphOf: Map<string, string>,
+  strongOf: Map<string, string>,
+  surfaceOf: (id: string) => string,
+): Array<{ clause: ClauseEntity; issue: string }> {
+  const seedById = new Map(seeds.map((seed) => [seed.seedId, seed]));
+  const issues: Array<{ clause: ClauseEntity; issue: string }> = [];
+  for (const seed of seeds) {
+    const infinitive = seed.predicateToken;
+    const head = seed.parentSeedId ? seedById.get(seed.parentSeedId)?.predicateToken : undefined;
+    if (!infinitive || !head || !/^V-\w*N$/.test(morphOf.get(infinitive) ?? '') || !morphOf.has(head)) continue;
+    if (seed.role !== 's' && !IMPERSONAL.has((strongOf.get(head) ?? '').replace(/^(G\d+).*$/, '$1'))) continue;
+    const own = clauseOfWord(infinitive, clauses);
+    const headClause = clauseOfWord(head, clauses);
+    if (!own || !headClause || own.id === headClause.id) continue;
+    issues.push({
+      clause: own,
+      issue: `${surfaceOf(infinitive)}（${infinitive}）是 ${surfaceOf(head)}（${head}）的主语（不定式作主语），要与它同在 ${headClause.id}：`
+        + `把这一句并进 ${headClause.id}，夹在中间的分词句嵌在里面单列（parentId 指 ${headClause.id}）；若确实不同意 Macula，在 seedDiff 写明句法理由（该句会标为 needs-review 交人工复核）`,
+    });
+  }
+  return issues;
+}
+
 export function checkClauseAnalysis(
   rawClauses: unknown[],
   versesInRange: Map<number, Token[]>,
@@ -548,6 +582,20 @@ export function checkClauseAnalysis(
         fail(bcv, clause.id, `logic.target ${clause.logic.target} 首尾颠倒`);
       } else if (compareClauseIds(first, clause.id) <= 0 && compareClauseIds(clause.id, last) <= 0) {
         fail(bcv, clause.id, 'logic.target 不能包含本句');
+      }
+    }
+  }
+
+  // 不定式作主语（ἔδοξεν ἡμῖν … πέμψαι、δεῖ … παθεῖν）要与谓词同句，见 checkInfinitiveSubjects
+  const strongOf = new Map([...versesInRange.values()].flat().map((token) => [token.id, token.strong]));
+  for (const [bcv, clauses] of byVerse) {
+    if (errors.has(bcv)) continue;
+    for (const { clause, issue } of checkInfinitiveSubjects(clauses, seeds, morphOf, strongOf, surfaceOf)) {
+      if (!clause.seedDiff) {
+        fail(bcv, clause.id, issue);
+      } else {
+        overrides.push({ clauseId: clause.id, seedDiff: clause.seedDiff, overridden: [issue] });
+        flagForReview(clause, [issue]);
       }
     }
   }

@@ -291,6 +291,35 @@ test('主语检查：漏标、标错、主语被切走都拒绝，写 seedDiff �
   assert.match(run([clause('a', 1, 4, { subjectRange: `${id(2)}-${id(3)}`, seedDiff: 'x' })]), /包含了谓词/);
 });
 
+test('不定式作主语：与谓词同句；分开切被拒（Macula 标 role s，或谓词是 δοκέω、δεῖ 等无人称动词），写 seedDiff 放行并待复核', () => {
+  // 徒 15:25 ἔδοξεν ἡμῖν γενομένοις ὁμοθυμαδὸν πέμψαι ἄνδρας
+  const NT = 44015025;
+  const g = (n: number, morph: string, strong: string): Token => ({ ...token(n, morph, strong), id: `n${NT}${String(n).padStart(3, '0')}`, bcv: NT });
+  const words = [g(1, 'V-AAI-3S', 'G1380'), g(2, 'P-1DP', 'G1473'), g(3, 'V-2ADP-DPM', 'G1096'), g(4, 'ADV', 'G3661'), g(5, 'V-AAN', 'G3992'), g(6, 'N-APM', 'G0435')];
+  const w = (n: number) => words[n - 1].id;
+  const verse = new Map([[NT, words]]);
+  const seeds = (role: string | null, headStrong = 'G1380'): SeedClause[] => {
+    words[0].strong = headStrong;
+    return [
+      { seedId: 'h', bcvFirst: NT, bcvLast: NT, parentSeedId: null, rule: 'ClCl2', role: null, attributive: false, predicateToken: w(1), subjectTokens: [], tokens: [w(1), w(2)] },
+      { seedId: 'i', bcvFirst: NT, bcvLast: NT, parentSeedId: 'h', rule: 'V-O', role, attributive: false, predicateToken: w(5), subjectTokens: [], tokens: [w(5), w(6)] },
+    ];
+  };
+  const nt = (sub: string, first: number, last: number, extra: Record<string, unknown> = {}) =>
+    ({ id: `${NT}${sub}`, firstWordId: w(first), lastWordId: w(last), type: '', verbRange: null, ...extra });
+  const split = [nt('a', 1, 2, { verbRange: w(1) }), nt('b', 3, 4, { verbRange: w(3), parentId: `${NT}a`, modifies: w(1) }), nt('c', 5, 6, { verbRange: w(5), parentId: `${NT}a`, modifies: w(1) })];
+  const merged = [nt('a', 1, 6, { verbRange: w(1) }), nt('b', 3, 4, { verbRange: w(3), parentId: `${NT}a`, modifies: w(5) })];
+  const run = (clauses: unknown[], s: SeedClause[]) => checkClauseAnalysis(clauses, verse, [], s).errors.map((e) => e.messages.join()).join();
+  assert.match(run(split, seeds('s')), /πέμψαι|w5.*不定式作主语/);
+  assert.match(run(split, seeds(null)), /不定式作主语/);
+  assert.equal(run(merged, seeds('s')), '');
+  // 谓词不是无人称动词、Macula 也没标主语（如目的不定式）：不查
+  assert.equal(run(split, seeds('adv', 'G2064')), '');
+  const overridden = checkClauseAnalysis([split[0], split[1], { ...split[2], seedDiff: '此处不定式表目的' }], verse, [], seeds('s'));
+  assert.deepEqual(overridden.errors, []);
+  assert.equal(overridden.accepted.find((c) => c.id === `${NT}c`)?.status, 'needs-review');
+});
+
 test('争议：ambiguous 子句须给 alternatives 与 note', () => {
   const ambiguous = new Map([
     ['1001001a', { analysis: [{ summary: '另一断句' }] }],

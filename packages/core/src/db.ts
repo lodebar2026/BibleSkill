@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { SCHEMA_VERSION } from './db-schema.js';
 import { applyMorphOverride, type MorphOverride } from './morph-overrides.js';
+import { framePart } from './frame.js';
 
 export type Token = {
   id: string;
@@ -169,6 +170,48 @@ export class BibleDb {
         paths.set(row.nodeId, chain.all(row.nodeId) as unknown as SyntaxNode[]);
       }
       result.set(id, { role: row.role, path: paths.get(row.nodeId)! });
+    }
+    return result;
+  }
+
+  /**
+   * 动词的搭配（术语表的 frame 用）：在 Macula 句法树上找动词所在的子句，取子句直属的介词短语的介词（PrepNp 里的介词词）
+   * 与宾语（role o / o2，直属的词或成分）。返回各项的比较形式（见 framePart）：介词原形去元音、obj、obj2。
+   * 只给作谓语的动词（role v）；不在树上、上面没有子句的词不在结果里。
+   */
+  clauseFrames(ids: string[]): Map<string, string[]> {
+    const result = new Map<string, string[]>();
+    const clauseOf = this.db.prepare(`with recursive up(id, parent_id, cls, depth) as (
+        select n.id, n.parent_id, n.class, 0 from token_syntax ts join syntax_node n on n.id = ts.node_id where ts.token_id = ?
+        union all
+        select n.id, n.parent_id, n.class, up.depth + 1 from syntax_node n join up on n.id = up.parent_id)
+      select id from up where cls = 'cl' order by depth limit 1`);
+    const children = this.db.prepare('select id, role, class as cls from syntax_node where parent_id = ?');
+    const directTokens = this.db.prepare('select ts.role, t.lemma, t.morph from token_syntax ts join token t on t.id = ts.token_id where ts.node_id = ? order by t.id');
+    // 只认作谓语的动词（Macula role v）；作名词、定语的分词不在子句的谓语位置上，子句的介词短语不是它带的
+    const predicate = this.db.prepare(`select t.morph from token t join token_syntax ts on ts.token_id = t.id where t.id = ? and ts.role = 'v'`);
+    const byClause = new Map<number, string[]>();
+    for (const id of ids) {
+      const token = predicate.get(id) as { morph: string } | undefined;
+      if (!token || !/^([HA]V|V-)/.test(token.morph)) continue;
+      const clause = (clauseOf.get(id) as { id: number } | undefined)?.id;
+      if (clause === undefined) continue;
+      if (!byClause.has(clause)) {
+        const features = new Set<string>();
+        for (const row of directTokens.all(clause) as Array<{ role: string | null }>) {
+          if (row.role === 'o' || row.role === 'o2') features.add(row.role === 'o' ? 'obj' : 'obj2');
+        }
+        for (const child of children.all(clause) as Array<{ id: number; role: string | null; cls: string | null }>) {
+          if (child.role === 'o' || child.role === 'o2') features.add(child.role === 'o' ? 'obj' : 'obj2');
+          if (child.cls !== 'pp') continue;
+          // 介词是介词短语直属的第一个介词词（前缀 בְּ、לְ 也是单独的词）
+          const prep = (directTokens.all(child.id) as Array<{ lemma: string; morph: string }>)
+            .find((row) => /^[HA]R/.test(row.morph) || row.morph === 'PREP');
+          if (prep) features.add(framePart(prep.lemma));
+        }
+        byClause.set(clause, [...features].sort());
+      }
+      result.set(id, byClause.get(clause)!);
     }
     return result;
   }

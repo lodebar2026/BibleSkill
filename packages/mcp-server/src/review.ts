@@ -91,6 +91,8 @@ export function reviewChapter(input: {
   disputes?: boolean;
   /** 本书有分段数据时的段首（core/paragraphs.ts）；复查 paraTitle 是否与之相符。 */
   paragraphs?: Map<string, ParagraphStart>;
+  /** 动词的搭配（BibleDb.clauseFrames），术语表的搭配条目用。 */
+  frames?: Map<string, string[]>;
 }): ChapterReview {
   const { bookName, entities, texts, tokensByVerse, glossary } = input;
   const level = input.level ?? DEFAULT_LITERALNESS;
@@ -138,7 +140,7 @@ export function reviewChapter(input: {
     for (const text of groupTexts) {
       const bcv = text.bcv;
       const meaningBased = isMeaningBased(text.literalness ?? DEFAULT_LITERALNESS);
-      for (const issue of checkRenderings(text, tokens, bookName, glossary, new Map())) {
+      for (const issue of checkRenderings(text, tokens, bookName, glossary, new Map(), input.frames)) {
         if (meaningBased && issue.severity !== 'error') {
           continue;
         }

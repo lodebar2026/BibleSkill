@@ -226,6 +226,26 @@ test('用词统一：locked 违反为 error，偏离既有译法无 note 为 war
   assert.deepEqual(reasoned, []);
 });
 
+test('用词统一：搭配条目在动词带这几项时优先；短语合译里要有搭配条目的译法', () => {
+  const glossary = [
+    { strong: 'H1254A', senseKey: null, lemma: '', zh: '创造', level: 'preferred' as const, note: '', scope: 'all', version: 0 },
+    { strong: 'H1254A', senseKey: null, frame: 'obj+בְּ', lemma: '', zh: '造', level: 'locked' as const, note: '', scope: 'all', version: 0 },
+  ];
+  const withFrame = new Map([[id(2), ['ב', 'obj']]]);
+  const single = (zh: string, frames?: Map<string, string[]>) => checkRenderings({ renderings: [{ tokens: id(2), zh }] }, tokens, '创世记', glossary, new Map(), frames);
+  assert.match(single('创造', withFrame)[0].message, /锁定（搭配 obj\+בְּ）译为「造」/);
+  assert.deepEqual(single('造', withFrame), []);
+  // 条目写「…」分段时与连写的译法算同一个
+  assert.deepEqual(checkRenderings({ renderings: [{ tokens: id(2), zh: '造成' }] }, tokens, '创世记', [{ ...glossary[1], zh: '造…成' }], new Map(), withFrame), []);
+  // 不给搭配、或只对上一部分时，照普通条目
+  assert.deepEqual(single('创造'), []);
+  assert.deepEqual(single('创造', new Map([[id(2), ['obj']]])), []);
+  assert.equal(single('造', new Map([[id(2), ['obj']]]))[0].severity, 'warning');
+  const phrase = (zh: string) => checkRenderings({ renderings: [{ tokens: `${id(2)}-${id(4)}`, zh }] }, tokens, '创世记', glossary, new Map(), withFrame);
+  assert.deepEqual(phrase('神造了地'), []);
+  assert.equal(phrase('神做成了地')[0].severity, 'error');
+});
+
 test('用词统一：Macula 标了几个义项的词按第一个义项归并（创 41:40 נָשַׁק 改作“服从”要报偏离）；术语表旧的多义项键照样生效', () => {
   const multi = [tokens[0], tokens[1], tokens[2], { ...tokens[3], sense: 'S1 S3' }];
   const memory: RenderingMemory = new Map([['H0776G|S1', { key: 'H0776G|S1', strong: 'H0776G', lemma: '', glossEn: '', uses: [{ zh: '大地', clauseKey: '1001002a' }] }]]);

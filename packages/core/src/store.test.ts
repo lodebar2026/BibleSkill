@@ -73,3 +73,12 @@ test('terms.yaml 合并条目时保留注释', async () => {
   assert.equal(merged.length, 2);
   assert.deepEqual(merged[1], { lemma: 'לָקַח', strong: 'H3947', zh: '取', avoid: ['拿', '带'] });
 });
+
+test('术语表：同一个词不同搭配的条目各自一条；搭配写法不同（带不带元音、次序）算同一条', async () => {
+  const store = await tempStore();
+  const base = { strong: 'H2803', senseKey: null, lemma: 'חָשַׁב', level: 'preferred' as const, note: '', scope: 'all' };
+  await store.upsertGlossary([{ ...base, zh: '想' }, { ...base, frame: 'obj2+לְ', zh: '算为' }]);
+  await store.upsertGlossary([{ ...base, frame: 'ל+obj2', zh: '算…为' }]);
+  const entries = await store.readGlossary();
+  assert.deepEqual(entries.map((entry) => [entry.frame ?? null, entry.zh]).sort(), [['ל+obj2', '算…为'], [null, '想']].sort());
+});

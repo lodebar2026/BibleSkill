@@ -32,6 +32,7 @@ import {
   type TermPreference,
   normalizeSenseKey,
 } from './schemas.js';
+import { frameParts } from './frame.js';
 
 export class ConflictError extends Error {
   constructor(message: string, readonly conflictKeys: string[]) {
@@ -345,11 +346,13 @@ export class WorkFileStore {
     return readJsonArray(path.join(this.projectRoot, 'glossary.json'), GlossaryEntrySchema);
   }
 
-  /** 按 strong + scope 合并术语条目。 */
+  /** 按 strong（或义项）+ 搭配 + scope 合并术语条目；同一个词不同搭配的条目各自一条。 */
   async upsertGlossary(entries: Omit<GlossaryEntry, 'version'>[]): Promise<GlossaryEntry[]> {
     const filePath = path.join(this.projectRoot, 'glossary.json');
     const existing = await readJsonArray(filePath, GlossaryEntrySchema);
-    const key = (entry: { strong: string; senseKey: string | null; scope: string }) => `${entry.senseKey ?? entry.strong}|${entry.scope}`;
+    const key = (entry: { strong: string; senseKey: string | null; frame?: string | null; scope: string }) => (entry.frame
+      ? `${entry.senseKey ?? entry.strong}|${frameParts(entry.frame).join('+')}|${entry.scope}`
+      : `${entry.senseKey ?? entry.strong}|${entry.scope}`);
     const merged = new Map(existing.map((entry) => [key(entry), entry]));
     const written = entries.map((entry) => {
       const previous = merged.get(key(entry));

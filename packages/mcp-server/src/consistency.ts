@@ -8,6 +8,8 @@
 import { readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import {
+  frameMatches,
+  frameParts,
   isContentWord,
   listBooks,
   normalizeSenseKey,
@@ -156,14 +158,34 @@ export function renderingDistribution(history: SenseHistory | undefined): Array<
 }
 
 /** 对某词生效的术语条目：义项条目优先于 Strong 条目；书卷范围优先于 all。 */
-export function glossaryFor(token: Token, bookName: string, glossary: GlossaryEntry[]): GlossaryEntry | undefined {
+export function glossaryFor(token: Token, bookName: string, glossary: GlossaryEntry[], frame?: readonly string[]): GlossaryEntry | undefined {
   const key = tokenSenseKey(token);
-  const candidates = glossary.filter((entry) =>
+  const candidates = glossaryCandidates(token, bookName, glossary)
+    .filter((entry) => !entry.frame || (frame !== undefined && frameMatches(entry.frame, frame)));
+  // 搭配条目（frame 对上的）优先，搭配项越多越优先；其次义项条目、书卷范围
+  const rank = (entry: GlossaryEntry) => (entry.frame ? 10 + frameParts(entry.frame).length : 0)
+    + (entry.senseKey && normalizeSenseKey(entry.senseKey) === key ? 2 : 0) + (entry.scope === bookName ? 1 : 0);
+  return candidates.sort((a, b) => rank(b) - rank(a))[0];
+}
+
+/** 对这个词（Strong、义项、书卷）适用的全部条目，含各搭配的。 */
+export function glossaryCandidates(token: Token, bookName: string, glossary: GlossaryEntry[]): GlossaryEntry[] {
+  const key = tokenSenseKey(token);
+  return glossary.filter((entry) =>
     entry.strong === token.strong
     && (entry.senseKey === null || normalizeSenseKey(entry.senseKey) === key)
     && (entry.scope === 'all' || entry.scope === bookName));
-  const rank = (entry: GlossaryEntry) => (entry.senseKey ? 2 : 0) + (entry.scope === bookName ? 1 : 0);
-  return candidates.sort((a, b) => rank(b) - rank(a))[0];
+}
+
+/** 短语译法（几个词合译）里有没有这个词的译法：按「…」分开的几段依次出现即可（「算…为」配「算他为义」）。 */
+export function phraseContains(phraseZh: string, zh: string): boolean {
+  let at = 0;
+  for (const piece of zh.split('…').filter(Boolean)) {
+    const found = phraseZh.indexOf(piece, at);
+    if (found < 0) return false;
+    at = found + piece.length;
+  }
+  return true;
 }
 
 
@@ -304,28 +326,47 @@ export function checkRenderings(
   bookName: string,
   glossary: GlossaryEntry[],
   memory: RenderingMemory,
+  /** 动词的搭配（BibleDb.clauseFrames）；不给时搭配条目不生效。 */
+  frames?: Map<string, string[]>,
 ): ConsistencyIssue[] {
   const issues: ConsistencyIssue[] = [];
   let owners: ReturnType<typeof zhOwners> | undefined;
+  const frameLabel = (entry: GlossaryEntry) => (entry.frame ? `（搭配 ${entry.frame}）` : '');
   for (const rendering of text.renderings) {
     const token = singleContentToken(rendering, ordered);
     if (!token) {
+      // 几个词合译的短语：里面的动词有对上的搭配条目时，短语译法里要有那个译法（搭配条目常常就是为动词 + 介词合译定的）
+      const zh = renderingKey(rendering.zh);
+      for (const inner of tokensOfRendering(rendering, ordered)) {
+        const entry = frames?.has(inner.id) ? glossaryFor(inner, bookName, glossary, frames.get(inner.id)) : undefined;
+        if (!entry?.frame || phraseContains(zh, entry.zh)) continue;
+        if (entry.level === 'preferred' && rendering.note) continue;
+        issues.push({
+          tokenId: inner.id, surface: inner.surface, senseKey: tokenSenseKey(inner), zh,
+          severity: entry.level === 'locked' ? 'error' : 'warning',
+          message: entry.level === 'locked'
+            ? `术语表锁定这个搭配（${entry.frame}）译为「${entry.zh}」，短语里要有它`
+            : `术语表这个搭配（${entry.frame}）默认译为「${entry.zh}」；若此处确需不同，在该 rendering 写 note 说明理由`,
+        });
+      }
       continue;
     }
     const key = tokenSenseKey(token);
     // 「受…苦」与「受苦」算同一译法
     const zh = renderingKey(rendering.zh);
     const base = { tokenId: token.id, surface: token.surface, senseKey: key, zh: zh };
-    const entry = glossaryFor(token, bookName, glossary);
-    if (entry?.level === 'locked' && entry.zh !== zh) {
-      issues.push({ ...base, severity: 'error', message: `术语表锁定译为「${entry.zh}」` });
+    const entry = glossaryFor(token, bookName, glossary, frames?.get(token.id));
+    // 条目的译法也按「…」分段归一（「算…为」与「算为」同）
+    const wanted = entry ? renderingKey(entry.zh) : undefined;
+    if (entry?.level === 'locked' && wanted !== zh) {
+      issues.push({ ...base, severity: 'error', message: `术语表锁定${frameLabel(entry)}译为「${entry.zh}」` });
       continue;
     }
     if (rendering.note) {
       continue;
     }
-    if (entry?.level === 'preferred' && entry.zh !== zh) {
-      issues.push({ ...base, severity: 'warning', message: `术语表默认译为「${entry.zh}」；若此处确需不同，在该 rendering 写 note 说明理由` });
+    if (entry?.level === 'preferred' && wanted !== zh) {
+      issues.push({ ...base, severity: 'warning', message: `术语表${frameLabel(entry)}默认译为「${entry.zh}」；若此处确需不同（比如这个介词短语是时间、处所状语，不是动词带的），在该 rendering 写 note 说明理由` });
       continue;
     }
     // 不译（∅）不算既有译法；数词、系动词不查一词多译
@@ -337,7 +378,7 @@ export function checkRenderings(
     }
     // 撞名：这个中文词已经用来译别的原文词。术语表明定此译法的算认可，不查
     // 不定式独立格译成“必定 / 确实”等副词，是句式不是词义
-    if (entry?.zh === zh || zh === '∅' || /^HV.a/.test(token.morph)) {
+    if (wanted === zh || zh === '∅' || /^HV.a/.test(token.morph)) {
       continue;
     }
     // 这个词本来就这样译的，撞名是旧账，交给一致性报告统一处理；只查新用上的译法

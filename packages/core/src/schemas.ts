@@ -134,6 +134,11 @@ export const GlossaryEntrySchema = z.object({
   strong: z.string().regex(/^[HAG]\d{4}[A-Za-z]?$/),
   /** 只对某一义项生效时填 senseKey（见 senseKey()）；null 表示该 Strong 的所有义项。 */
   senseKey: z.string().nullable(),
+  /**
+   * 只在这个搭配里生效（见 frame.ts）：介词原形或 obj、obj2，几项用 + 连（「obj2+לְ」「עַל」）。
+   * 词的搭配含这几项时，搭配条目优先于同一词的普通条目。没有（null 或不写）为不限搭配。
+   */
+  frame: z.string().nullish(),
   lemma: z.string(),
   zh: z.string().min(1),
   /** locked 必须照用；preferred 为默认译法，偏离须写理由。 */

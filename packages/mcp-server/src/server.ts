@@ -210,8 +210,10 @@ server.registerTool('submit_translation', {
 
 server.registerTool('upsert_glossary', {
   description:
-    '写入术语表。entries 为 JSON 数组，每项 {strong, zh, level: locked|preferred, senseKey?, lemma?, note?, scope?}。'
-    + 'locked 必须照用（专名宜 locked）；preferred 为默认译法，偏离须写理由。',
+    '写入术语表。entries 为 JSON 数组，每项 {strong, zh, level: locked|preferred, senseKey?, frame?, lemma?, note?, scope?}。'
+    + 'locked 必须照用（专名宜 locked）；preferred 为默认译法，偏离须写理由。'
+    + 'frame 是搭配：动词在本子句里带的介词原形或 obj（宾语）、obj2（第二宾语），几项用 + 连，如 "obj2+לְ"、"עַל"；'
+    + '动词带这几项时搭配条目优先于同一词的普通条目，同一个词不同搭配各写一条。zh 可用「…」表示分开的译法（"算…为"），几个词合译的短语里依次出现即可。',
   inputSchema: loose({ entries: z.any().optional() }),
 }, async (args) => json(await upsertGlossary(getDeps(), resolveArray(args, ['entries', 'terms', 'glossary']))));
 

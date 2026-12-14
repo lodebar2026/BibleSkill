@@ -38,8 +38,8 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const OPEN = '\u27ea';
 const CLOSE = '\u27eb';
 
-/** 旧约词干名等粗体标签（HALOT 的粗体多是简义，但也标词干），不算简义。 */
-const NOT_GLOSS = /^(qal|nif|niph|pi|piel|pu|pual|hif|hiph|hof|hoph|hitp|hithp|hišt|pil|pol|polel|pilp|peal|pael|haf|aph|itpe|itpa|cj|rd|sf|cs|pl|sg|du|abs|fem|masc|adj|subst)\.?$/i;
+/** 旧约词干名、词形标签、义项小字母（「b.」）等粗体标签（有的词典粗体多是简义，但也标词干与义项），不算简义。 */
+const NOT_GLOSS = /^(qal|ni|nif|niph|pi|piel|pu|pual|hi|hif|hiph|ho|hof|hoph|htp|hit|hitp|hithp|hišt|pil|pol|polel|polal|pilp|peal|pael|haf|aph|itpe|itpa|cj|rd|sf|cs|pl|sg|du|abs|fem|masc|adj|subst|pf|impf|impv|ptc|inf|cstr|pass|with|[a-h])\.?$/i;
 
 /**
  * 词条 HTML → 纯文本（去标签、解实体、压空白），简义用 ⟪ ⟫ 包起来。简义的认法：有 field-transeq（BDAG 的译词等值）就只认它；
@@ -102,8 +102,8 @@ export function citationPositions(text: string, bcv: number): number[] {
   return found;
 }
 
-/** 义项标号：圆圈数字、圆圈字母，「β.」「2.」「b.」（前面是空白、句首或破折号：HALOT 的「—12.」「—a.」）。 */
-const MARKER = /[①-⑳]|[ⓐ-ⓩ]|(?<=^|\s|—)(?:[α-ω]|\d{1,2}|[a-h])\.(?=\s)/gu;
+/** 义项标号：圆圈数字、圆圈字母，「β.」「2.」「1a.」「b.」（前面是空白、句首或破折号：「—12.」「—a.」）。「1a.」算数字一级。 */
+const MARKER = /[①-⑳]|[ⓐ-ⓩ]|(?<=^|\s|—)(?:[α-ω]|\d{1,2}[a-h]?|[a-h])\.(?=\s)/gu;
 
 const markerKind = (marker: string) => (/[①-⑳]/.test(marker) ? 'circled-digit' : /[ⓐ-ⓩ]/.test(marker) ? 'circled-letter'
   : /^[α-ω]/.test(marker) ? 'greek' : /^\d/.test(marker) ? 'digit' : 'letter');
@@ -120,8 +120,10 @@ const EXCERPT_CHARS = 120;
  * 词条里列了本节出处的那个义项：给它的简义（BDAG 的 field-transeq、HALOT 的粗体），本义项没有简义时取上一级义项的；
  * 紧挨着本节出处的例句译文作「本节：…」附上。都没有时退回义项开头一段（去掉括号里的文献出处，120 字内）。找不到本节时为 undefined。bcvs 给几处时取第一个找得到的。
  */
-export function senseExcerpt(html: string, bcvs: number[]): string | undefined {
-  const text = articleText(html);
+type Marker = { at: number; kind: string };
+
+/** 在纯文本词条里找本节出处（end）与它所在的义项：own 是本义项的标号，start 是义项开头，parent 是上一级标号，next 是本节之后的第一个标号。 */
+function locate(text: string, bcvs: number[]): { end: number; start: number; own?: Marker; parent?: Marker; next?: Marker } | undefined {
   // 词条用圆圈数字分义项（BDAG）时，「37.」这类普通数字是出处里的节号，不当标号
   const circled = /[\u2460-\u2473]/.test(text);
   const all = [...text.matchAll(MARKER)].map((match) => ({ at: match.index!, kind: markerKind(match[0]) }))
@@ -134,6 +136,14 @@ export function senseExcerpt(html: string, bcvs: number[]): string | undefined {
   const own = markers.at(-1);
   const start = own?.at ?? Math.max(0, end - 300);
   const parent = own ? [...markers].reverse().find((marker) => marker.kind !== own.kind) : undefined;
+  return { end, start, own, parent, next: all.find((marker) => marker.at >= end) };
+}
+
+export function senseExcerpt(html: string, bcvs: number[]): string | undefined {
+  const text = articleText(html);
+  const found = locate(text, bcvs);
+  if (!found) return undefined;
+  const { end, start, parent } = found;
   const glossRe = () => new RegExp(`${OPEN}([^${CLOSE}]+)${CLOSE}`, 'g');
   // 例句的原文也可能标成 transeq，只要英文
   const clean = (gloss: string) => gloss.trim().replace(/[,;:.]$/, '');
@@ -168,4 +178,35 @@ export function senseExcerpt(html: string, bcvs: number[]): string | undefined {
   body = body.replace(/\s+([,;.])/g, '$1').replace(/\s+/g, ' ').trim();
   // 只取义项开头（多是释义本身），后面的例句、出处对选词用处不大
   return clip(body, EXCERPT_CHARS);
+}
+
+/** 旧约词干名（词条里义项按词干分组，各组标号从 1 重来），senseText 用来标出本义项属于哪个词干。 */
+const STEM = /(?<![\p{L}])(Qal|Ni|Niph|Pi|Piel|Pu|Pual|Hi|Hiph|Ho|Hoph|Htp|Hitp|Hithp|Hišt|Pol|Polel|Polal|Pilp|Peal|Pael|Haf|Aph|Itpe|Itpa)\.?(?=\s)/gu;
+
+/** senseText 最多给几个字。 */
+const SENSE_TEXT_CHARS = 260;
+
+/**
+ * 列了本节出处的那个义项的全文（从义项标号到本节之后的下一个标号或词干名），不只简义：动词的支配格、介词搭配（with accus.、אֶל over、+ מִן from）
+ * 与相邻义项的分界都在这里。义项前面有词干名时冠上（「Hi. 3. trust in ( בְּ ) …」）。去掉简义的包裹符号，260 字内。
+ * 找不到本节、本节出处前面没有义项标号（引在词形表里）时为 undefined。
+ */
+export function senseText(html: string, bcvs: number[]): string | undefined {
+  const text = articleText(html);
+  const found = locate(text, bcvs);
+  if (!found) return undefined;
+  const { end, own, next } = found;
+  // 本节出处前面没有义项标号（多半引在词条开头的词形表里）：不是本处义项，不给
+  if (!own) return undefined;
+  // 词条末尾按介词汇总搭配（「Preps.: (1) לְ to … (2) בְּ in hand Gn 22:6」）时，出处在汇总里：从汇总开头取，不算前面那个义项
+  const summary = [...text.slice(own.at, end).matchAll(/(?<![\p{L}])Preps?\.:/gu)].at(-1);
+  const start = summary ? own.at + summary.index! : own.at;
+  const stem = [...text.slice(0, start).matchAll(STEM)].at(-1)?.[1];
+  // 到下一个义项标号或下一个词干名为止（换词干时标号从 1 重来，中间隔着词干的词形表）
+  const nextStem = [...text.slice(end).matchAll(STEM)][0];
+  const bounds = [next?.at, nextStem ? end + nextStem.index! : undefined].filter((at): at is number => at !== undefined && at - end <= SENSE_TEXT_CHARS);
+  const stop = bounds.length > 0 ? Math.min(...bounds) : end + 80;
+  let body = text.slice(start, Math.max(stop, end)).replace(new RegExp(`[${OPEN}${CLOSE}]`, 'g'), '');
+  body = body.replace(/\s+([,;.)])/g, '$1').replace(/\(\s+/g, '(').replace(/\s+/g, ' ').replace(/[\s—]+$/, '').trim();
+  return clip(stem ? `${stem}. ${body}` : body, SENSE_TEXT_CHARS);
 }

@@ -17,10 +17,18 @@ import path from 'node:path';
 export type CriticalTextTool = { server: string; tool: string; args?: Record<string, unknown>; source?: string };
 
 /**
+ * 按词类、新旧约另查的词典（ext.json 的 lexicon.briefingBy）：符合条件的词，翻译 briefing 除了 briefing 的那几部，
+ * 还从这几部词典按出处取本处义项的全文（含支配格、介词搭配）。testament / pos 不写为不限。
+ */
+export type LexiconRule = { testament?: 'ot' | 'nt'; pos?: 'verb'; resources: string[] };
+
+/**
  * 学术词典（ext.json 的 lexicon）：写法同 CriticalTextTool。
  * briefing：翻译 briefing 里给哪几部词典的简义（扩展返回的 resource 代号，按此顺序）；不写就不进 briefing，只在编辑器「词典」页用。
+ * briefingBy：按词类另查的词典（见 LexiconRule）。
+ * guide：模型按需自己查时可选的词典与各自的用处（{ 代号: 什么时候查 }），写进翻译 briefing 的 lexiconTool。
  */
-export type LexiconTool = CriticalTextTool & { briefing?: string[] };
+export type LexiconTool = CriticalTextTool & { briefing?: string[]; briefingBy?: LexiconRule[]; guide?: Record<string, string> };
 
 /**
  * 译本对照：扩展里能按节取各译本的工具（install.sh --ext 的 comparison）。calls 是几次并行调用（如按来源拆开，先到先显示），

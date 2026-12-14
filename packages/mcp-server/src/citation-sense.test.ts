@@ -3,7 +3,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { citationPositions, senseExcerpt } from './citation-sense.js';
+import { citationPositions, senseExcerpt, senseText } from './citation-sense.js';
 
 const ACTS_15_25 = 44015025;
 
@@ -43,4 +43,31 @@ test('本处义项：HALOT 的粗体简义、「—12.」标号、只隔空格�
 test('本处义项：词条开头列词形时引的经文不算，取义项里的；圆圈数字分义项时普通数字不当标号', () => {
   const html = `παραδίδωμι … ptc. παραδεδωκώς (Ac 15:26) ① to convey, ${transeq('hand over')} … ② … Mk 4:37. — ${transeq('men who have risked their lives')} Ac 15:26`;
   assert.equal(senseExcerpt(html, [44015026]), '本节：men who have risked their lives');
+});
+
+// 按支配格分义项的动词词条：词干名、「1a.」「b.」标号也是粗体，不算简义；各词干的义项标号从 1 重来
+const b = (text: string) => `<span style="font-weight:bold">${text}</span>`;
+const AMAN = `אמן I 97.18.35 vb.—${b('Ni.')} 45.10.20 Pf. נֶאְמַן — ${b('1. ')} ${b('be trustworthy')}, of Y. Is 49:7. ${b('2. ')} ${b('be firm')}, of persons Is 7:9. `
+  + `${b('Hi.')} 52.8.12 Pf. הֶאֱמִין — ${b('1a. ')} ${b('believe')}, ${b('trust')} someone, with accus. Jg 11:20, לְ of obj. Gn 45:26; Y., with בְּ of obj. Gn 15:6. `
+  + `${b('b. ')} ${b('believe')} without obj. Ex 4:31. ${b('2. ')} ${b('stand still')} Jb 39:24.`;
+const SHAMAR = `שׁמר vb. — Qal 427 ${b('Pf')}. שָׁמַר — ${b('1a. ')} ${b('keep')}, ${b('tend')} animals Ex 22:9, garden Gn 2:15. ${b('b.')} without obj., ${b('keep sheep')} Gn 30:31.`;
+
+test('本处义项：「1a.」标号，词干名与「b.」等粗体标签不当简义', () => {
+  assert.equal(senseExcerpt(SHAMAR, [1002015]), 'keep; tend');
+  assert.equal(senseExcerpt(SHAMAR, [1030031]), 'keep sheep');
+  assert.equal(senseExcerpt(AMAN, [1015006]), 'believe; trust');
+});
+
+test('本处义项全文：带支配格与介词搭配，冠上词干名，到下一个义项标号为止', () => {
+  assert.equal(senseText(AMAN, [1015006]), 'Hi. 1a. believe, trust someone, with accus. Jg 11:20, לְ of obj. Gn 45:26; Y., with בְּ of obj. Gn 15:6.');
+  assert.equal(senseText(AMAN, [23007009]), 'Ni. 2. be firm, of persons Is 7:9.');
+  // 同形词的参见条、没列本节的词条：没有本处义项
+  assert.equal(senseText('רָאָה, see דָּאָה kite.', [1022008]), undefined);
+  assert.equal(senseText(SHAMAR, [1022008]), undefined);
+});
+
+test('本处义项全文：出处在介词汇总里时从汇总取；出处前面没有义项标号时不给', () => {
+  const laqah = `לקח vb. — Qal ${b('1. ')} ${b('take')} Gn 2:15. ${b('h. ')} ${b('grasp')}, i.e. understand 4QInstr 77 4. Preps.: (1) לְ to, for oneself Gn 14:21. (2) בְּ in hand Gn 22:6.`;
+  assert.equal(senseText(laqah, [1022006]), 'Qal. Preps.: (1) לְ to, for oneself Gn 14:21. (2) בְּ in hand Gn 22:6.');
+  assert.equal(senseText(`שׂים vb. — Qal Pf. שָׂם Gn 22:6; impf. יָשִׂים — ${b('1. ')} ${b('put')} Gn 2:8.`, [1022006]), undefined);
 });

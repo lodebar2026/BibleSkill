@@ -2,7 +2,7 @@
  * 扩展学术词典（ext.json 的 lexicon）返回结果的解析，与翻译 briefing 用的按词查询。
  * 本仓库不含任何学术词典：只把词的 Macula 词 id 传给扩展，取回 `{ lexicons: [{ resource, title, glosses, definition? }] }`。
  */
-import type { LexiconTool } from '@bs/core';
+import { isVerb, type LexiconTool } from '@bs/core';
 import type { ExtClient } from './ext-client.js';
 
 /** reason：这部词典没查到的原因（扩展给了才有）。 */
@@ -101,4 +101,15 @@ export async function fullArticle(client: ExtClient, lexicon: LexiconTool, wordI
   const failed = holders.find((item) => item && item.notFound && item.reason);
   // 前面已经取到过这部词典的简义，全文却取不到，多半是扩展出了问题
   return failed ? { error: failed.reason! } : undefined;
+}
+
+/**
+ * 这个词按 lexicon.briefingBy 还要另查哪几部词典（去重）。
+ * 旧约是书卷号 1–39（bcv 的百万位），动词按词法判断。
+ */
+export function extraResources(lexicon: LexiconTool, token: { bcv: number; morph: string }): string[] {
+  const testament = Math.floor(token.bcv / 1_000_000) <= 39 ? 'ot' : 'nt';
+  const wanted = (lexicon.briefingBy ?? []).filter((rule) => (!rule.testament || rule.testament === testament)
+    && (!rule.pos || (rule.pos === 'verb' && isVerb(token.morph))));
+  return [...new Set(wanted.flatMap((rule) => rule.resources))];
 }

@@ -15,3 +15,8 @@ export function isContentWord(morph: string, strong: string): boolean {
   }
   return /^(N|V|A)-/.test(morph);
 }
+
+/** 动词（含分词、不定式）：希伯来 / 亚兰词法第二个字符是 V，希腊词法以 `V-` 开头。 */
+export function isVerb(morph: string): boolean {
+  return /^[HA]V/.test(morph) || /^V-/.test(morph);
+}

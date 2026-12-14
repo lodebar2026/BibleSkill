@@ -11,8 +11,8 @@ import { BibleDb, HISTORY_ORIGINS, WorkFileStore, findBookByName, parseCompariso
 import { z } from 'zod';
 import { optionalBoolean, optionalString, resolveArray, resolveRange } from './args.js';
 import { connectExt, workdirServer, type ExtClient } from './ext-client.js';
-import { briefingGlosses, fullArticle, type BriefingGlosses } from './ext-lexicon.js';
-import { senseExcerpt } from './citation-sense.js';
+import { briefingGlosses, extraResources, fullArticle, type BriefingGlosses } from './ext-lexicon.js';
+import { senseExcerpt, senseText } from './citation-sense.js';
 import { buildComparisonBriefing, comparisonReport, setComparisonStatus, submitComparison } from './compare.js';
 import {
   buildAnalysisBriefing,
@@ -48,7 +48,8 @@ function getDeps(): Deps {
 
 /**
  * ext.json 的 lexicon 写了 briefing 时，翻译 briefing 按词查扩展学术词典：扩展服务器第一次用到时才启动、之后常驻。
- * 每个词取简义，再取有简义的第一部词典的整篇词条，找出列了本节出处的义项（citation-sense.ts）。
+ * 每个词取简义，再取有简义的第一部词典的整篇词条，找出列了本节出处的义项（citation-sense.ts）；
+ * lexicon.briefingBy 对上的词（如旧约动词）另从那几部词典取本处义项的全文。
  * 简义按 Macula 词 id、词条按「词典 + Strong + 原形」缓存；出错的不缓存（扩展修好后下一次就能取到）。出错时 briefing 停下（见 service.ts）。
  */
 function extLexiconLookup(config: RuntimeConfig, db: BibleDb): ExtLexiconLookup | undefined {
@@ -79,7 +80,21 @@ function extLexiconLookup(config: RuntimeConfig, db: BibleDb): ExtLexiconLookup 
     }
     const html = articleCache.get(key);
     const excerpt = html ? senseExcerpt(html, bcvs) : undefined;
-    return { glosses: glosses.glosses, ...(excerpt ? { sense: { [glosses.resource]: excerpt } } : {}) };
+    const sense: Record<string, string> = excerpt ? { [glosses.resource]: excerpt } : {};
+    // briefingBy 另查的词典（如旧约动词另查一部按支配格、介词分义项的词典）：给本处义项的全文。
+    // 只是补充：查不到、出错、取到的是同形词或参见条（找不到本节出处）都跳过，不让 briefing 停下（主词典出错时上面已经停了）
+    for (const resource of extraResources(lexicon, token)) {
+      if (sense[resource]) continue;
+      const extraKey = `${resource}|${token.strong}|${token.lemma}`;
+      if (!articleCache.has(extraKey)) {
+        const article = await fullArticle(connected, lexicon, wordId, resource);
+        articleCache.set(extraKey, article && 'html' in article ? article.html : null);
+      }
+      const extraHtml = articleCache.get(extraKey);
+      const text = extraHtml ? senseText(extraHtml, bcvs) : undefined;
+      if (text) sense[resource] = text;
+    }
+    return { glosses: glosses.glosses, primary: glosses.resource, ...(Object.keys(sense).length > 0 ? { sense } : {}) };
   };
 }
 

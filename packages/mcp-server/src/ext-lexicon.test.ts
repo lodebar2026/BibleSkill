@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ExtClient } from './ext-client.js';
-import { briefingGlosses, fullArticle } from './ext-lexicon.js';
+import { briefingGlosses, extraResources, fullArticle } from './ext-lexicon.js';
 
 const client = (text: string | Error): ExtClient => ({
   async callText() {
@@ -58,4 +58,15 @@ test('整篇词条：取 html；词典里没有为 undefined；调用失败、�
   assert.equal(await fullArticle(client(JSON.stringify({ wordId: 'n1' })), lexicon, 'n1', 'a'), undefined);
   assert.deepEqual(await fullArticle(client(new Error('down')), lexicon, 'n1', 'a'), { error: 'down' });
   assert.deepEqual(await fullArticle(client(JSON.stringify({ fooLexicons: { resource: 'a', notFound: true, reason: 'broken' } })), lexicon, 'n1', 'a'), { error: 'broken' });
+});
+
+test('briefingBy：按新旧约与词类另查的词典', () => {
+  const lexicon = { server: 'ext', tool: 'lookup', briefing: ['nt-lex', 'ot-lex'], briefingBy: [
+    { testament: 'ot' as const, pos: 'verb' as const, resources: ['ot-verbs'] },
+    { testament: 'nt' as const, resources: ['nt-extra'] },
+  ] };
+  assert.deepEqual(extraResources(lexicon, { bcv: 1015006, morph: 'HVhw3ms' }), ['ot-verbs']);
+  assert.deepEqual(extraResources(lexicon, { bcv: 1015006, morph: 'HNcmsa' }), []);
+  assert.deepEqual(extraResources(lexicon, { bcv: 44015025, morph: 'V-AAI-3S' }), ['nt-extra']);
+  assert.deepEqual(extraResources({ server: 'ext', tool: 'lookup' }, { bcv: 1015006, morph: 'HVhw3ms' }), []);
 });

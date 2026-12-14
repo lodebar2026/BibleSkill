@@ -88,7 +88,8 @@ export type { ReviewIssue } from './review.js';
  * extLexicon：翻译 briefing 查扩展学术词典的简义（ext.json 的 lexicon 写了 briefing 时由 server.ts 接上）；返回 `{ glosses: { 词典代号: 简义 }, sense?: { 词典代号: 本处义项摘录 } }`，出错时 `{ error }`（briefing 停下）。
  */
 /** 查一个词：bcvs 是范围内这个义项出现的各节（按出处找本处义项用）。sense 是列了本节出处的义项摘录。 */
-export type ExtLexiconLookup = (token: Token, bcvs: number[]) => Promise<{ glosses: Record<string, string>; sense?: Record<string, string> } | { error: string } | undefined>;
+/** primary 是给 glosses、按出处取 sense 的那部词典；sense 里别的代号是 briefingBy 另查的词典（本处义项全文）。 */
+export type ExtLexiconLookup = (token: Token, bcvs: number[]) => Promise<{ glosses: Record<string, string>; primary?: string; sense?: Record<string, string> } | { error: string } | undefined>;
 
 /** 对照纠错按节取扩展里的各译本（config.json 的 comparison，由 server.ts 接上）。 */
 export type ComparisonLookup = (bcv: number) => Promise<ComparisonEntry[]>;
@@ -331,7 +332,12 @@ function lexiconToolHint(deps: Pick<Deps, 'lexicon'>): string | undefined {
   const lexicon = deps.lexicon;
   if (!lexicon?.briefing?.length) return undefined;
   const args = JSON.stringify({ ...lexicon.args, wordId: '<terms 里这个词的 wordId>', detail: 'definition', resource: lexicon.briefing[0], sources: [] });
-  return `要看学术词典的释义时调 ${lexicon.server} 的 ${lexicon.tool}，参数 ${args}（resource 换成要查的那一部：${lexicon.briefing.join(' / ')}）；`
+  // 可查的词典：briefing 的、briefingBy 另查的、guide 写了用处的；有用处说明的括注，模型按要解决的问题挑一部
+  const guide = lexicon.guide ?? {};
+  const resources = [...new Set([...lexicon.briefing, ...(lexicon.briefingBy ?? []).flatMap((rule) => rule.resources), ...Object.keys(guide)])];
+  const listed = resources.map((resource) => (guide[resource] ? `${resource}（${guide[resource]}）` : resource)).join(' / ');
+  return `要看学术词典的释义时调 ${lexicon.server} 的 ${lexicon.tool}，参数 ${args}（resource 换成要查的那一部：${listed}）；`
+    + (Object.keys(guide).length > 0 ? '按要解决的问题挑词典，括号里是各部的用处；' : '')
     + 'wordId 用 terms 给的（与 tokens 的词 id 不一定相同）。一次只查一部，不要 detail: "full"（整篇词条可达十万字），也不要不带 resource 一次取所有词典。terms 已给 lexiconSense 的词一般不必再查。';
 }
 
@@ -629,9 +635,9 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
     }
     // 配置了学术词典时不给 UBS：只在学术词典里没有这个词（专名等）时才给
     const ubs = settled || (looked && 'glosses' in looked) ? {} : ubsBriefing(deps.db, token);
-    // 已按出处找到本处义项时不再给词条开头的几条简义（省 token，也免得模型照开头几条选词）
-    const lexiconSense = looked?.sense;
-    const lexicons = lexiconSense ? undefined : looked?.glosses;
+    // 主词典已按出处找到本处义项时不再给词条开头的几条简义（省 token，也免得模型照开头几条选词）；briefingBy 另查的词典的义项不算
+    const lexiconSense = looked && 'glosses' in looked ? looked.sense : undefined;
+    const lexicons = looked && 'glosses' in looked && !(looked.primary ? lexiconSense?.[looked.primary] : lexiconSense) ? looked.glosses : undefined;
     terms.push({
       senseKey: key,
       // 查扩展学术词典用的词 id（Macula 的，与 tokens 里的 id 不一定相同）；只给要查的词

@@ -5,8 +5,8 @@
  * - STEPBible 简明词典：折叠。
  * - 扩展词典（config.json 有 lexicon 时）：简义 / 释义 / 详细三档。释义、详细两档列的是同一份（释义档的）词典；
  *   释义档是词条开头的摘录（扩展截断处以「…」结尾），截断的在尾部给「展开」，就地换成这部的全文，末尾「收起」回到摘录；
- *   详细档进来就取各部全文，在沙箱 iframe 里显示。每部词典的标题行：词典名（点了收起 / 展开）、「原文 | 译文」、「收起 / 展开」，
- *   简义在标题下面一行，再下面是释义或全文。
+ *   详细档进来就取各部全文，在沙箱 iframe 里显示。每部词典的标题行：词典名、「原文 | 译文」；简义在标题下面一行，
+ *   再下面是释义或全文。详略只由三档与释义末尾的「展开 / 收起」定，标题行不另设折叠。
  * - 「原文 | 译文」切换（translate.ts）放在各部词典自己的标题行里，三档都有：译文由 AI 译成中文并存盘；中文版词典不加。
  *   全文翻译时格式标签换成占位符、译完还原（rich-text.ts），格式、链接与原文字体都保留，译文直接排在面板里。
  * 面板只在可见时去取；词变了丢掉过期的结果。
@@ -46,8 +46,6 @@ let ext: ExtResult | null = null;
 const articles = new Map<string, Article | null>();
 let request = 0;
 const translations = new Translations('lexicon', () => render());
-/** 收起的词典（resource）；换词时清空。 */
-const collapsed = new Set<string>();
 /** 释义档里展开成全文的词典（resource）；换词时清空。 */
 const expanded = new Set<string>();
 /** 各部全文清理后换成占位符的结果（翻译用），按 resource 存；换词时清空。 */
@@ -197,15 +195,10 @@ function extEntry(entry: ExtEntry, level: Detail): string {
       : translatable(`gloss:${entry.resource}`, entry.title, entry.glosses.join('; '), `<div class="lx-glosses">${glosses}</div>`);
     return `<article class="lx-ext"><div class="lx-ext-head"><b>${esc(entry.title)}</b><span class="spacer"></span>${part.toggle}</div>${part.body}</article>`;
   }
-  const folded = collapsed.has(entry.resource);
+  // 详略只由顶部三档与释义末尾的「展开 / 收起」定，标题行不另设折叠
   const { toggle, body } = entryBody(entry, level);
-  const foldable = Boolean(body);
-  const name = foldable
-    ? `<button type="button" class="res-title" data-collapse="${esc(entry.resource)}" title="${folded ? '展开' : '收起'}"><b>${esc(entry.title)}</b></button>`
-    : `<b>${esc(entry.title)}</b>`;
-  const foldButton = foldable ? `<button type="button" class="link small" data-collapse="${esc(entry.resource)}">${folded ? '展开' : '收起'}</button>` : '';
-  return `<article class="lx-ext"><div class="lx-ext-head">${name}<span class="spacer"></span>${folded ? '' : toggle}${foldButton}</div>
-    <div class="lx-glosses">${glosses}</div>${folded ? '' : body}</article>`;
+  return `<article class="lx-ext"><div class="lx-ext-head"><b>${esc(entry.title)}</b><span class="spacer"></span>${toggle}</div>
+    <div class="lx-glosses">${glosses}</div>${body}</article>`;
 }
 
 function extSection(): string {
@@ -272,13 +265,6 @@ function bind(): void {
       render();
     });
   }
-  for (const button of $$<HTMLButtonElement>('[data-collapse]', panel())) {
-    button.addEventListener('click', () => {
-      const resource = button.dataset.collapse!;
-      if (!collapsed.delete(resource)) collapsed.add(resource);
-      render();
-    });
-  }
   for (const frame of $$<HTMLIFrameElement>('iframe[data-frame]', panel())) {
     const article = articles.get(frame.dataset.frame!);
     if (!article) continue;
@@ -340,7 +326,6 @@ async function load(wordId: string): Promise<void> {
   localError = null;
   ext = null;
   articles.clear();
-  collapsed.clear();
   expanded.clear();
   markedFull.clear();
   translations.clear();

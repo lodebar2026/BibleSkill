@@ -49,4 +49,8 @@ test('用户消息只放出处、上下文与原文', () => {
   const message = translateMessage({ kind: 'lexicon', level: 'gloss', title: 'HALOT · בָּרָא H1254', context: '词头：בָּרָא（bara，H1254）', text: 'to create; to shape' });
   assert.equal(message, '出处：HALOT · בָּרָא H1254\n词头：בָּרָא（bara，H1254）\n\n简义：\n\nto create; to shape');
   assert.equal(translateMessage({ kind: 'grammar', title: '', text: 'r\n\nGn 31:15' }), '原文：\n\nr\n\nGn 31:15');
+  // 释义档截断的摘录：标明是摘录、照译
+  assert.match(translateMessage({ kind: 'lexicon', level: 'definition', title: 'BDAG · ἀπολύω', text: 'set free; ① legal t.t. … Diod S 3, 7…' }), /^出处：BDAG · ἀπολύω\n\n原文（词条开头的摘录，截在末尾「…」处；照译，只输出译文）：\n\n/);
+  assert.match(translateMessage({ kind: 'lexicon', level: 'full', title: 't', text: 'a…' }), /^出处：t\n\n原文：/);
+  assert.match(translateSystemPrompt({ kind: 'lexicon', level: 'definition' }), /不向用户提问/);
 });

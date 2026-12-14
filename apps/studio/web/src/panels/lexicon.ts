@@ -4,6 +4,7 @@
  * - UBS 语义：逐义项（语义域、简义、LN 号），本处用的义项标「本处」，列前几处出处，点了打开那一章。
  * - STEPBible 简明词典：折叠。
  * - 扩展词典（config.json 有 lexicon 时）：简义 / 释义 / 详细三档。释义、详细两档列的是同一份（释义档的）词典；
+ *   释义档是词条开头的摘录（扩展截断处以「…」结尾），截断的在尾部给「展开」，就地换成这部的全文，末尾「收起」回到摘录；
  *   详细档进来就取各部全文，在沙箱 iframe 里显示。每部词典的标题行：词典名（点了收起 / 展开）、「原文 | 译文」、「收起 / 展开」，
  *   简义在标题下面一行，再下面是释义或全文。
  * - 「原文 | 译文」切换（translate.ts）放在各部词典自己的标题行里，三档都有：译文由 AI 译成中文并存盘；中文版词典不加。
@@ -47,6 +48,8 @@ let request = 0;
 const translations = new Translations('lexicon', () => render());
 /** 收起的词典（resource）；换词时清空。 */
 const collapsed = new Set<string>();
+/** 释义档里展开成全文的词典（resource）；换词时清空。 */
+const expanded = new Set<string>();
 /** 各部全文清理后换成占位符的结果（翻译用），按 resource 存；换词时清空。 */
 const markedFull = new Map<string, ReturnType<typeof toMarked>>();
 
@@ -62,9 +65,9 @@ const wordContext = () => (local
 const levelOf = (key: string) => (key.startsWith('gloss:') ? 'gloss' : key.startsWith('full:') ? 'full' : 'definition') as 'gloss' | 'definition' | 'full';
 
 /** 可翻译的一块：返回切换按钮与正文；已经是中文的不加切换。 */
-function translatable(key: string, dictionary: string, text: string, original: string): { toggle: string; body: string } {
+function translatable(key: string, dictionary: string, text: string, original: string, format?: (text: string) => string): { toggle: string; body: string } {
   if (!text.trim() || mostlyChinese(text)) return { toggle: '', body: original };
-  return { toggle: translations.toggle(key), body: translations.body(key, { title: sourceTitle(dictionary), text, level: levelOf(key), context: wordContext() }, original) };
+  return { toggle: translations.toggle(key), body: translations.body(key, { title: sourceTitle(dictionary), text, level: levelOf(key), context: wordContext() }, original, format) };
 }
 
 const detail = (): Detail => {
@@ -147,13 +150,25 @@ function fullMarked(resource: string, html: string): ReturnType<typeof toMarked>
   return value;
 }
 
-/** 释义或全文（详细）；没有内容时为空。 */
+/** 释义或全文（详细）；没有内容时为空。释义档截断的（以「…」结尾）在尾部给「展开」，就地换成这部词典的全文。 */
 function entryBody(entry: ExtEntry, level: Detail): { toggle: string; body: string } {
-  if (level === 'definition') {
+  if (level === 'definition' && !expanded.has(entry.resource)) {
     if (!entry.definition) return { toggle: '', body: '' };
     const text = [entry.glosses.join('; '), entry.definition].filter(Boolean).join('\n\n');
-    return translatable(`def:${entry.resource}`, entry.title, entry.resource.endsWith(ZH_SUFFIX) ? '' : text, `<div class="lx-def">${esc(entry.definition)}</div>`);
+    const more = entry.definition.trimEnd().endsWith('…')
+      ? ` <button type="button" class="link small" data-expand="${esc(entry.resource)}">展开</button>`
+      : '';
+    // 「展开」接在原文与译文的末尾
+    return translatable(`def:${entry.resource}`, entry.title, entry.resource.endsWith(ZH_SUFFIX) ? '' : text,
+      `<div class="lx-def">${esc(entry.definition)}${more}</div>`, (translated) => `${esc(translated)}${more}`);
   }
+  const part = fullBody(entry);
+  if (level !== 'definition') return part;
+  return { toggle: part.toggle, body: `${part.body}<p class="small"><button type="button" class="link" data-expand="${esc(entry.resource)}">收起</button></p>` };
+}
+
+/** 一部词典的全文（详细档，或释义档里展开的）。 */
+function fullBody(entry: ExtEntry): { toggle: string; body: string } {
   const article = articles.get(entry.resource);
   if (article === undefined || article === null) return { toggle: '', body: '<p class="muted small">载入中…</p>' };
   if (article.error) return { toggle: '', body: `<p class="error small">${esc(article.error)} <button type="button" class="link" data-article="${esc(entry.resource)}">重试</button></p>` };
@@ -247,6 +262,16 @@ function bind(): void {
   for (const button of $$<HTMLButtonElement>('[data-article]', panel())) {
     button.addEventListener('click', () => void loadArticle(button.dataset.article!));
   }
+  for (const button of $$<HTMLButtonElement>('[data-expand]', panel())) {
+    button.addEventListener('click', () => {
+      const resource = button.dataset.expand!;
+      if (!expanded.delete(resource)) {
+        expanded.add(resource);
+        if (!articles.has(resource)) return void loadArticle(resource);
+      }
+      render();
+    });
+  }
   for (const button of $$<HTMLButtonElement>('[data-collapse]', panel())) {
     button.addEventListener('click', () => {
       const resource = button.dataset.collapse!;
@@ -316,6 +341,7 @@ async function load(wordId: string): Promise<void> {
   ext = null;
   articles.clear();
   collapsed.clear();
+  expanded.clear();
   markedFull.clear();
   translations.clear();
   render();

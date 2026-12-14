@@ -47,7 +47,9 @@ export function translateMessage(request: Pick<TranslateRequest, 'kind' | 'level
     request.title ? `出处：${request.title}` : '',
     request.context ? request.context.trim().slice(0, MAX_CONTEXT) : '',
   ].filter(Boolean);
-  const label = variantOf(request) === 'gloss' ? '简义' : '原文';
+  const label = variantOf(request) === 'gloss' ? '简义'
+    : request.kind === 'lexicon' && request.level !== 'full' && request.text.trimEnd().endsWith('…') ? '原文（词条开头的摘录，截在末尾「…」处；照译，只输出译文）'
+    : '原文';
   return `${head.length ? `${head.join('\n')}\n\n` : ''}${label}：\n\n${request.text}`;
 }
 

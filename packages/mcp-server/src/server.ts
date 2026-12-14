@@ -11,7 +11,7 @@ import { BibleDb, HISTORY_ORIGINS, WorkFileStore, findBookByName, parseCompariso
 import { z } from 'zod';
 import { optionalBoolean, optionalString, resolveArray, resolveRange } from './args.js';
 import { connectExt, workdirServer, type ExtClient } from './ext-client.js';
-import { briefingGlosses, extraResources, fullArticle, type BriefingGlosses } from './ext-lexicon.js';
+import { briefingGlosses, fullArticle, ruleResources, type BriefingGlosses } from './ext-lexicon.js';
 import { senseExcerpt, senseText } from './citation-sense.js';
 import { buildComparisonBriefing, comparisonReport, setComparisonStatus, submitComparison } from './compare.js';
 import {
@@ -48,8 +48,7 @@ function getDeps(): Deps {
 
 /**
  * ext.json 的 lexicon 写了 briefing 时，翻译 briefing 按词查扩展学术词典：扩展服务器第一次用到时才启动、之后常驻。
- * 每个词取简义，再取有简义的第一部词典的整篇词条，找出列了本节出处的义项（citation-sense.ts）；
- * lexicon.briefingBy 对上的词（如旧约动词）另从那几部词典取本处义项的全文。
+ * 每个词取简义，再按词类（lexicon.briefingBy，没有对上的照 briefing）取几部词典的整篇词条，找出列了本节出处的义项（citation-sense.ts）。
  * 简义按 Macula 词 id、词条按「词典 + Strong + 原形」缓存；出错的不缓存（扩展修好后下一次就能取到）。出错时 briefing 停下（见 service.ts）。
  */
 function extLexiconLookup(config: RuntimeConfig, db: BibleDb): ExtLexiconLookup | undefined {
@@ -69,32 +68,33 @@ function extLexiconLookup(config: RuntimeConfig, db: BibleDb): ExtLexiconLookup 
     });
     const connected = await client;
     if (!connected) return { error: `扩展服务器 ${lexicon.server} 起不来：${startError}` };
-    const glosses = glossCache.has(wordId) ? glossCache.get(wordId) : await briefingGlosses(connected, lexicon, wordId);
+    // 按词类分工（lexicon.briefingBy）：本处义项按这几部的顺序取，第一部是主力；没有规则对上的照 briefing
+    const resources = ruleResources(lexicon, token) ?? lexicon.briefing ?? [];
+    const glossKey = `${wordId}|${resources.join(',')}`;
+    const glosses = glossCache.has(glossKey) ? glossCache.get(glossKey) : await briefingGlosses(connected, lexicon, wordId, resources);
     if (!glosses || 'error' in glosses) return glosses;
-    glossCache.set(wordId, glosses);
-    const key = `${glosses.resource}|${token.strong}|${token.lemma}`;
-    if (!articleCache.has(key)) {
-      const article = await fullArticle(connected, lexicon, wordId, glosses.resource);
-      if (article && 'error' in article) return article;
-      articleCache.set(key, article?.html ?? null);
-    }
-    const html = articleCache.get(key);
-    const excerpt = html ? senseExcerpt(html, bcvs) : undefined;
-    const sense: Record<string, string> = excerpt ? { [glosses.resource]: excerpt } : {};
-    // briefingBy 另查的词典（如旧约动词另查一部按支配格、介词分义项的词典）：给本处义项的全文。
-    // 只是补充：查不到、出错、取到的是同形词或参见条（找不到本节出处）都跳过，不让 briefing 停下（主词典出错时上面已经停了）
-    for (const resource of extraResources(lexicon, token)) {
-      if (sense[resource]) continue;
-      const extraKey = `${resource}|${token.strong}|${token.lemma}`;
-      if (!articleCache.has(extraKey)) {
+    glossCache.set(glossKey, glosses);
+    const full = new Set(lexicon.full ?? []);
+    const sense: Record<string, string> = {};
+    for (const resource of resources) {
+      const key = `${resource}|${token.strong}|${token.lemma}`;
+      if (!articleCache.has(key)) {
         const article = await fullArticle(connected, lexicon, wordId, resource);
-        articleCache.set(extraKey, article && 'html' in article ? article.html : null);
+        // 有简义的第一部取不到全文，多半是扩展出了问题：briefing 停下；别的几部只是这个词没有（或取到参见条），跳过
+        if (article && 'error' in article) {
+          if (resource === glosses.resource) return article;
+          articleCache.set(key, null);
+        } else {
+          articleCache.set(key, article?.html ?? null);
+        }
       }
-      const extraHtml = articleCache.get(extraKey);
-      const text = extraHtml ? senseText(extraHtml, bcvs) : undefined;
+      const html = articleCache.get(key);
+      if (!html) continue;
+      // 全文档给义项的支配格、介词搭配与所引经文（去掉圣经以外的出处）；其余只给简义
+      const text = full.has(resource) ? senseText(html, bcvs) : senseExcerpt(html, bcvs);
       if (text) sense[resource] = text;
     }
-    return { glosses: glosses.glosses, primary: glosses.resource, ...(Object.keys(sense).length > 0 ? { sense } : {}) };
+    return { glosses: glosses.glosses, ...(Object.keys(sense).length > 0 ? { sense } : {}) };
   };
 }
 

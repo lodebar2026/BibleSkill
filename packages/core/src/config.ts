@@ -9,6 +9,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import type { LexiconClass, WordLanguage } from './content-word.js';
 
 /**
  * 能取新约校勘本（UBS5 / NA28）原文的扩展工具，由私有扩展配置声明（install.sh --ext）。
@@ -17,18 +18,20 @@ import path from 'node:path';
 export type CriticalTextTool = { server: string; tool: string; args?: Record<string, unknown>; source?: string };
 
 /**
- * 按词类、新旧约另查的词典（ext.json 的 lexicon.briefingBy）：符合条件的词，翻译 briefing 除了 briefing 的那几部，
- * 还从这几部词典按出处取本处义项的全文（含支配格、介词搭配）。testament / pos 不写为不限。
+ * 按词类分工的词典（ext.json 的 lexicon.briefingBy）：按顺序取第一条对得上的规则，这个词的本处义项按 resources 的顺序从这几部取，
+ * 第一部是主力、后面的是辅助校准（代替 briefing 的那几部）。testament、lang、pos 不写为不限；pos 可以是一个或几个词类（见 LexiconClass）。
+ * 虚词（介词、连词、小品词、否定词、代词等）本来不进 terms，有规则对上、且词典里列了本节出处时才给。
  */
-export type LexiconRule = { testament?: 'ot' | 'nt'; pos?: 'verb'; resources: string[] };
+export type LexiconRule = { testament?: 'ot' | 'nt'; lang?: WordLanguage; pos?: LexiconClass | LexiconClass[]; resources: string[] };
 
 /**
  * 学术词典（ext.json 的 lexicon）：写法同 CriticalTextTool。
  * briefing：翻译 briefing 里给哪几部词典的简义（扩展返回的 resource 代号，按此顺序）；不写就不进 briefing，只在编辑器「词典」页用。
- * briefingBy：按词类另查的词典（见 LexiconRule）。
+ * briefingBy：按词类分工的词典（见 LexiconRule）；没有规则对上的词照 briefing。
+ * full：给本处义项全文（含支配格、介词搭配、所引经文，去掉死海古卷、便西拉等圣经以外的出处）的词典；其余的只给简义。
  * guide：模型按需自己查时可选的词典与各自的用处（{ 代号: 什么时候查 }），写进翻译 briefing 的 lexiconTool。
  */
-export type LexiconTool = CriticalTextTool & { briefing?: string[]; briefingBy?: LexiconRule[]; guide?: Record<string, string> };
+export type LexiconTool = CriticalTextTool & { briefing?: string[]; briefingBy?: LexiconRule[]; full?: string[]; guide?: Record<string, string> };
 
 /**
  * 译本对照：扩展里能按节取各译本的工具（install.sh --ext 的 comparison）。calls 是几次并行调用（如按来源拆开，先到先显示），

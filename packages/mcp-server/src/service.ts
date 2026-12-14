@@ -53,6 +53,7 @@ import {
   ubsSenseAt,
 } from '@bs/core';
 import { chaptersBetween } from './args.js';
+import { ruleResources } from './ext-lexicon.js';
 import {
   RenderingMemoryIndex,
   buildConsistencyReport,
@@ -88,8 +89,8 @@ export type { ReviewIssue } from './review.js';
  * extLexicon：翻译 briefing 查扩展学术词典的简义（ext.json 的 lexicon 写了 briefing 时由 server.ts 接上）；返回 `{ glosses: { 词典代号: 简义 }, sense?: { 词典代号: 本处义项摘录 } }`，出错时 `{ error }`（briefing 停下）。
  */
 /** 查一个词：bcvs 是范围内这个义项出现的各节（按出处找本处义项用）。sense 是列了本节出处的义项摘录。 */
-/** primary 是给 glosses、按出处取 sense 的那部词典；sense 里别的代号是 briefingBy 另查的词典（本处义项全文）。 */
-export type ExtLexiconLookup = (token: Token, bcvs: number[]) => Promise<{ glosses: Record<string, string>; primary?: string; sense?: Record<string, string> } | { error: string } | undefined>;
+/** sense 按词典代号列，顺序即主次（lexicon.briefingBy 的 resources，第一部是主力）。 */
+export type ExtLexiconLookup = (token: Token, bcvs: number[]) => Promise<{ glosses: Record<string, string>; sense?: Record<string, string> } | { error: string } | undefined>;
 
 /** 对照纠错按节取扩展里的各译本（config.json 的 comparison，由 server.ts 接上）。 */
 export type ComparisonLookup = (bcv: number) => Promise<ComparisonEntry[]>;
@@ -322,6 +323,12 @@ export function getPassage(deps: Deps, range: ScriptureRange) {
     morphLegend: morphLegend(deps, verses),
     morphOverrides: morphOverrideLines(verses),
   };
+}
+
+/** 扩展学术词典出错：学术词典是判断义项的主要依据，不在没有它的情况下生成翻译 briefing。 */
+function lexiconError(lemma: string, error: string): Error {
+  return new Error(`扩展学术词典查询出错（${lemma}）：${error.slice(0, 300)}。学术词典是判断义项的主要依据，出错时不生成翻译 briefing：`
+    + '停下，把这个错误告诉用户，等扩展修好再译。确实要在没有学术词典的情况下翻译，由用户在 ext.json 的 lexicon 去掉 briefing 后重跑 install.sh。');
 }
 
 /**
@@ -612,7 +619,10 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
   const seen = new Set<string>();
   const terms: Array<Record<string, unknown>> = [];
   for (const token of allTokens) {
-    if (!isContentWord(token.morph, token.strong)) {
+    // 虚词（介词、连词、小品词、否定词、代词…）本来不进 terms；lexicon.briefingBy 有规则管它们时查学术词典，
+    // 词典里列了本节出处才给（只给本处义项）。前缀、后缀等功能语素（H9xxx）不查
+    const functionWord = !isContentWord(token.morph, token.strong);
+    if (functionWord && !(deps.extLexicon && deps.lexicon && !/^H9\d{3}/.test(token.strong) && ruleResources(deps.lexicon, token))) {
       continue;
     }
     const key = tokenSenseKey(token);
@@ -620,6 +630,17 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
       continue;
     }
     seen.add(key);
+    if (functionWord) {
+      const bcvs = [...new Set(allTokens.filter((item) => tokenSenseKey(item) === key).map((item) => item.bcv))];
+      const looked = await deps.extLexicon!(token, bcvs);
+      if (looked && 'error' in looked) {
+        throw lexiconError(token.lemma, looked.error);
+      }
+      if (looked?.sense) {
+        terms.push({ senseKey: key, wordId: deps.db.maculaIds(token.id)[0], lemma: token.lemma, lexiconSense: looked.sense });
+      }
+      continue;
+    }
     const entry = glossaryFor(token, range.bookName, glossary);
     const distribution = renderingDistribution(memory.get(key));
     const preference = entry ? undefined : preferenceFor({ key, strong: token.strong, lemma: token.lemma }, preferences);
@@ -630,14 +651,15 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
     const looked = !settled && deps.extLexicon ? await deps.extLexicon(token, bcvs) : undefined;
     // 学术词典是判义项的主要依据：扩展出错（如本机词典程序与扩展不匹配、连不上）时不生成 briefing，不在没有它的情况下选词
     if (looked && 'error' in looked) {
-      throw new Error(`扩展学术词典查询出错（${token.lemma}）：${looked.error.slice(0, 300)}。学术词典是判断义项的主要依据，出错时不生成翻译 briefing：`
-        + '停下，把这个错误告诉用户，等扩展修好再译。确实要在没有学术词典的情况下翻译，由用户在 ext.json 的 lexicon 去掉 briefing 后重跑 install.sh。');
+      throw lexiconError(token.lemma, looked.error);
     }
     // 配置了学术词典时不给 UBS：只在学术词典里没有这个词（专名等）时才给
     const ubs = settled || (looked && 'glosses' in looked) ? {} : ubsBriefing(deps.db, token);
-    // 主词典已按出处找到本处义项时不再给词条开头的几条简义（省 token，也免得模型照开头几条选词）；briefingBy 另查的词典的义项不算
+    // 已按出处找到本处义项时不再给词条开头的几条简义（省 token，也免得模型照开头几条选词）
     const lexiconSense = looked && 'glosses' in looked ? looked.sense : undefined;
-    const lexicons = looked && 'glosses' in looked && !(looked.primary ? lexiconSense?.[looked.primary] : lexiconSense) ? looked.glosses : undefined;
+    // 只给主力那部（按 briefingBy 的顺序有简义的第一部）的简义，省 token
+    const firstGloss = looked && 'glosses' in looked ? Object.entries(looked.glosses)[0] : undefined;
+    const lexicons = firstGloss && !lexiconSense ? Object.fromEntries([firstGloss]) : undefined;
     terms.push({
       senseKey: key,
       // 查扩展学术词典用的词 id（Macula 的，与 tokens 里的 id 不一定相同）；只给要查的词

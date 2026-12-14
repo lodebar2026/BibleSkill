@@ -19,8 +19,8 @@
 #        projects 是与本项目同格式的另一个翻译工作目录（root 可写 ~ 开头或相对工作目录的路径），versions 是要比较的 comparison 译本代码。
 #        "lexicon": {"server", "tool", "args"} 声明按词查学术词典的扩展工具，结构图编辑器的「词典」页用；参数补上
 #        {wordId（Macula 词 id）, detail: gloss | definition | full, resource?}，返回格式见 README「词典」。
-#        可另写 briefing（翻译 briefing 查哪几部）、briefingBy（[{testament?: ot|nt, pos?: verb, resources}]，符合的词另取这几部的本处义项全文）、
-#        guide（{代号: 用处}，模型按需自己查时挑词典用）。
+#        可另写 briefing（翻译 briefing 查哪几部）、briefingBy（[{testament?, lang?, pos?, resources}]，按词类分工，先列的是主力）、
+#        full（给本处义项全文的词典）、guide（{代号: 用处}，模型按需自己查时挑词典用）。见 README「扩展 MCP」。
 #        "grammar": {"server", "tool", "args"?, "article"?: {"tool", "args"?}} 声明按节反查语法书的扩展工具（参数补上 {bcv}；
 #        article 取某篇正文，参数补上 {resource, ref}），分析 briefing、结构图编辑器的「语法」页与对话用，返回格式见 README。
 # --style / --terms：个人风格（style.md）与术语偏好（terms.yaml），拷进工作目录（覆盖已有的）。

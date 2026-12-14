@@ -2,7 +2,7 @@
  * 扩展学术词典（ext.json 的 lexicon）返回结果的解析，与翻译 briefing 用的按词查询。
  * 本仓库不含任何学术词典：只把词的 Macula 词 id 传给扩展，取回 `{ lexicons: [{ resource, title, glosses, definition? }] }`。
  */
-import { isVerb, type LexiconTool } from '@bs/core';
+import { lexiconClass, type LexiconTool } from '@bs/core';
 import type { ExtClient } from './ext-client.js';
 
 /** reason：这部词典没查到的原因（扩展给了才有）。 */
@@ -48,13 +48,13 @@ const GLOSS_CHARS = 40;
 export type BriefingGlosses = { glosses: Record<string, string>; resource: string } | { error: string };
 
 /**
- * 翻译 briefing 用：查一个词，只留 lexicon.briefing 列出的几部（按列出的顺序），每部压成一行简义 `{ 代号: "a; b; c" }`。
+ * 翻译 briefing 用：查一个词，只留 resources（不给时为 lexicon.briefing）列出的几部（按列出的顺序），每部压成一行简义 `{ 代号: "a; b; c" }`。
  * 没列词典、扩展说没有这个词、只是列出的几部里没有这个词（别的词典有）时为 undefined。
  * 扩展出错时给 error：调用失败、返回的不是词典结果、返回的词典全都没有简义而报了原因（扩展整个坏了，如本机词典程序升级后连不上，
  * 每部词典都报同一个错；某部词典里没有这个词时，别的词典照样有简义，不算）。briefing 遇到 error 就停下，不在没有学术词典的情况下选词。
  */
-export async function briefingGlosses(client: ExtClient, lexicon: LexiconTool, wordId: string): Promise<BriefingGlosses | undefined> {
-  const wanted = lexicon.briefing ?? [];
+export async function briefingGlosses(client: ExtClient, lexicon: LexiconTool, wordId: string, resources?: string[]): Promise<BriefingGlosses | undefined> {
+  const wanted = resources ?? lexicon.briefing ?? [];
   if (wanted.length === 0) return undefined;
   let result: ExtResult;
   try {
@@ -67,7 +67,8 @@ export async function briefingGlosses(client: ExtClient, lexicon: LexiconTool, w
   const out: Record<string, string> = {};
   for (const resource of wanted) {
     const entry = result.lexicons.find((item) => item.resource === resource);
-    const glosses = [...new Set(entry?.glosses.map((gloss) => gloss.trim()).filter(Boolean) ?? [])].slice(0, GLOSS_LIMIT);
+    // 有的词典的简义里混着义项小字母（「land; territory; a」）：一两个字母的不算
+    const glosses = [...new Set(entry?.glosses.map((gloss) => gloss.trim()).filter((gloss) => gloss.length > 2 || /[^a-z]/i.test(gloss)) ?? [])].slice(0, GLOSS_LIMIT);
     if (glosses.length > 0) out[resource] = glosses.map((gloss) => (gloss.length > GLOSS_CHARS ? `${gloss.slice(0, GLOSS_CHARS)}…` : gloss)).join('; ');
   }
   const first = Object.keys(out)[0];
@@ -104,12 +105,14 @@ export async function fullArticle(client: ExtClient, lexicon: LexiconTool, wordI
 }
 
 /**
- * 这个词按 lexicon.briefingBy 还要另查哪几部词典（去重）。
- * 旧约是书卷号 1–39（bcv 的百万位），动词按词法判断。
+ * 这个词按 lexicon.briefingBy 用哪几部词典（第一部是主力）：取第一条对得上的规则；没有对上的为 undefined（照 lexicon.briefing）。
+ * 旧约是书卷号 1–39（bcv 的百万位）；冠词、宾格标记、后缀等没有词类的词对不上带 pos 的规则。
  */
-export function extraResources(lexicon: LexiconTool, token: { bcv: number; morph: string }): string[] {
+export function ruleResources(lexicon: LexiconTool, token: { id: string; bcv: number; morph: string }): string[] | undefined {
   const testament = Math.floor(token.bcv / 1_000_000) <= 39 ? 'ot' : 'nt';
-  const wanted = (lexicon.briefingBy ?? []).filter((rule) => (!rule.testament || rule.testament === testament)
-    && (!rule.pos || (rule.pos === 'verb' && isVerb(token.morph))));
-  return [...new Set(wanted.flatMap((rule) => rule.resources))];
+  const { lang, pos } = lexiconClass(token);
+  const rule = (lexicon.briefingBy ?? []).find((item) => (!item.testament || item.testament === testament)
+    && (!item.lang || item.lang === lang)
+    && (!item.pos || (pos !== undefined && [item.pos].flat().includes(pos))));
+  return rule ? [...new Set(rule.resources)] : undefined;
 }

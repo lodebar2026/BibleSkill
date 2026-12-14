@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ExtClient } from './ext-client.js';
-import { briefingGlosses, extraResources, fullArticle } from './ext-lexicon.js';
+import { briefingGlosses, fullArticle, ruleResources } from './ext-lexicon.js';
 
 const client = (text: string | Error): ExtClient => ({
   async callText() {
@@ -60,13 +60,27 @@ test('整篇词条：取 html；词典里没有为 undefined；调用失败、�
   assert.deepEqual(await fullArticle(client(JSON.stringify({ fooLexicons: { resource: 'a', notFound: true, reason: 'broken' } })), lexicon, 'n1', 'a'), { error: 'broken' });
 });
 
-test('briefingBy：按新旧约与词类另查的词典', () => {
+test('briefingBy：按新旧约、语言与词类分工，取第一条对上的规则；冠词、宾格标记不查', () => {
   const lexicon = { server: 'ext', tool: 'lookup', briefing: ['nt-lex', 'ot-lex'], briefingBy: [
-    { testament: 'ot' as const, pos: 'verb' as const, resources: ['ot-verbs'] },
-    { testament: 'nt' as const, resources: ['nt-extra'] },
+    { testament: 'ot' as const, lang: 'hebrew' as const, pos: 'verb' as const, resources: ['ot-lex', 'ot-syntax'] },
+    { testament: 'ot' as const, lang: 'hebrew' as const, pos: ['noun' as const, 'preposition' as const], resources: ['ot-syntax', 'ot-lex'] },
+    { testament: 'ot' as const, lang: 'hebrew' as const, pos: ['conjunction' as const, 'relative' as const, 'interjection' as const], resources: ['ot-lex'] },
   ] };
-  assert.deepEqual(extraResources(lexicon, { bcv: 1015006, morph: 'HVhw3ms' }), ['ot-verbs']);
-  assert.deepEqual(extraResources(lexicon, { bcv: 1015006, morph: 'HNcmsa' }), []);
-  assert.deepEqual(extraResources(lexicon, { bcv: 44015025, morph: 'V-AAI-3S' }), ['nt-extra']);
-  assert.deepEqual(extraResources({ server: 'ext', tool: 'lookup' }, { bcv: 1015006, morph: 'HVhw3ms' }), []);
+  const ot = (morph: string) => ({ id: 'o010220010001', bcv: 1022001, morph });
+  assert.deepEqual(ruleResources(lexicon, ot('HVhw3ms')), ['ot-lex', 'ot-syntax']);
+  assert.deepEqual(ruleResources(lexicon, ot('HNcmsa')), ['ot-syntax', 'ot-lex']);
+  assert.deepEqual(ruleResources(lexicon, ot('HR')), ['ot-syntax', 'ot-lex']);
+  assert.deepEqual(ruleResources(lexicon, ot('HTr')), ['ot-lex']);
+  assert.deepEqual(ruleResources(lexicon, ot('HTj')), ['ot-lex']);
+  assert.equal(ruleResources(lexicon, ot('HNpm')), undefined);
+  assert.equal(ruleResources(lexicon, ot('HTd')), undefined);
+  assert.equal(ruleResources(lexicon, ot('HTo')), undefined);
+  // 亚兰文、新约不在这几条规则里
+  assert.equal(ruleResources(lexicon, ot('AVqp3ms')), undefined);
+  assert.equal(ruleResources(lexicon, { id: 'n440150250011', bcv: 44015025, morph: 'V-AAI-3S' }), undefined);
+});
+
+test('简义里混着的义项小字母不算', async () => {
+  const text = JSON.stringify({ lexicons: [{ resource: 'a', glosses: ['land', 'territory', 'a', 'to', 'a'] }] });
+  assert.deepEqual(await briefingGlosses(client(text), { server: 'ext', tool: 'lookup', briefing: ['a'] }, 'o1'), { glosses: { a: 'land; territory' }, resource: 'a' });
 });

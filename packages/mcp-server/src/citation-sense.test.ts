@@ -3,7 +3,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { citationPositions, senseExcerpt, senseText } from './citation-sense.js';
+import { citationPositions, senseExcerpt, senseText, withoutExtraBiblical } from './citation-sense.js';
 
 const ACTS_15_25 = 44015025;
 
@@ -70,4 +70,14 @@ test('本处义项全文：出处在介词汇总里时从汇总取；出处前�
   const laqah = `לקח vb. — Qal ${b('1. ')} ${b('take')} Gn 2:15. ${b('h. ')} ${b('grasp')}, i.e. understand 4QInstr 77 4. Preps.: (1) לְ to, for oneself Gn 14:21. (2) בְּ in hand Gn 22:6.`;
   assert.equal(senseText(laqah, [1022006]), 'Qal. Preps.: (1) לְ to, for oneself Gn 14:21. (2) בְּ in hand Gn 22:6.');
   assert.equal(senseText(`שׂים vb. — Qal Pf. שָׂם Gn 22:6; impf. יָשִׂים — ${b('1. ')} ${b('put')} Gn 2:8.`, [1022006]), undefined);
+});
+
+test('圣经以外的出处：死海古卷、便西拉、铭文整项去掉，括号里为它作注的连括号去掉', () => {
+  assert.equal(withoutExtraBiblical('2a. keep, retain food in store Gn 41:35, lost item CD 9 16, words in mind Gn 37:11.'),
+    '2a. keep, retain food in store Gn 41:35, words in mind Gn 37:11.');
+  assert.equal(withoutExtraBiblical('5b. watch for, twilight Jb 24:15; אֶל for signal Lachish ost. 4:11.'), '5b. watch for, twilight Jb 24:15.');
+  assert.equal(withoutExtraBiblical('2. be declared reliable, of witness 4QOrd a 2 9, person Si 36:21.'), '2. be declared reliable.');
+  assert.equal(withoutExtraBiblical('1. word (f. Si 43:29) Gn 15:1; 11QT 66 9; Ex 4:10.').replace(/\s+/g, ' '), '1. word Gn 15:1; Ex 4:10.');
+  const html = `דבר n.m. — ${b('1. ')} ${b('word')}, accusation CD 9 3, דְּבַר־י׳ word of Y. Gn 15:1.`;
+  assert.equal(senseText(html, [1015001]), '1. word, דְּבַר־י׳ word of Y. Gn 15:1.');
 });

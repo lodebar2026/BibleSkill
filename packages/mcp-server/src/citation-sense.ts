@@ -183,12 +183,32 @@ export function senseExcerpt(html: string, bcvs: number[]): string | undefined {
 /** 旧约词干名（词条里义项按词干分组，各组标号从 1 重来），senseText 用来标出本义项属于哪个词干。 */
 const STEM = /(?<![\p{L}])(Qal|Ni|Niph|Pi|Piel|Pu|Pual|Hi|Hiph|Ho|Hoph|Htp|Hitp|Hithp|Hišt|Pol|Polel|Polal|Pilp|Peal|Pael|Haf|Aph|Itpe|Itpa)\.?(?=\s)/gu;
 
+/**
+ * 圣经以外的出处：死海古卷（1QS 4 3、4QInstr d 77 4、11QT 66 9、CD 9 16）、便西拉（Si 36:21）、穆拉巴阿特与马萨达文献、
+ * 陶片铭文（Lachish ost. 4:11）。这些反映第二圣殿时期及以后的用法，直译圣经时不拿来定义项。
+ */
+const EXTRA_BIBLICAL = String.raw`(?:\d{1,2}Q[\p{L}\d]*(?:\s[a-z])?(?:\s\d+){1,3}|CD\s\d+(?:\s\d+)?|Si\s\d+:\d+(?:[–-]\d+)?|(?:Mur|Mas|XHev|5/6Hev)[\p{L}\d]*(?:\s\d+){1,3}|\p{Lu}\p{Ll}+\sost\.\s\d+(?::\d+)?)`;
+
+/**
+ * 去掉义项里只靠圣经以外出处撑着的那一项（「lost item CD 9 16」整项去掉，连同前面的逗号、分号），
+ * 夹在圣经出处中间的（「Gn 30:31 ; CD 9 16」）也去掉；括号里只为它作注的连括号去掉。
+ */
+export function withoutExtraBiblical(text: string): string {
+  const item = new RegExp(`[,;][^,;—()]*?(?<![\\p{L}\\d])${EXTRA_BIBLICAL}\\s*(?=[,;.)]|$)`, 'gu');
+  // 剩下的（括号里的、项中间的）单去出处
+  const bare = new RegExp(`(?<![\\p{L}\\d])${EXTRA_BIBLICAL}`, 'gu');
+  // 括号里只是给圣经以外出处作注的（「f. Si 43:29」），连括号去掉
+  const note = new RegExp(`\\([^()\\d]*${EXTRA_BIBLICAL}[^()]*\\)`, 'gu');
+  return text.replace(note, '').replace(item, '').replace(bare, '')
+    .replace(/\(\s*[,;]?\s*\)/g, '').replace(/([,;])\s*([,;.])/g, '$2').replace(/^\s*[,;]\s*/, '');
+}
+
 /** senseText 最多给几个字。 */
 const SENSE_TEXT_CHARS = 260;
 
 /**
  * 列了本节出处的那个义项的全文（从义项标号到本节之后的下一个标号或词干名），不只简义：动词的支配格、介词搭配（with accus.、אֶל over、+ מִן from）
- * 与相邻义项的分界都在这里。义项前面有词干名时冠上（「Hi. 3. trust in ( בְּ ) …」）。去掉简义的包裹符号，260 字内。
+ * 与相邻义项的分界都在这里。义项前面有词干名时冠上（「Hi. 3. trust in ( בְּ ) …」）。去掉简义的包裹符号与圣经以外的出处（死海古卷、便西拉等），260 字内。
  * 找不到本节、本节出处前面没有义项标号（引在词形表里）时为 undefined。
  */
 export function senseText(html: string, bcvs: number[]): string | undefined {
@@ -206,7 +226,7 @@ export function senseText(html: string, bcvs: number[]): string | undefined {
   const nextStem = [...text.slice(end).matchAll(STEM)][0];
   const bounds = [next?.at, nextStem ? end + nextStem.index! : undefined].filter((at): at is number => at !== undefined && at - end <= SENSE_TEXT_CHARS);
   const stop = bounds.length > 0 ? Math.min(...bounds) : end + 80;
-  let body = text.slice(start, Math.max(stop, end)).replace(new RegExp(`[${OPEN}${CLOSE}]`, 'g'), '');
+  let body = withoutExtraBiblical(text.slice(start, Math.max(stop, end)).replace(new RegExp(`[${OPEN}${CLOSE}]`, 'g'), ''));
   body = body.replace(/\s+([,;.)])/g, '$1').replace(/\(\s+/g, '(').replace(/\s+/g, ' ').replace(/[\s—]+$/, '').trim();
   return clip(stem ? `${stem}. ${body}` : body, SENSE_TEXT_CHARS);
 }

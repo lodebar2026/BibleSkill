@@ -468,7 +468,7 @@ pnpm verify:passage            # 用真实 MCP client 在临时目录走一遍�
 |---|---|
 | `packages/core` | 经文引用、词 id、schema、工作文件存储、数据库读取、结构图编辑操作（`edit-ops.ts`）、调模型（`agent.ts`，`pnpm passage` 与编辑器共用） |
 | `packages/data-build` | 开放数据 → sqlite |
-| `packages/diagram` | 结构图页面：`src/assets/` 样式（限定在 `.bs-diagram` 里，构建时压平嵌套）与页面模板，`src/client/` 页面脚本（构建时用 esbuild 打包成一个 diagram.js；`mount.ts` 也以 `@bs/diagram/client` 供编辑器直接挂图） |
+| `packages/diagram` | 结构图页面：`src/assets/` 样式（限定在 `.bs-diagram` 里，构建时压平嵌套）与页面模板，`src/client/` 页面脚本（构建时用 esbuild 打包成一个 diagram.js；`mount.ts` 也以 `@bs/diagram/client` 供编辑器直接挂图；编辑器的 `apps/studio/web/dist/studio.js` 把它打包在里面，改了 `src/client/` 只重建本包时静态图变了、编辑器里还是旧的，要在仓库根目录 `pnpm build` 连编辑器一起重建，再重开编辑器） |
 | `packages/mcp-server` | MCP 工具与提交校验；编辑器的人工保存（`edit.ts`）、调扩展 MCP 工具（`ext-client.ts`） |
 | `packages/viewer` | 命令行：生成结构图（`--diagram`）、导入修改历史、迁移译文分段、词级对照补生成与词义统计（`pnpm alignment`） |
 | `apps/studio` | 结构图编辑器：`server/` Node 服务（接口、译读与对话的排队执行、会话与撤销、译本对照与词典的扩展调用），`web/` 前端（`src/panels/` 是右侧各页），`src-tauri/` macOS 外壳 |

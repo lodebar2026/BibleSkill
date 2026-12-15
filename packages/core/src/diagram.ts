@@ -643,6 +643,8 @@ function treeLayout(chipWords: Token[], syntax: Map<string, TokenSyntax>, isOT: 
  *   （徒 8:28 宾语 Ἠσαΐαν ｜ 同位语 τὸν προφήτην）。带冠词的分词、关系从句这类部分是定语，不拆；重复冠词带属格、介词短语
  *   而没有自己的中心词（冠词之外没有与它同格的名词、代词、形容词）的部分也是定语，不拆（徒 11:23 τὴν χάριν [τὴν] τοῦ θεοῦ）。
  * - 与所配成分隔开的同位语（8:38c 主语 ἀμφότεροι … 同位语 ὅ τε Φίλιππος καὶ ὁ εὐνοῦχος）配给主语块。
+ * - 同位结构第一部分的词有的已在前面的块里（16:1b 主语 μαθητής τις 被 ἦν ἐκεῖ 隔开，本块只剩 ὀνόματι Τιμόθεος ｜ υἱὸς …）：
+ *   同位语配给前面那块。
  * - 旧约同样按 Macula 的 Np-Appos 拆（创 7:16a 主语 הַבָּאִים ｜ 同位语 זָכָר וּנְקֵבָה מִכָּל־בָּשָׂר；4:9 הֶבֶל ｜ אָחִיךָ）；
  *   直属部分都是单词、没有分层的（יְהוָה אֱלֹהִים）不拆。冠词随名词，不另查有无中心词。
  */
@@ -688,11 +690,15 @@ function pairAppositives<T extends DiagramChip>(chips: T[], syntax: Map<string, 
     }
     const head = { ...chip, wordIds: parts[0].ids };
     out.push(head);
+    // 第一部分的中心词在前面别的块里（徒 16:1b 主语 μαθητής τις 被 ἦν ἐκεῖ 隔开，本块只剩修饰它的 ὀνόματι Τιμόθεος）：
+    // 同位语配给那一块，不配给剩下的修饰语
+    const firstPart = parts[0].key;
+    const earlier = out.slice(0, -1).find((other) => other.role !== 'conj' && other.wordIds.some((id) => syntax.get(id)?.path?.some((item) => `n${item.id}` === firstPart)));
     for (const part of parts.slice(1)) {
       const appos = { ...chip, role: 'appos' as const, wordIds: part.ids, fronted: undefined };
       delete appos.fronted;
       out.push(appos);
-      headOf.set(appos, head);
+      headOf.set(appos, earlier ?? head);
     }
   }
   const subjectChip = out.find((chip) => chip.role === 's');

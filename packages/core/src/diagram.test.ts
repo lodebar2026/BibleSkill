@@ -790,6 +790,24 @@ test('同位语：一个成分整个是 Macula 的同位结构（Np-Appos）时�
   assert.deepEqual(run(node(4, 'np', null, 'DetCL')).map((chip) => chip.role), ['v', 'o']);
 });
 
+test('同位语：同位结构第一部分的中心词被谓语隔在前面的块里（徒 16:1b 主语 μαθητής τις ｜ ὀνόματι Τιμόθεος ＝ υἱὸς …），同位语配给主语块', () => {
+  const surfaces: Array<[string, string]> = [['μαθητής', 'N-NSM'], ['τις', 'X-NSM'], ['ἦν', 'V-IAI-3S'], ['ἐκεῖ', 'ADV'],
+    ['ὀνόματι', 'N-DSN'], ['Τιμόθεος', 'N-NSM-P'], ['υἱὸς', 'N-NSM'], ['γυναικὸς', 'N-GSF']];
+  const tokens = surfaces.map(([surface, morph], i) => token(i + 1, surface, morph));
+  const c = node(1, 'cl', null, 'ClCl2');
+  const subject = node(2, 'np', 's', 'NP-CL');
+  const appos = node(3, 'np', null, 'Np-Appos');
+  const disciple = node(4, 'np', null, 'NpAdjp');
+  const named = node(5, 'cl', null, 'ADV-P');
+  const son = node(6, 'np', null, 'NPofNP');
+  const syntax = syntaxOf([[1, null, [c, subject, appos, disciple]], [2, null, [c, subject, appos, disciple]], [3, 'vc', [c]], [4, 'p', [c]],
+    [5, 'adv', [c, subject, appos, disciple, named]], [6, 'p', [c, subject, appos, disciple, named]], [7, null, [c, subject, appos, son]], [8, null, [c, subject, appos, son]]]);
+  const chips = buildDiagram({ title: '', isOT: false, tokens, morphExpansion: () => null, syntax, texts: [],
+    clauses: [clause('44007018a', 1, 8, { verbRange: 'n44007018003', subjectRange: 'n44007018001-n44007018002' })] }).clauses[0].chips;
+  assert.deepEqual(chips.map((chip) => `${chip.role}:${chip.wordIds.map((id) => Number(id.slice(-3))).join(',')}`), ['s:1,2', 'v:3', 'p:4', 'null:5,6', 'appos:7,8']);
+  assert.equal(chips[4].apposOf, 0);
+});
+
 test('同位语：旧约也按 Np-Appos 拆（创 7:16a 主语 הַבָּאִים ｜ 同位语 זָכָר וּנְקֵבָה מִכָּל־בָּשָׂר）；直属部分都是单词的 יְהוָה אֱלֹהִים 不拆', () => {
   const ot = (word: number, surface: string, morph: string, after = ' '): Token => ({
     ...token(word, surface, morph), id: `o01007016${String(word).padStart(3, '0')}1`, bcv: 1007016, after,

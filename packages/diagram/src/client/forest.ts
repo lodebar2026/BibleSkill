@@ -1,7 +1,7 @@
 /** 结构图：每个子句一行，按原文先后排，缩进 = 从属层级；引语框架、过渡句引出的从句排在母句那一行的行尾。 */
 import { renderBox } from './box.js';
 import { $, esc } from './dom.js';
-import { type Clause, D, byId, firstWord, formOf, kids, lastWord, mainline, poemMode, poemWords, words } from './model.js';
+import { type Clause, D, byId, descendants, firstWord, formOf, kids, lastWord, mainline, poemMode, poemWords, words } from './model.js';
 import { renderPoem } from './poetry/view.js';
 
 // 词数：旧约一个词可能由几个语素组成（לֵ־אמֹר），语素之间 after 为空
@@ -35,6 +35,43 @@ const besideMarker = (clause: Clause) => {
     .sort((a, b) => firstWord(a).localeCompare(firstWord(b)))[0] === clause);
 };
 
+/**
+ * 前置的从句 P 排在它的上层句 Q 之前，P 下面的从句 X 字面上却夹在 Q 里面（徒 16:19c ὅτι ἐξῆλθεν … 挂 19a ἰδόντες，
+ * 夹在主句 19b 的主语与谓语之间）：按首词排会把 X 排到 Q 下面，连回 P 的线要绕过 Q，看着像是 Q 的从句。
+ * 这时把 X 连同它下面的从句整组挪到 P 那一组的末尾、Q 之前；X 在 Q 里的位置仍由 Q 的占位符标出。
+ */
+function liftOutOfEncloser(ordered: Clause[]): void {
+  const ancestors = (clause: Clause): Clause[] => {
+    const parent = clause.parentId ? byId.get(clause.parentId) : undefined;
+    return parent ? [parent, ...ancestors(parent)] : [];
+  };
+  for (const clause of [...ordered]) {
+    const parent = clause.parentId ? byId.get(clause.parentId) : undefined;
+    if (!parent) {
+      continue;
+    }
+    const [from, at] = [ordered.indexOf(parent), ordered.indexOf(clause)];
+    const encloser = ancestors(parent).find((outer) => {
+      const index = ordered.indexOf(outer);
+      return index > from && index < at && firstWord(outer).localeCompare(firstWord(clause)) < 0 && lastWord(clause).localeCompare(lastWord(outer)) < 0;
+    });
+    if (!encloser) {
+      continue;
+    }
+    const group = new Set([clause.id, ...descendants(clause.id)]);
+    const moved = ordered.filter((item) => group.has(item.id));
+    const rest = ordered.filter((item) => !group.has(item.id));
+    // P 那一组：P 和它已排在 Q 之前的从句
+    const before = new Set([parent.id, ...descendants(parent.id)]);
+    let insertAt = rest.indexOf(parent) + 1;
+    while (insertAt < rest.length && before.has(rest[insertAt].id) && rest[insertAt] !== encloser) {
+      insertAt += 1;
+    }
+    rest.splice(insertAt, 0, ...moved);
+    ordered.splice(0, ordered.length, ...rest);
+  }
+}
+
 export function renderForest(): void {
   const forest = $('#forest');
   forest.classList.toggle('ot-forms', mainline && D.clauses.some((clause) => formOf(clause)));
@@ -46,6 +83,7 @@ export function renderForest(): void {
     ordered.push(clause);
   };
   sorted.filter((clause) => !clause.above).forEach(emit);
+  liftOutOfEncloser(ordered);
   // 原文里紧接着母句：两者之间的子句都嵌在母句里面（首词在母句末词之前，如 徒 8:7a 的 ⟨7b⟩），或已排在母句那一行。
   // 隔着别的子句时（如 徒 8:9d λέγων 前面是 9b、9c）照常另起一行，不打乱原文顺序
   const follows = (clause: Clause, parentBox: HTMLElement) => {

@@ -698,9 +698,11 @@ function treeLayout(chipWords: Token[], syntax: Map<string, TokenSyntax>, isOT: 
       for (let i = from; i <= to; i += 1) {
         indents[i] += 1;
       }
+      // 嵌入短语一头有标点、一头没有时，有标点的那头略强（新约逗号 +0.5，旧约按停顿重音），只断那一处，不必两头都断：
+      // 徒 16:14a τις γυνὴ ὀνόματι Λυδία, πορφυρόπωλις…，原先两头同级一起断成三行，现在断在逗号处成两行
       for (const at of [from - 1, to]) {
         if (at >= 0 && at < chipWords.length - 1 && pauses[at] !== PAUSE_JOINED) {
-          pauses[at] = boost(at, PAUSE_EMBED);
+          pauses[at] = boost(at, PAUSE_EMBED + Math.max(0, pauseAfter(chipWords[at], isOT)) / 10);
         }
       }
     }

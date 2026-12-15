@@ -982,3 +982,27 @@ test('不在树上的词：前一个成分是谓语、这个词不是动词时�
   assert.deepEqual(run('A-NSF'), ['s:1', 'v:2', 'p:3,4,5']);
   assert.deepEqual(run('CONJ'), ['s:1', 'v:2,3', 'p:4,5']);
 });
+
+test('块内折行：嵌入短语一头有逗号、一头没有时，逗号那头的停顿更强，只断那一处', () => {
+  // 徒 16:14a Καὶ τις γυνὴ ὀνόματι Λυδία, πορφυρόπωλις πόλεως Θυατείρων … ἤκουεν
+  const words = ['Καὶ', 'τις', 'γυνὴ', 'ὀνόματι', 'Λυδία', 'πορφυρόπωλις', 'πόλεως', 'Θυατείρων', 'ἤκουεν'];
+  const morphs = ['CONJ', 'X-NSF', 'N-NSF', 'N-DSN', 'N-NSF', 'N-NSF', 'N-GSF', 'N-GPN', 'V-IAI-3S'];
+  const tokens = words.map((surface, i) => token(i + 1, surface, morphs[i], i === 4 ? { after: ', ' } : {}));
+  const c = node(1, 'cl');
+  const subject = node(2, 'np', 's', 'NpNp');
+  const woman = node(3, 'np', null, 'DetNP');
+  const named = node(4, 'cl', null, 'ADV-S');
+  const seller = node(5, 'np', null, 'NpNp');
+  const syntax = syntaxOf([
+    [1, null, [c]], [2, null, [c, subject, woman]], [3, null, [c, subject, woman]], [4, 'adv', [c, subject, woman, named]],
+    [5, 's', [c, subject, woman, named]], [6, null, [c, subject, seller]], [7, null, [c, subject, seller]], [8, null, [c, subject, seller]],
+    [9, 'v', [c]],
+  ]);
+  const data = buildDiagram({ title: '', isOT: false, clauses: [clause('44016014a', 1, 9, { verbRange: 'n44007018009', subjectRange: 'n44007018002-n44007018008' })],
+    texts: [], tokens, morphExpansion: () => null, syntax });
+  const chip = data.clauses[0].chips.find((item) => item.role === 's')!;
+  const at = (surface: string) => chip.pauses![chip.wordIds.indexOf(tokens[words.indexOf(surface)].id)];
+  assert.ok(at('γυνὴ') >= PAUSE_EMBED);
+  assert.ok(at('Λυδία') > at('γυνὴ'));
+  assert.ok(at('Λυδία') < PAUSE_COORD);
+});

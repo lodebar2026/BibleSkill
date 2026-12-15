@@ -1031,9 +1031,17 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     const pathOf = (range: string | null, own: Token[]) => input.syntax?.get([...idsInRange(range, own)][0] ?? '')?.path;
     const path = pathOf(clause.verbRange, wordsOf.get(clause.id) ?? []);
     const parentPath = pathOf(parent.verbRange, wordsOf.get(parent.id) ?? []);
-    const at = path ? path.map((node) => node.cls).lastIndexOf('cl') : -1;
+    let at = path ? path.map((node) => node.cls).lastIndexOf('cl') : -1;
     if (!path || !parentPath || at < 0) {
       return null;
+    }
+    // 引导词另成一层的（徒 16:19c ὅτι ἐξῆλθεν …：外层 that-VP 带 ὅτι、角色 o，内层 V-S 没有角色）：
+    // 谓词所在子句结点没有角色、外面紧包着的子句结点又整个落在本句里时，角色取外层。
+    // 外层是 sub-CL（ὡς、εἰ 等引出的状语从句）的不取：Macula 常把它标成 o（16:15a ὡς δὲ ἐβαπτίσθη、18:15a εἰ δὲ ζητήματά ἐστιν）
+    const ownIds = new Set((wordsOf.get(clause.id) ?? []).map((word) => word.id));
+    while (!path[at].role && at > 0 && path[at - 1].cls === 'cl' && path[at - 1].rule !== 'sub-CL'
+      && [...covered?.get(path[at - 1].id) ?? []].every((id) => ownIds.has(id))) {
+      at -= 1;
     }
     const role = path[at].role;
     const above = path.slice(0, at).map((node) => node.cls).lastIndexOf('cl');

@@ -619,6 +619,33 @@ test('论元子句：徒 8:30b αὐτοῦ ἀναγινώσκοντος … �
   assert.equal(data.clauses.find((item) => item.id === '44007018a')!.wireLabel, null);
 });
 
+test('论元子句：引导词另成一层（徒 16:19c ὅτι ἐξῆλθεν …，外层 that-VP 是 o、内层 V-S 没有角色），仍标「宾语」', () => {
+  // ἰδόντες ὅτι ἐξῆλθεν ἡ ἐλπίς（短语树照抄 Macula，略去无关成分）
+  const surfaces: Array<[string, string]> = [['ἰδόντες', 'V-2AAP-NPM'], ['ὅτι', 'CONJ'], ['ἐξῆλθεν', 'V-2AAI-3S'], ['ἡ', 'T-NSF'], ['ἐλπὶς', 'N-NSF']];
+  const tokens = surfaces.map(([surface, morph], i) => token(i + 1, surface, morph));
+  const seeing = node(1, 'cl', 'adv', 'ClCl');
+  const that = node(2, 'cl', 'o', 'that-VP');
+  const went = node(3, 'cl', null, 'V-S');
+  const hope = node(4, 'np', 's', 'DetNP');
+  const syntax = syntaxOf([[1, 'v', [seeing]], [2, null, [seeing, that]], [3, 'v', [seeing, that, went]], [4, null, [seeing, that, went, hope]], [5, null, [seeing, that, went, hope]]]);
+  const texts: ClauseText[] = [{ bcv: 44007018, sub: 'a', translationSpan: 1, formatted: JSON.stringify([{ text: '看见' }]), paraTitle: null,
+    renderings: [{ tokens: 'n44007018001', zh: '看见' }], alternatives: [], sources: ['ai'], version: 0, literalness: 3 }];
+  const data = buildDiagram({ title: '', isOT: false, tokens, morphExpansion: () => null, syntax, texts, clauses: [
+    clause('44007018a', 1, 1, { verbRange: 'n44007018001' }),
+    clause('44007018b', 2, 5, { parentId: '44007018a', modifies: 'n44007018001', verbRange: 'n44007018003', subjectRange: 'n44007018004-n44007018005' }),
+  ] });
+  const c = data.clauses.find((item) => item.id === '44007018b')!;
+  assert.equal(`${c.link}|${c.wireLabel}`, '作“看见”的宾语|宾语');
+  // 外层是 sub-CL（ὡς、εἰ 引出的状语从句，Macula 有时也标 o）：不取外层的角色
+  const sub = node(2, 'cl', 'o', 'sub-CL');
+  const adverbial = syntaxOf([[1, 'v', [seeing]], [2, null, [seeing, sub]], [3, 'v', [seeing, sub, went]], [4, null, [seeing, sub, went, hope]], [5, null, [seeing, sub, went, hope]]]);
+  const other = buildDiagram({ title: '', isOT: false, tokens, morphExpansion: () => null, syntax: adverbial, texts, clauses: [
+    clause('44007018a', 1, 1, { verbRange: 'n44007018001' }),
+    clause('44007018b', 2, 5, { parentId: '44007018a', modifies: 'n44007018001', verbRange: 'n44007018003', subjectRange: 'n44007018004-n44007018005' }),
+  ] }).clauses.find((item) => item.id === '44007018b')!;
+  assert.equal(other.wireLabel, null);
+});
+
 test('定语与引文：徒 8:32b ἣν ἀνεγίνωσκεν 在名词短语里，标「定语」；αὕτη· 引出的经文 32c ὡς πρόβατον … ἤχθη 标「引语」，同一主干上的后续句（33b τὴν γενεὰν … διηγήσεται）也是引语，不算定语', () => {
   // 徒 8:32 ἡ δὲ περιοχὴ τῆς γραφῆς ἣν ἀνεγίνωσκεν ἦν αὕτη· ὡς πρόβατον … ἤχθη …；33b τὴν γενεὰν αὐτοῦ τίς διηγήσεται（短语树照抄 Macula，略去无关成分）
   const surfaces: Array<[string, string]> = [

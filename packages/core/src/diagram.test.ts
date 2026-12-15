@@ -941,3 +941,44 @@ test('待复核：review 带模型的理由与推翻的检查（框头悬停显�
   assert.equal(reviewed.review, null);
   assert.equal(reviewed.records[0].tag, '不同于 Macula');
 });
+
+test('承前省略动词的并列句：徒 16:11b εὐθυδρομήσαμεν εἰς Σαμοθρᾴκην, 11c τῇ δὲ ἐπιούσῃ εἰς Νέαν πόλιν，11c 的时态随 11b、成分按它自己的子句结点；前句是分词时不算', () => {
+  const surfaces: Array<[string, string]> = [['εὐθυδρομήσαμεν', 'V-AAI-1P'], ['εἰς', 'PREP'], ['Σαμοθρᾴκην,', 'N-ASF-L'],
+    ['τῇ', 'T-DSF'], ['δὲ', 'CONJ'], ['ἐπιούσῃ', 'V-PAP-DSF'], ['εἰς', 'PREP'], ['Νέαν', 'A-ASF'], ['πόλιν', 'N-ASF']];
+  const tokens = surfaces.map(([surface, morph], i) => token(i + 1, surface, morph));
+  // 短语树照抄 Macula：CLaCL 下 11b 是 ADV-V-ADV，δέ 挂在无类结点上，11c 是 ADV-ADV
+  const top = node(1, 'cl', null, 'CLaCL');
+  const first = node(2, 'cl', null, 'ADV-V-ADV');
+  const pp1 = node(3, 'pp', 'adv', 'PrepNp');
+  const rest = node(4, null, null, null);
+  const gapped = node(5, 'cl', null, 'ADV-ADV');
+  const day = node(6, 'cl', 'adv', 'DetCL');
+  const pp2 = node(7, 'pp', 'adv', 'PrepNp');
+  const syntax = syntaxOf([[1, 'v', [top, first]], [2, null, [top, first, pp1]], [3, null, [top, first, pp1]],
+    [4, null, [top, rest, gapped, day]], [5, null, [top, rest]], [6, 'v', [top, rest, gapped, day]],
+    [7, null, [top, rest, gapped, pp2]], [8, null, [top, rest, gapped, pp2]], [9, null, [top, rest, gapped, pp2]]]);
+  const run = (morph: string) => buildDiagram({ title: '', isOT: false, morphExpansion: () => null, syntax, texts: [],
+    tokens: tokens.map((item, i) => (i === 0 ? { ...item, morph } : item)),
+    clauses: [clause('44007018a', 1, 3, { verbRange: 'n44007018001' }), clause('44007018b', 4, 9)] }).clauses[1];
+  const gap = run('V-AAI-1P');
+  assert.equal(gap.gapFrom, '44007018a');
+  assert.equal(gap.ntForm, 'aor-ind');
+  assert.deepEqual(gap.chips.map((chip) => `${chip.role}:${chip.wordIds.map((id) => Number(id.slice(-3))).join(',')}`), ['adv:4,5,6', 'adv:7,8,9']);
+  const participle = run('V-AAP-NPM');
+  assert.equal(participle.gapFrom, null);
+  assert.equal(participle.ntForm, null);
+});
+
+test('不在树上的词：前一个成分是谓语、这个词不是动词时随后一个成分（徒 16:12b ἐστὶν πρώτη μερίδος：NA28 的 πρώτη SBL 作 πρώτης，属表语）；连词仍随前一个', () => {
+  const surfaces: Array<[string, string]> = [['ἥτις', 'R-NSF'], ['ἐστὶν', 'V-PAI-3S'], ['πρώτη', 'A-NSF'], ['μερίδος', 'N-GSF'], ['πόλις', 'N-NSF']];
+  const tokens = surfaces.map(([surface, morph], i) => token(i + 1, surface, morph));
+  const c = node(1, 'cl', null, 'S-VC-P');
+  const p = node(2, 'np', 'p', 'NPofNP');
+  const syntax = syntaxOf([[1, 's', [c]], [2, 'vc', [c]], [4, null, [c, p]], [5, null, [c, p]]]);
+  const run = (morph: string) => buildDiagram({ title: '', isOT: false, morphExpansion: () => null, syntax, texts: [],
+    tokens: tokens.map((item, i) => (i === 2 ? { ...item, morph } : item)),
+    clauses: [clause('44007018a', 1, 5, { verbRange: 'n44007018002', subjectRange: 'n44007018001' })] }).clauses[0].chips
+    .map((chip) => `${chip.role}:${chip.wordIds.map((id) => Number(id.slice(-3))).join(',')}`);
+  assert.deepEqual(run('A-NSF'), ['s:1', 'v:2', 'p:3,4,5']);
+  assert.deepEqual(run('CONJ'), ['s:1', 'v:2,3', 'p:4,5']);
+});

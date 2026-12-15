@@ -231,6 +231,8 @@ export type DiagramClause = {
   type: string;
   /** 新约：谓语动词的时态与语气，如 `aor-ind`；没有动词谓语时为 null。 */
   ntForm: string | null;
+  /** 新约：承前省略动词的并列句（徒 16:11c、12a 承 11b 的 εὐθυδρομήσαμεν），动词所在的那一句；ntForm 取那个动词。其余为 null。 */
+  gapFrom: string | null;
   chips: DiagramChip[];
   /** 连线起点（本句首词）与终点（母句中被修饰的词；修饰一段时取首词）。 */
   fromWordId: string;
@@ -516,13 +518,79 @@ function nodeWords(syntax: Map<string, TokenSyntax>): Map<number, Set<string>> {
 }
 
 /**
+ * 没有动词、也没有主语的子句在短语树上的子句结点：覆盖本句词最多的 cl 结点，一样多时取最深的
+ * （徒 16:11c τῇ δὲ ἐπιούσῃ εἰς Νέαν πόλιν 是 ADV-ADV，δέ 在它外面；12a κἀκεῖθεν εἰς Φιλίππους 的 ADV-ADV 里还套着 12b 的关系从句）。
+ * 返回结点所在的祖先链与位置；没有时为 null。
+ */
+function ownClauseNode(words: Token[], syntax: Map<string, TokenSyntax>, covered: Map<number, Set<string>>): { path: SyntaxNode[]; index: number } | null {
+  // 句首连词（δέ、καί）常挂在并列结点上，不在子句结点里，不算
+  const inClause = new Set(words.filter((word) => !isConjunction(word, false) && !isConjunction(word, true)).map((word) => word.id));
+  let best: { path: SyntaxNode[]; index: number } | null = null;
+  let size = 0;
+  for (const word of words) {
+    const path = syntax.get(word.id)?.path ?? [];
+    path.forEach((node, index) => {
+      const count = [...covered.get(node.id) ?? []].filter((id) => inClause.has(id)).length;
+      if (node.cls === 'cl' && (count > size || (count === size && best && index > best.index))) {
+        best = { path, index };
+        size = count;
+      }
+    });
+  }
+  return best;
+}
+
+/**
+ * 承前省略动词的并列句（gapping）：本句没有动词，短语树上与前面最近一个有限定动词的同级句并列
+ * （徒 16:11b εὐθυδρομήσαμεν εἰς Σαμοθρᾴκην, 11c τῇ δὲ ἐπιούσῃ εἰς Νέαν πόλιν, 12a κἀκεῖθεν εἰς Φιλίππους：
+ * Macula 把 11c、12a 两个 ADV-ADV 与 11b 放在同一个 CLaCL 下）。返回动词所在的那一句；不是时为 null。
+ * 两句的子句结点往上到共同祖先之间只经过子句或无类的并列结点；共同祖先就是那一句动词的子句结点时，本句是它的成分，不算。
+ */
+function gapSource(clause: ClauseEntity, clauses: ClauseEntity[], wordsOf: Map<string, Token[]>, syntax: Map<string, TokenSyntax>,
+  covered: Map<number, Set<string>>): ClauseEntity | null {
+  if (clause.verbRange) {
+    return null;
+  }
+  const own = ownClauseNode(wordsOf.get(clause.id) ?? [], syntax, covered);
+  const source = clauses.filter((item) => item.parentId === clause.parentId && item.verbRange && item.lastWordId < clause.firstWordId)
+    .sort((a, b) => a.firstWordId.localeCompare(b.firstWordId)).at(-1);
+  if (!own || !source) {
+    return null;
+  }
+  // 只认限定动词：前面是分词、不定式时（徒 18:18c ἀποταξάμενος 后的 18d καὶ σὺν αὐτῷ …，省的是母句 ἐξέπλει），多半不是承它省略
+  const verbId = [...idsInRange(source.verbRange, wordsOf.get(source.id) ?? [])][0] ?? '';
+  const mood = greekMorph(wordsOf.get(source.id)?.find((word) => word.id === verbId)?.morph ?? '').mood;
+  if (!mood || mood === 'ptcp' || mood === 'inf') {
+    return null;
+  }
+  const verbPath = syntax.get(verbId)?.path;
+  const verbNode = verbPath?.map((node) => node.cls).lastIndexOf('cl') ?? -1;
+  if (!verbPath || verbNode < 0) {
+    return null;
+  }
+  let common = 0;
+  while (common <= own.index && common < verbPath.length && own.path[common].id === verbPath[common].id) {
+    common += 1;
+  }
+  // common：第一个不同的位置；共同祖先在 common - 1
+  if (common === 0 || common - 1 >= verbNode || common - 1 >= own.index) {
+    return null;
+  }
+  const between = own.path.slice(common, own.index);
+  return between.every((node) => node.cls === 'cl' || !node.cls) ? source : null;
+}
+
+/**
  * 每个词归入哪个成分：谓语（名词句没有谓语时取主语）所在的子句结点 C（Macula class=cl）下的直属成分各成一组，角色取 Macula 的 role；
- * 不在 C 之下的词（前置的冠词、悬垂话题）取整个落在本子句里、又不含 C 的最高短语成组。谓语、主语都不在树上时返回 null。
+ * 不在 C 之下的词（前置的冠词、悬垂话题）取整个落在本子句里、又不含 C 的最高短语成组。
+ * 谓语、主语都没有（承前省略动词的并列句）时取 ownClauseNode；都找不到时返回 null。
  */
 function constituentsOf(words: Token[], verbId: string | undefined, syntax: Map<string, TokenSyntax>, covered: Map<number, Set<string>>):
   Array<{ key: string; role: ChipRole | null }> | null {
-  const verbPath = verbId ? syntax.get(verbId)?.path : undefined;
-  const cIndex = verbPath ? verbPath.map((node) => node.cls).lastIndexOf('cl') : -1;
+  const anchored = verbId ? syntax.get(verbId)?.path : undefined;
+  const own = anchored ? null : ownClauseNode(words, syntax, covered);
+  const verbPath = anchored ?? own?.path;
+  const cIndex = own ? own.index : verbPath ? verbPath.map((node) => node.cls).lastIndexOf('cl') : -1;
   if (!verbPath || cIndex < 0) {
     return null;
   }
@@ -545,9 +613,17 @@ function constituentsOf(words: Token[], verbId: string | undefined, syntax: Map<
     const outer = own.path.find((node) => !aboveClause.has(node.id) && [...covered.get(node.id) ?? []].every((id) => inClause.has(id)));
     return outer ? { key: `n${outer.id}`, role: roleOf(outer.role) } : { key: `w${word.id}`, role: roleOf(own.role) };
   });
-  // 不在树上的词（NA28 有而 SBL 没有，如 7:43 的 [ὑμῶν]）随前一个成分，句首的随后一个
-  return groups.map((group, index) => group ?? groups.slice(0, index).reverse().find(Boolean) ?? groups.slice(index).find(Boolean)
-    ?? { key: `w${words[index].id}`, role: null });
+  // 不在树上的词（NA28 有而 SBL 没有，如 7:43 的 [ὑμῶν]）随前一个成分，句首的随后一个；
+  // 前一个是谓语、这个词又不是动词、连词、小品词、副词时随后一个（徒 16:12b ἐστὶν πρώτη μερίδος …：NA28 的 πρώτη SBL 作 πρώτης，属表语，不属谓语）
+  return groups.map((group, index) => {
+    if (group) {
+      return group;
+    }
+    const before = groups.slice(0, index).reverse().find(Boolean);
+    const after = groups.slice(index).find(Boolean);
+    const toNext = before?.role === 'v' && after && !/^(V|CONJ|PRT|ADV)/.test(words[index].morph);
+    return (toNext ? after : before ?? after) ?? { key: `w${words[index].id}`, role: null };
+  });
 }
 
 /** 子句、或带冠词的子句（τοῦ λαλοῦντος…）：块内自成一行、缩进一级。 */
@@ -1226,6 +1302,9 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     const container = parent ? containerOf(clause, input.clauses) : undefined;
     const slot = container && container.id === parent!.id && !modifiesVerb(clause.id, container) ? slotsOf.get(container.id)?.find((item) => item.clauseIds.includes(clause.id)) : undefined;
     const verbWord = words[[...idsInRange(clause.verbRange, own)][0] ?? ''];
+    // 承前省略动词的并列句：时态、语气随前句的动词，叙事主线上照样接主线
+    const gap = !isOT && input.syntax && covered ? gapSource(clause, input.clauses, wordsOf, input.syntax, covered) : null;
+    const formWord = gap ? words[[...idsInRange(gap.verbRange, wordsOf.get(gap.id) ?? [])][0] ?? ''] : verbWord;
 
     const text = textByKey.get(clause.id);
     const segments = text ? parseFormatted(text.formatted) : [];
@@ -1290,7 +1369,8 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
       status: clause.status,
       review: clause.status === 'needs-review' ? { seedDiff: clause.seedDiff, reasons: clause.reviewReasons ?? [] } : null,
       type: clause.type,
-      ntForm: !isOT && verbWord?.tense && verbWord.mood ? `${verbWord.tense}-${verbWord.mood}` : null,
+      ntForm: !isOT && formWord?.tense && formWord.mood ? `${formWord.tense}-${formWord.mood}` : null,
+      gapFrom: gap?.id ?? null,
       chips: placeSlots(chipsOf(clause, own, isOT, input.syntax, covered), own, slotsOf.get(clause.id) ?? [], clause.id,
         (id) => modifiesOf.get(id) ?? null),
       fromWordId: clause.firstWordId,

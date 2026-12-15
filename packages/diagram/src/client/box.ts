@@ -16,7 +16,8 @@ function header(clause: Clause, form: string | null): string {
     return mood === 'inf' || mood === 'ptcp' ? `${TENSE_ZH[tense]}${MOOD_ZH[mood]}` : `${TENSE_ZH[tense]}·${MOOD_ZH[mood]}`;
   };
   const typeBadge = !form ? '' : D.isOT ? `<span class="ty" title="${esc(FORM_ZH[form])}">${esc(clause.type)}</span>${marks}`
-    : `<span class="ty" title="谓语动词的时态与语气">${esc(ntBadge())}</span>${marks}`;
+    : clause.gapFrom ? `<span class="ty gap" title="${esc(`动词承 ${clauseNo(clause.gapFrom)} 省略，时态与语气随那个动词`)}">${esc(ntBadge())}（承前）</span>${marks}`
+      : `<span class="ty" title="谓语动词的时态与语气">${esc(ntBadge())}</span>${marks}`;
   const status = (clause.status === 'ambiguous' ? '<span class="st ambiguous">有歧义</span>' : clause.status === 'needs-review' ? `<span class="st needs-review" title="${esc(reviewTitle(clause))}">待复核</span>` : '')
     + (clause.compare?.length ? `<span class="st compare" title="${esc(['对照纠错里还没处理的差异（编辑器「对照」页逐条处理）：', ...clause.compare].join('\n'))}">对照有异</span>` : '');
   // 有译注（整句的说明、补词与译法的 note）时框头标「注」，点一下展开或收起详情（同「详情」按钮）

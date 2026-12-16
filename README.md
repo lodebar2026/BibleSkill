@@ -248,6 +248,8 @@ macOS 桌面应用，`scripts/install.sh` 在装了 Rust（cargo）时构建并�
 
 入参都用 `range`（如 `创 1:1-5`、`John 3`），schema 写得宽松，校验在工具内部进行：校验失败作为工具错误返回，模型能照着改。
 
+三个 `build_*_briefing` 返回分节文本而不是 JSON，比 JSON 省约四分之一字数（创 42:1-17 翻译 briefing 5.2 万 → 4.0 万字符，连同精简 `history`）：每个字段一节 `## 字段名`（单行的值写在节名后），`clauses`、`existingClauses` 写成 TSV（最后一列「其他」是其余字段的 JSON，空值省去），`terms` 等对象列表一行一个 JSON，字符串里的二级以下标题往下压一层（见 `packages/mcp-server/src/briefing-text.ts`）。这几个工具的定义带 `_meta: {"anthropic/maxResultSizeChars": 200000}`：Claude Code 默认把超过 5 万字符的工具结果存成文件让模型分几轮读回，声明后整份直接返回。
+
 ## 存储
 
 ### 只读数据库 `data/bible.sqlite`

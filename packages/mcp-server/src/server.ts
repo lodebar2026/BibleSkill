@@ -11,6 +11,7 @@ import { BibleDb, HISTORY_ORIGINS, WorkFileStore, findBookByName, parseCompariso
 import { z } from 'zod';
 import { optionalBoolean, optionalString, resolveArray, resolveRange } from './args.js';
 import { connectExt, workdirServer, type ExtClient } from './ext-client.js';
+import { briefingText } from './briefing-text.js';
 import { briefingGlosses, fullArticle, ruleResources, type BriefingGlosses } from './ext-lexicon.js';
 import { senseExcerpt, senseText } from './citation-sense.js';
 import { buildComparisonBriefing, comparisonReport, setComparisonStatus, submitComparison } from './compare.js';
@@ -128,6 +129,11 @@ function json(payload: unknown) {
   return { content: [{ type: 'text' as const, text: JSON.stringify(payload) }] };
 }
 
+/** briefing 用分节文本（briefing-text.ts），比 JSON 省字数。 */
+function sections(payload: Record<string, unknown>) {
+  return { content: [{ type: 'text' as const, text: briefingText(payload) }] };
+}
+
 function text(value: string) {
   return { content: [{ type: 'text' as const, text: value }] };
 }
@@ -185,7 +191,7 @@ server.registerTool('build_analysis_briefing', {
   inputSchema: loose({ range, disputes }),
   annotations: { readOnlyHint: true },
   _meta: LARGE_RESULT,
-}, async (args) => json(await buildAnalysisBriefing(getDeps(), resolveRange(args), { disputes: optionalBoolean(args, 'disputes') })));
+}, async (args) => sections(await buildAnalysisBriefing(getDeps(), resolveRange(args), { disputes: optionalBoolean(args, 'disputes') })));
 
 server.registerTool('submit_clause_analysis', {
   description:
@@ -204,7 +210,7 @@ server.registerTool('build_translation_briefing', {
   inputSchema: loose({ range, disputes }),
   annotations: { readOnlyHint: true },
   _meta: LARGE_RESULT,
-}, async (args) => json(await buildTranslationBriefing(getDeps(), resolveRange(args), { disputes: optionalBoolean(args, 'disputes') })));
+}, async (args) => sections(await buildTranslationBriefing(getDeps(), resolveRange(args), { disputes: optionalBoolean(args, 'disputes') })));
 
 server.registerTool('submit_translation', {
   description:
@@ -326,7 +332,7 @@ server.registerTool('build_comparison_briefing', {
   inputSchema: loose({ range, projects: z.any().optional(), versions: z.any().optional() }),
   annotations: { readOnlyHint: true },
   _meta: LARGE_RESULT,
-}, async (args) => json(await buildComparisonBriefing(getDeps(), resolveRange(args), {
+}, async (args) => sections(await buildComparisonBriefing(getDeps(), resolveRange(args), {
   projects: listArg((args as Record<string, unknown>).projects),
   versions: listArg((args as Record<string, unknown>).versions),
 })));

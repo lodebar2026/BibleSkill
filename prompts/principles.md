@@ -45,6 +45,7 @@
 
 ## 数据与查询
 
+- briefing 是分节文本：每个字段一节，`## 字段名`（单行的值直接写在后面，如 `## task: translate`），对象里的字段写成 `键: 值` 或 `### 键`。文中说的 `approach`、`disputes.enabled` 等就是这些节和键。`tokens`、`clauses`、`existingClauses` 是 TSV 表（第一行是列名，空格子即没有这一项，如主句没有 `parentId`），最后一列「其他」是这一行其余字段的 JSON；`terms` 等对象列表一行一个 JSON。
 - 逐词数据中的 `gloss` 是 STEPBible 的英文语境译词，`zh` 是 Macula 机器对齐的中文简义，均为**参考**，不是定译；词义以 briefing `terms` 里的词典为准。工作目录配置了学术词典时只用学术词典（`lexiconSense`、`lexicons`）：翻译 briefing 不给 UBS 中文词典、`zh` 与英文 `gloss`（学术词典里没有这个词时才给 `ubs`），`lookup_lexicon` 也不给 UBS 与 STEPBible 简明词典，不要另去查它们。没有学术词典时用 UBS 中文词典（`ubs`），`zh` 最次。词典按功能给的释义（“greetings”“farewell”“问候”）说的是套语的作用，不是词义，第 1–3 档不拿来作译词（见 translate-task.md 的“套语照词义译”）。UBS 中文词典（Louw-Nida 体系）按意义对等编写，用来判断义项；第 1–3 档的译词要在这个义项里取最直译的说法（见 translate-task.md 的“判断义项和选译词是两步”）。
 - 需要更完整的词义时：配置了学术词典的按 briefing 的 `lexiconTool` 调扩展工具，一次只查一部词典的释义，不取整篇词条（BDAG 一条可达十万字）；没有学术词典的用 `lookup_lexicon`（UBS 中文词典 + STEPBible 简明词典）。
 - 先用足 briefing 已给出的数据（`terms` 的 `lexiconSense` / `lexicons`，没有学术词典时的 `ubs`、`gloss` 与 `zh`、术语表与既有译法）。查询只在 briefing 不足以判断时做：词义拿不准、要给争议找依据（开启争议时）、关键词没有术语表条目且各处释义不一致。术语表已有 `locked` / `preferred` 的词、常见虚词与高频词不查；同一个 Strong 号只查一次。

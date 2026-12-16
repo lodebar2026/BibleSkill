@@ -500,6 +500,10 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
         for (let j = 0; j < item.length; j += 1) markG(end + j, word.id, morph.participle ? '分词' : '不定式');
       }
     }
+    // 新约状语分词前面补出的原因、让步、条件连词（徒 16:27「因为他以为」的 νομίζων）：原文真有 γάρ、ὅτι 等连词时，第 1 步已把它对上，这里只认还空着的
+    if (morph.testament === 'nt' && morph.participle) {
+      back(word.id, runs[0][0], ['因为', '既然', '虽然', '尽管', '如果', '若是', '倘若'], '分词');
+    }
     // 连接未完成式表目的：「好让」「好叫」「以便」记为意愿式（创 30:3「好让她生在我膝上」）
     const purposed = morph.conjunctive && (back(word.id, runs[0][0], ['好让', '好叫', '好使', '以便'], '意愿式') || back(word.id, runs[0][0], ['让', '叫'], '意愿式'));
     // 将来的「要」「将」：紧挨着或隔着状语（「你要用肚子行走」），往前找到句读为止；只认限定动词

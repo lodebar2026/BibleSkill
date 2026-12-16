@@ -8,6 +8,7 @@
 import { routeOf, type BgPlace } from '@bs/core/background';
 import { esc } from '../dom.js';
 import { basemapSvg, mercX, mercY } from './basemap.js';
+import { bindGestures } from './gestures.js';
 import { bindLinks, cleanHtml, entityChip, verseChips } from './html.js';
 import { bg, onBg } from './store.js';
 
@@ -124,14 +125,21 @@ export class MapView {
 
   private bindPointer(): void {
     let drag: { x: number; y: number; tx: number; ty: number; moved: boolean } | null = null;
-    this.svg.addEventListener('wheel', (event) => {
-      event.preventDefault();
-      const rect = this.svg.getBoundingClientRect();
-      this.zoom(Math.exp(-event.deltaY * 0.002), { x: event.clientX - rect.left, y: event.clientY - rect.top });
-    }, { passive: false });
     this.svg.addEventListener('pointerdown', (event) => {
-      if (event.button !== 0) return;
+      if (event.button !== 0 || !event.isPrimary) return;
       drag = { x: event.clientX, y: event.clientY, tx: this.view.tx, ty: this.view.ty, moved: false };
+    });
+    // 捏合、滚轮缩放，触控板双指滑动平移；触屏第二指按下时停掉单指拖动（见 gestures.ts）
+    bindGestures(this.svg, {
+      zoom: (factor, at) => this.zoom(factor, at),
+      pan: (dx, dy) => {
+        this.view = { ...this.view, tx: this.view.tx + dx, ty: this.view.ty + dy };
+        this.render();
+      },
+      onPinchStart: () => {
+        drag = null;
+        this.svg.classList.remove('dragging');
+      },
     });
     addEventListener('pointermove', (event) => {
       if (!drag) return;

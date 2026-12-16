@@ -6,6 +6,7 @@
 import type { BgEra, BgEvent } from '@bs/core/background';
 import { esc } from '../dom.js';
 import { getPref, setPref } from '../prefs.js';
+import { bindGestures } from './gestures.js';
 import { bg, onBg } from './store.js';
 
 const LANE_H = 15;
@@ -79,19 +80,27 @@ export class Timeline {
 
   private bindPointer(): void {
     let drag: { x: number; domain: [number, number] } | null = null;
-    this.svg.addEventListener('wheel', (event) => {
-      event.preventDefault();
-      const rect = this.svg.getBoundingClientRect();
-      const [a, b] = this.domain;
-      const at = a + ((event.clientX - rect.left) / rect.width) * (b - a);
-      const f = Math.exp(event.deltaY * 0.002);
-      const span = Math.max(10, Math.min(6000, (b - a) * f));
-      const ratio = (at - a) / (b - a);
-      this.domain = [at - span * ratio, at + span * (1 - ratio)];
-      this.render();
-    }, { passive: false });
+    // 捏合、滚轮按光标处缩放，触控板横滑平移；竖滑留给面板滚动（见 gestures.ts）
+    bindGestures(this.svg, {
+      horizontalOnly: true,
+      zoom: (factor, at) => {
+        const [a, b] = this.domain;
+        const ratio = at.x / (this.svg.clientWidth || 1);
+        const year = a + ratio * (b - a);
+        const span = Math.max(10, Math.min(6000, (b - a) / factor));
+        this.domain = [year - span * ratio, year + span * (1 - ratio)];
+        this.render();
+      },
+      pan: (dx) => {
+        const [a, b] = this.domain;
+        const shift = (dx / (this.svg.clientWidth || 1)) * (b - a);
+        this.domain = [a - shift, b - shift];
+        this.render();
+      },
+      onPinchStart: () => { drag = null; },
+    });
     this.svg.addEventListener('pointerdown', (event) => {
-      if ((event.target as Element).closest('[data-event]')) return;
+      if ((event.target as Element).closest('[data-event]') || !event.isPrimary) return;
       drag = { x: event.clientX, domain: this.domain };
       this.svg.setPointerCapture(event.pointerId);
     });

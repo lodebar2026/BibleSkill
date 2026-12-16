@@ -119,6 +119,8 @@ const READ_TOOLS = new Set(['read_file', 'view_file', 'Read']);
  * - agy 把太长的工具返回存成 brain/<会话>/.system_generated/steps/<步号>/output.txt，让模型分次读；步号就是那次工具调用的 id。
  *   给了 stepTool（id → 那次调用的「动作：对象」）时写成「读工具输出：取翻译资料「尼 2:1-10」」，ByteOffset 不为 0 是续读，标「续，45 KB 起」；
  *   查不到时写「读工具输出：第 12 步」
+ * - claude 把太长的工具返回存成 ~/.claude/projects/<项目>/<会话>/tool-results/<工具调用 id>.json（或 .txt），同样写「读工具输出：取翻译资料「创 42:1-17」」，
+ *   分段读时带行号；查不到那次调用时写「读工具输出：超长输出」
  * - 其他读文件写相对工作目录的路径；只有一个参数的工具只写参数值；多个参数照 toolArgsSummary。
  */
 export function toolCallLine(name: string, input: unknown, workdir?: string, stepTool?: (id: string) => string | undefined): string {
@@ -136,6 +138,11 @@ export function toolCallLine(name: string, input: unknown, workdir?: string, ste
       const more = file.byteOffset ? `（续，${Math.round(file.byteOffset / 1024)} KB 起）` : '';
       return `读工具输出：${what || file.lines || '全部'}${more}`;
     }
+    const persisted = /\/\.claude\/projects\/[^/]+\/[^/]+\/tool-results\/([^/]+?)\.\w+$/.exec(file.path);
+    if (persisted) {
+      const source = stepTool?.(persisted[1]);
+      return `读工具输出：${source ? source.replace(/：(.+)$/, '「$1」') : '超长输出'}${range}`;
+    }
     const skill = /(?:^|\/)\.(?:agents|claude)\/skills\/([^/]+)\/(.+)$/.exec(file.path);
     if (skill) return `读 skill ${skill[1]}：${skill[2].split('/').at(-1)}${range}`;
     const relative = workdir && file.path.startsWith(`${workdir}/`) ? file.path.slice(workdir.length + 1) : file.path;
@@ -152,7 +159,8 @@ export function toolCallLine(name: string, input: unknown, workdir?: string, ste
 
 /**
  * 相邻、冒号前相同的工具行合成一行：「⚙ 读 skill bible-analyze：SKILL.md」「⚙ 读 skill bible-analyze：principles.md」
- * → 「⚙ 读 skill bible-analyze：SKILL.md、principles.md」。lines 是 ⚙ 开头的行，其余行原样，且会打断合并。
+ * → 「⚙ 读 skill bible-analyze：SKILL.md、principles.md」。同一对象重复出现（如分两次读回同一份超长输出）只留一个。
+ * lines 是 ⚙ 开头的行，其余行原样，且会打断合并。
  */
 export function mergeToolLines(lines: string[]): string[] {
   const result: string[] = [];
@@ -160,7 +168,8 @@ export function mergeToolLines(lines: string[]): string[] {
   for (const line of lines) {
     const match = /^(⚙ [^：]+)：(.+)$/.exec(line);
     if (match && match[1] === head) {
-      result[result.length - 1] += `、${match[2]}`;
+      const items = result[result.length - 1].slice(head.length + 1).split('、');
+      if (!items.includes(match[2])) result[result.length - 1] += `、${match[2]}`;
       continue;
     }
     head = match ? match[1] : null;

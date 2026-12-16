@@ -435,7 +435,7 @@ export class Runner {
   /** 模型的每条输出：全部记进完整记录；文字与工具名另外接到 turn.output（会话里显示的摘要）。 */
   private onOutput(turn: Turn, append: (text: string) => void, log: Log, step?: JobStep) {
     const names = new Map<string, string>();
-    /** 各次工具调用的显示行：agy 把长输出存成 steps/<调用 id>/output.txt，读它时写出是哪次调用的结果。 */
+    /** 各次工具调用的显示行：agy、claude 把长输出按调用 id 落盘（steps/<id>/output.txt、tool-results/<id>.json），读它时写出是哪次调用的结果。 */
     const lines = new Map<string, string>();
     return (output: AgentOutput) => {
       const entry = output.kind === 'text' || output.kind === 'log' || output.kind === 'thinking' ? { ...output, text: plain(output.text) } : output;

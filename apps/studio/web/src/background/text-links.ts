@@ -7,7 +7,7 @@
  */
 import { $$, esc } from '../dom.js';
 import { showTab } from '../tabs.js';
-import { showOnMap } from './map-pane.js';
+import { showOnMap } from './map-block.js';
 import { bg, onBg } from './store.js';
 
 const host = () => document.querySelector<HTMLElement>('#diagram');

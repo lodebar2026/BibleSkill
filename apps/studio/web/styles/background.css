@@ -1,24 +1,20 @@
-/* 「背景」：地图栏（#mapPane）、右侧「背景」页、经文专名。地名用暖色、人名用冷色，两处一致。 */
+/* 「背景」：右侧「背景」页（地图块、四个小节）、经文专名。地名用暖色、人名用冷色，两处一致。 */
 :root { --bg-place: #c0612b; --bg-person: #2f7f8f; --bg-event: #7a5bc2; --bg-sea: #dfe9f2; --bg-land: #f3efe4; --bg-river: #8db3d6; --bg-grid: rgba(0, 0, 0, .06); }
 :root[data-theme="dark"] { --bg-place: #e7925c; --bg-person: #6cc0cf; --bg-event: #a98cf0; --bg-sea: #1b2633; --bg-land: #2a2b27; --bg-river: #3d6587; --bg-grid: rgba(255, 255, 255, .06); }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) { --bg-place: #e7925c; --bg-person: #6cc0cf; --bg-event: #a98cf0; --bg-sea: #1b2633; --bg-land: #2a2b27; --bg-river: #3d6587; --bg-grid: rgba(255, 255, 255, .06); }
 }
 
-/* 布局：经文 | 地图栏 | 右侧面板；地图栏宽度是（总宽 − 右侧面板）× 比例 */
-#layout { --map: 0px; grid-template-columns: minmax(0, 1fr) var(--map) var(--side); grid-template-areas: "main map side"; }
-body.map-open #layout { --map: calc((100% - var(--side)) * var(--map-ratio, .45)); }
-#mapPane { grid-area: map; display: none; position: relative; min-width: 0; min-height: 0; flex-direction: column; border-left: 1px solid var(--line); background: var(--panel); }
-body.map-open #mapPane { display: flex; }
-#top #mapToggle[aria-pressed="true"] { background: var(--accent-bg); color: var(--accent); }
-
-.bg-split { position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 3; }
-.bg-split:hover, .bg-split.dragging { background: linear-gradient(90deg, transparent 3px, var(--accent) 3px, var(--accent) 5px, transparent 5px); }
-
-.bg-map-bar { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-bottom: 1px solid var(--line); min-height: 34px; }
-.bg-map-bar button { padding: 1px 8px; }
-.bg-map-focus, .bg-focus-bar { display: flex; align-items: center; gap: 6px; }
-.bg-focus-bar { padding: 6px 10px; border-bottom: 1px solid var(--line); }
+/* 「背景」页签顶部的地图块：标题行带工具，地图高度可拖（--bg-map-h），下面时间轴 */
+.bg-map-block { border-bottom: 1px solid var(--line); }
+.bg-map-block > summary { display: flex; align-items: center; gap: 4px; padding: 4px 10px; cursor: pointer; font-weight: 600; min-height: 32px; }
+.bg-map-block > summary button { padding: 1px 8px; font-weight: normal; }
+.bg-map-block:not([open]) > summary button { display: none; }
+.bg-map-block .bg-map { height: var(--bg-map-h, 300px); flex: none; }
+.bg-map-resize { height: 6px; margin-top: -3px; position: relative; z-index: 2; cursor: row-resize; }
+.bg-map-resize:hover, .bg-map-resize.dragging { background: linear-gradient(180deg, transparent 2px, var(--accent) 2px, var(--accent) 4px, transparent 4px); }
+.bg-focus-bar { display: flex; align-items: center; gap: 6px; }
+.bg-focus-bar { padding: 6px 10px; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 3; background: var(--panel); }
 .bg-focus-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 4px 1px 8px; border-radius: 10px; background: var(--accent-bg); font-weight: 600; }
 .bg-focus-chip.bg-k-place { color: var(--bg-place); }
 .bg-focus-chip.bg-k-person { color: var(--bg-person); }

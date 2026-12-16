@@ -143,7 +143,9 @@ export class Timeline {
       this.domainKey = key;
       this.domain = this.defaultDomain();
     }
-    const laid = lanes(result.eras);
+    // 只给可视范围内的时代分行，免得范围外的时代占出空行
+    const [from, to] = this.domain;
+    const laid = lanes(result.eras.filter((era) => era.end > from && era.start < to));
     const laneCount = Math.max(1, ...laid.map((era) => era.lane + 1));
     const eventsTop = AXIS_H + laneCount * LANE_H + 4;
     this.svg.setAttribute('height', String(eventsTop + EVENT_H));

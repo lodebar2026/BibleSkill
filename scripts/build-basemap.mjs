@@ -93,11 +93,12 @@ function simplify(points) {
     const [x2, y2] = points[b];
     const dx = x2 - x1;
     const dy = y2 - y1;
-    const len = Math.hypot(dx, dy) || 1e-12;
+    const len = Math.hypot(dx, dy);
     let max = 0;
     let index = -1;
     for (let i = a + 1; i < b; i += 1) {
-      const d = Math.abs(dy * points[i][0] - dx * points[i][1] + x2 * y1 - y2 * x1) / len;
+      // 闭合环首尾重合，基准线退化成点，改用到该点的距离
+      const d = len < 1e-12 ? Math.hypot(points[i][0] - x1, points[i][1] - y1) : Math.abs(dy * points[i][0] - dx * points[i][1] + x2 * y1 - y2 * x1) / len;
       if (d > max) {
         max = d;
         index = i;

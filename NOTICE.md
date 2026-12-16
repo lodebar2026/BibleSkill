@@ -10,4 +10,5 @@
 - **UXLC**（Unicode/XML Leningrad Codex），Tanach.us Inc.。经文可不受限制地查看与复制；按其要求注明出处：Unicode/XML Leningrad Codex: UXLC, Tanach.us Inc., West Redding, CT, USA。构建时给 `--uxlc` 才使用，旧约词形以它为准，与 TAHOT 辅音不同处的取舍见 `packages/data-build/src/uxlc-reviewed.ts`。
 - **UBS Dictionary of Biblical Hebrew / UBS Greek New Testament Dictionary**（简体中文版），© United Bible Societies，CC BY-SA 4.0。
   由 UBS 词典衍生的数据须以相同许可（CC BY-SA 4.0）分发。
+- **Natural Earth**（naturalearthdata.com），公有领域。「背景」地图的底图 `apps/studio/web/assets/`（陆地、湖泊、河流与晕渲地形）由 `scripts/build-basemap.mjs` 从其 10m 数据裁切、抽稀生成。
 

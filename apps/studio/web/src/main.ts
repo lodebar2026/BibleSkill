@@ -18,7 +18,6 @@ import { setupLexiconPanel } from './panels/lexicon.js';
 import { setupGrammarPanel } from './panels/grammar.js';
 import { setupBackgroundPanel } from './panels/background.js';
 import { setupBgStore } from './background/store.js';
-import { setupMapPane } from './background/map-pane.js';
 import { setupTextLinks } from './background/text-links.js';
 import { setupReviewPanel } from './panels/review.js';
 import { setupTranslationPanel } from './panels/translation.js';
@@ -134,7 +133,6 @@ async function setup(): Promise<void> {
   setupLexiconPanel();
   setupGrammarPanel();
   setupBgStore();
-  setupMapPane();
   setupBackgroundPanel();
   setupTextLinks();
   addEventListener('bs:open-verse', (event) => void openVerse((event as CustomEvent<{ bcv: number }>).detail.bcv));

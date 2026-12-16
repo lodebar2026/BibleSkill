@@ -36,7 +36,6 @@
       <button type="button" data-layout="rows" aria-pressed="true" title="每节原文在上、译文在下">逐节</button>
       <button type="button" data-layout="cols" aria-pressed="false" title="原文、译文左右两栏，各按段落排">左右</button>
     </div>
-    <button type="button" id="mapToggle" class="icon-btn" title="打开地图与时间轴（⌘⇧M）" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg></button>
     <button type="button" id="themeToggle" class="icon-btn" title="切换到黑夜模式" aria-pressed="false"></button>
     <div class="settings">
       <button type="button" id="settingsBtn" class="icon-btn" title="设置" aria-haspopup="true" aria-expanded="false"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
@@ -63,15 +62,6 @@
       <div id="logEntries"></div>
     </section>
   </main>
-  <section id="mapPane" aria-label="地图与时间轴">
-    <div class="bg-split" title="拖动调整宽度，双击恢复"></div>
-    <div class="bg-map-bar"><div class="bg-map-focus"></div><span class="spacer"></span>
-      <button type="button" data-map-zoom="all" title="框住全部地点">全部</button>
-      <button type="button" data-map-zoom="in" title="放大（+）">＋</button>
-      <button type="button" data-map-zoom="out" title="缩小（−）">－</button></div>
-    <div class="bg-map"></div>
-    <div class="bg-tl"></div>
-  </section>
   <aside id="side">
     <div class="tabs" role="tablist">
       <button type="button" role="tab" data-tab="clause" aria-selected="true">子句</button>
@@ -89,7 +79,16 @@
     <section class="panel" data-panel="compare" hidden></section>
     <section class="panel" data-panel="lexicon" hidden></section>
     <section class="panel" data-panel="grammar" hidden></section>
-    <section class="panel" data-panel="background" hidden></section>
+    <section class="panel" data-panel="background" hidden>
+      <div class="bg-focus-bar"></div>
+      <details class="bg-map-block">
+        <summary>地图与时间轴<span class="spacer"></span><button type="button" data-map-zoom="all" title="框住全部地点">全部</button><button type="button" data-map-zoom="in" title="放大（+）">＋</button><button type="button" data-map-zoom="out" title="缩小（−）">－</button></summary>
+        <div class="bg-map"></div>
+        <div class="bg-map-resize" title="拖动调整地图高度，双击恢复"></div>
+        <div class="bg-tl"></div>
+      </details>
+      <div class="bg-body"></div>
+    </section>
     <section class="panel" data-panel="chat" hidden></section>
   </aside>
 </div>

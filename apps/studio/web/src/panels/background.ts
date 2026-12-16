@@ -1,8 +1,8 @@
 /**
  * 「背景」页：当前范围的地点、人物、事件与背景注释（数据见 background/store.ts）。
- * 顶部是提示（扩展不可用、范围截断、公开数据为英文）与焦点标签，下面四个可折叠小节，标题带数量，折叠状态记在界面偏好。
+ * 顶部是焦点标签与地图块（地图、时间轴，见 background/map-block.ts），再下是提示（扩展不可用、范围截断）与四个可折叠小节，标题带数量，折叠状态记在界面偏好。
  * 选中节相关的项加左边线；有焦点时不相关的淡化，焦点项展开并滚到可见处；悬停时与地图、经文一起高亮。
- * 点地点：设为焦点，并在地图上显示（地图关着就打开）。
+ * 点地点：设为焦点，并在地图上显示（地图块折叠着就展开）。
  */
 import type { BgPlace } from '@bs/core/background';
 import { $, $$, esc } from '../dom.js';
@@ -13,7 +13,7 @@ import { bindCommentary, commentaryConfigured, commentaryHtml } from '../backgro
 import { eventsHtml } from '../background/events.js';
 import { mountFocusBar } from '../background/focus-bar.js';
 import { bindLinks, verseChips } from '../background/html.js';
-import { showOnMap } from '../background/map-pane.js';
+import { setupMapBlock, showOnMap } from '../background/map-block.js';
 import { bindPeople, peopleHtml, resetPeople, syncTrail } from '../background/people.js';
 import { bg, onBg } from '../background/store.js';
 
@@ -107,8 +107,8 @@ function scrollToFocus(): void {
 
 export function setupBackgroundPanel(): void {
   const root = panel();
-  root.innerHTML = '<div class="bg-focus-bar"></div><div class="bg-body"></div>';
   mountFocusBar($('.bg-focus-bar', root));
+  setupMapBlock(root);
   bindLinks(root);
   bindPeople(root);
   root.addEventListener('click', (event) => {

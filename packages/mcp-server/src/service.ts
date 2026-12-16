@@ -429,6 +429,15 @@ function midVerseBreaks(breaks: ParagraphBreak[], verses: Map<number, Token[]>):
   });
 }
 
+/** terms 的 history：本书既有译法按次数，前 4 种，各带一个出处（子句 id 写成「章:节子句」）。 */
+export function historyLine(distribution: Array<{ zh: string; count: number; examples: string[] }>): string {
+  return distribution.slice(0, 4).map((item) => {
+    const example = item.examples[0];
+    const where = example ? `（${verseLabel(parseClauseId(example).bcv)}${parseClauseId(example).sub}）` : '';
+    return `${item.zh}×${item.count}${where}`;
+  }).join(' / ');
+}
+
 const paragraphLabel = (heading: string | null) => (heading ? `新段，小标题「${heading}」` : '新段');
 
 /**
@@ -623,7 +632,8 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
     }
     return {
       id: clause.id,
-      parentId: clause.parentId,
+      // 主句不写（null 也占字数）
+      parentId: clause.parentId ?? undefined,
       // 子句修饰父句里的哪个词：名词 → 定语，动词 → 状语。嵌入处 ⟨⟩ 只标位置，不说明修饰谁
       modifies: modifiedText(clause.modifies, allTokens),
       appositive: isAppositive((ownWords.get(clause.id) ?? []).find((token) => !/^(CONJ|[HA][Cc])$/.test(token.morph)), targetOf(clause), syntax) || undefined,
@@ -708,7 +718,8 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
       lexiconSense,
       glossary: entry ? { zh: entry.zh, level: entry.level, note: entry.note || undefined } : undefined,
       glossaryFrames,
-      history: distribution.length > 0 ? distribution.slice(0, 4).map((item) => ({ ...item, examples: item.examples.slice(0, 2) })) : undefined,
+      // 一行写完：「听见×23（3:8a）/ 听×10（4:23b）」，每种译法只带一个出处；术语表锁定的词照条目译，不给
+      history: distribution.length > 0 && entry?.level !== 'locked' ? historyLine(distribution) : undefined,
       preference: preference
         ? { zh: preference.zh, avoid: preference.avoid.length > 0 ? preference.avoid : undefined, note: preference.note || undefined }
         : undefined,

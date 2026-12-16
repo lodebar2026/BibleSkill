@@ -174,10 +174,17 @@ server.registerTool('lookup_lexicon', {
   tokenId: optionalString(args, ['tokenId', 'wordId', 'id']),
 })));
 
+/**
+ * 整段 briefing 常超过 Claude Code 对工具结果的默认落盘线（5 万字符）：超了会存成文件，模型要多花几轮读回来。
+ * 工具定义的 _meta 声明更高的上限（Claude Code 认 anthropic/maxResultSizeChars，最高 50 万），整份直接返回。
+ */
+const LARGE_RESULT = { 'anthropic/maxResultSizeChars': 200_000 };
+
 server.registerTool('build_analysis_briefing', {
   description: `子句切分任务简报：逐词数据、Macula 子句种子（第二意见，不是标准答案）、已有分析与规则。${DISPUTES_HINT}`,
   inputSchema: loose({ range, disputes }),
   annotations: { readOnlyHint: true },
+  _meta: LARGE_RESULT,
 }, async (args) => json(await buildAnalysisBriefing(getDeps(), resolveRange(args), { disputes: optionalBoolean(args, 'disputes') })));
 
 server.registerTool('submit_clause_analysis', {
@@ -196,6 +203,7 @@ server.registerTool('build_translation_briefing', {
   description: `翻译任务简报：翻译档位（approach）、子句与实词、每个实词义项的术语表条目与既有译法、前文译文。${DISPUTES_HINT}`,
   inputSchema: loose({ range, disputes }),
   annotations: { readOnlyHint: true },
+  _meta: LARGE_RESULT,
 }, async (args) => json(await buildTranslationBriefing(getDeps(), resolveRange(args), { disputes: optionalBoolean(args, 'disputes') })));
 
 server.registerTool('submit_translation', {
@@ -317,6 +325,7 @@ server.registerTool('build_comparison_briefing', {
     + 'projects、versions 不给时用 config.json 的 reference 全部；versions 给译本代码，如 CUVS,CNVS,ESV。',
   inputSchema: loose({ range, projects: z.any().optional(), versions: z.any().optional() }),
   annotations: { readOnlyHint: true },
+  _meta: LARGE_RESULT,
 }, async (args) => json(await buildComparisonBriefing(getDeps(), resolveRange(args), {
   projects: listArg((args as Record<string, unknown>).projects),
   versions: listArg((args as Record<string, unknown>).versions),

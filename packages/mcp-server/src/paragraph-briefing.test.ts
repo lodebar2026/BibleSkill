@@ -45,3 +45,11 @@ test('分析 briefing：有分段数据时 paragraphStarts 列出节首与节中
     rmSync(workdir, { recursive: true, force: true });
   }
 });
+
+test('historyLine：既有译法一行写完，每种带一个出处', async () => {
+  const { historyLine } = await import('./service.js');
+  assert.equal(
+    historyLine([{ zh: '听见', count: 23, examples: ['1003008a', '1003010b'] }, { zh: '听', count: 10, examples: ['1004023b'] }, { zh: '∅', count: 1, examples: [] }]),
+    '听见×23（3:8a） / 听×10（4:23b） / ∅×1',
+  );
+});

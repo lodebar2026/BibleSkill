@@ -19,6 +19,20 @@ export function pickWires(L: Layout, wires: Wire[], logicSegs: Seg[]): ArgumentL
   for (const wire of wires) {
     groups.set(wire.group, [...(groups.get(wire.group) ?? []), wire]);
   }
+  // 每条线最后伸向目标的那段竖线（横道到箭头尖，整句修饰的还伸进母句框）不论走哪种走法都一样，先记下：
+  // 别组的线不贴着它走、不在它旁边几像素处折过，免得看着接成一条（徒 16:15f 指 μένετε 的线从框底 20% 处直下，
+  // 与 15d 落在 15g 框边同一 x 的整句箭头只隔 4px，像一根主干；15f 改走起始侧沟槽）
+  const stubs = wires.filter((wire) => wire.candidates.length > 0).map((wire) => {
+    const ends = wire.candidates.map((points) => points.at(-2)![1]);
+    const [x, tip] = wire.candidates[0].at(-1)!;
+    const lane = ends.reduce((best, y) => (Math.abs(y - tip) < Math.abs(best - tip) ? y : best));
+    return { group: wire.group, seg: { x1: x, y1: lane, x2: x, y2: wire.into ?? tip } };
+  });
+  const gap = (a: Seg, b: Seg) => Math.hypot(
+    Math.max(0, Math.max(Math.min(a.x1, a.x2), Math.min(b.x1, b.x2)) - Math.min(Math.max(a.x1, a.x2), Math.max(b.x1, b.x2))),
+    Math.max(0, Math.max(Math.min(a.y1, a.y2), Math.min(b.y1, b.y2)) - Math.min(Math.max(a.y1, a.y2), Math.max(b.y1, b.y2))),
+  );
+  const nearStubs = (wire: Wire, path: Seg[]) => stubs.filter((stub) => stub.group !== wire.group && path.some((seg) => gap(seg, stub.seg) < 6)).length;
   const score = (wire: Wire, index: number) => {
     const points = wire.candidates[index];
     const path = polyline(points);
@@ -36,7 +50,7 @@ export function pickWires(L: Layout, wires: Wire[], logicSegs: Seg[]): ArgumentL
     // 几条线指向同一个词时，都从起始侧沟槽汇进主干（包括正对着目标词、本可直上的那条，如引语的第一句）；
     // 旧约同样，起始侧在右（创 30:25d 原直上 וַיֹּאמֶר，同一段话的 25e–26d 都从右侧横接主干）
     const sideCost = !wire.preferFar && !wire.startSide.has(index) && (groups.get(wire.group)?.length ?? 0) > 1 ? 400 : 0;
-    return (cost(path) + logicCrossings + joints + shared) * 1000 + crowded(points) * 300 + (points.length - 2) * 40 + length(points) * 0.05 + farCost + sideCost;
+    return (cost(path) + logicCrossings + joints + shared + nearStubs(wire, path)) * 1000 + crowded(points) * 300 + (points.length - 2) * 40 + length(points) * 0.05 + farCost + sideCost;
   };
   const commit = (wire: Wire, best: Point[]) => {
     // 与先画的线交叉处，后画的这条跨过去

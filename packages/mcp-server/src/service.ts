@@ -420,7 +420,7 @@ function paragraphStartsFor(deps: Deps, range: Pick<ScriptureRange, 'isOT' | 'bo
   return breaks ? paragraphStarts(clauses, breaks) : undefined;
 }
 
-/** 节中的段首词（节首的段首本来就开新子句，不必列）。 */
+/** 节中的段首词（节首的段首本来就开新子句，提交时只需核对这些）。 */
 function midVerseBreaks(breaks: ParagraphBreak[], verses: Map<number, Token[]>): Array<ParagraphBreak & { token: Token }> {
   return breaks.flatMap((item) => {
     const words = verses.get(item.bcv) ?? [];
@@ -431,13 +431,30 @@ function midVerseBreaks(breaks: ParagraphBreak[], verses: Map<number, Token[]>):
 
 const paragraphLabel = (heading: string | null) => (heading ? `新段，小标题「${heading}」` : '新段');
 
+/**
+ * briefing 的 paragraphStarts：本书有分段数据时总是给出（节首、节中的段首都列，分批按它），
+ * 范围内没有段首时也给一句说明，免得模型当成没有分段数据、再去取英文译本的分段对比。
+ */
+function paragraphStartsBriefing(breaks: ParagraphBreak[] | undefined, verses: Map<number, Token[]>): string[] | string | undefined {
+  if (!breaks) return undefined;
+  if (breaks.length === 0) return '这卷书有分段数据：本范围都在同一段内，没有新段首';
+  return breaks.map((item) => {
+    const words = verses.get(item.bcv) ?? [];
+    const index = words.findIndex((word) => word.id === item.tokenId);
+    return index > 0
+      ? `${verseLabel(item.bcv)} ${item.tokenId} ${words[index].surface}（节中，${paragraphLabel(item.heading)}）`
+      : `${verseLabel(item.bcv)} 节首（${paragraphLabel(item.heading)}）`;
+  });
+}
+
 export async function buildAnalysisBriefing(deps: Deps, range: ScriptureRange, options: { disputes?: boolean } = {}) {
   const verses = rangeTokens(deps, range);
   const disputes = await disputesEnabled(deps, options.disputes);
   const chapters = chaptersBetween(range.startBcv, range.endBcv);
   const existing = [...(await chapterEntities(deps, range.bookName, chapters)).values()].flat().filter((clause) => inRange(parseClauseId(clause.id).bcv, range));
   const rules = (await deps.store.readRules()).filter((rule) => rule.task === 'analyze');
-  const midParagraphs = midVerseBreaks(paragraphBreaks(deps, range) ?? [], verses);
+  const breaks = paragraphBreaks(deps, range);
+  const midParagraphs = midVerseBreaks(breaks ?? [], verses);
   return {
     task: 'analyze',
     range: `${range.bookName} ${verseLabel(range.startBcv)}-${verseLabel([...verses.keys()].at(-1)!)}`,
@@ -450,15 +467,13 @@ export async function buildAnalysisBriefing(deps: Deps, range: ScriptureRange, o
     morphOverrides: morphOverrideLines(verses),
     maculaSeeds: seedsTsv(deps.db.seedsInRange(range.startBcv, range.endBcv), verses),
     ambiguityHints: disputes ? ambiguityHints(verses, deps.db.seedsInRange(range.startBcv, range.endBcv)) : undefined,
-    paragraphStarts: midParagraphs.length > 0
-      ? midParagraphs.map((item) => `${verseLabel(item.bcv)} ${item.tokenId} ${item.token.surface}（${paragraphLabel(item.heading)}）`)
-      : undefined,
+    paragraphStarts: paragraphStartsBriefing(breaks, verses),
     existingClauses: existing.length > 0 ? existing : undefined,
     poetry: await analysisPoetryBriefing(deps, range, verses),
     rules: rules.length > 0 ? rules : undefined,
     approach: await approachBriefing(deps),
     style: await styleBriefing(deps, 'analyze'),
-    submit: `submit_clause_analysis：range + clauses（JSON 数组）+ 可选 poetry（诗行与修辞结构，见 references/poetry-genre.md；给了就整体替换本 range 内原有的）。每节子句首尾相接覆盖全部词，夹在句中的从句可嵌入（范围落在外层之内）；id 为 bcv+字母（如 1001001a）${midParagraphs.length > 0 ? '；paragraphStarts 里的段首词必须是某个子句的首词（段落界线不切在子句中间）' : ''}。`,
+    submit: `submit_clause_analysis：range + clauses（JSON 数组）+ 可选 poetry（诗行与修辞结构，见 references/poetry-genre.md；给了就整体替换本 range 内原有的）。每节子句首尾相接覆盖全部词，夹在句中的从句可嵌入（范围落在外层之内）；id 为 bcv+字母（如 1001001a）${midParagraphs.length > 0 ? '；paragraphStarts 里标「节中」的段首词必须是某个子句的首词（段落界线不切在子句中间）' : ''}。`,
   };
 }
 
@@ -720,6 +735,7 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
     ambiguityHints: withDisputes ? ambiguityHints(verses, deps.db.seedsInRange(range.startBcv, range.endBcv)) : undefined,
     tokens: tokensTsv(verses, tokenColumns(deps, 'translate')),
     morphOverrides: morphOverrideLines(verses),
+    paragraphStarts: paragraphStartsBriefing(paragraphBreaks(deps, range), verses),
     terms,
     lexiconTool: lexiconToolHint(deps),
     precedingTranslations: preceding.length > 0 ? preceding : undefined,

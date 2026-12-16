@@ -65,6 +65,10 @@
     "./comparison-schema": {
       "types": "./dist/comparison-schema.d.ts",
       "import": "./dist/comparison-schema.js"
+    },
+    "./background": {
+      "types": "./dist/background.d.ts",
+      "import": "./dist/background.js"
     }
   },
   "scripts": {

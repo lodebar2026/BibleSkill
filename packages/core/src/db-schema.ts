@@ -112,6 +112,22 @@ create index lexicon_strong on lexicon(strong);
 
 create table morph_code (code text primary key, expansion text not null);
 
+-- 圣经专名（STEPBible TIPNR，CC BY；可选：--step 目录里有 Proper Nouns/TIPNR*.txt 才有，没有这三张表的库照常可用）。
+-- 「背景」面板的公开数据：人物与地点的英文简介、地点坐标（OpenBible）、近亲；专名词按 (strong, bcv) 对到实体。
+create table tipnr_entity (
+  id text primary key,          -- UniqueName，如 Joseph@Gen.30.24-Rev
+  kind text not null,           -- person | place
+  name text not null,
+  summary text not null,        -- 一句话简介（英文）
+  article text not null,        -- 短文 HTML：<p> 与经文链接 <a data-bcv="起-止">
+  lat real,
+  lon real,
+  family text not null          -- JSON [{ id, relation: father|mother|sibling|spouse|child }]
+);
+create table tipnr_ref (entity_id text not null, bcv integer not null, primary key (entity_id, bcv));
+create index tipnr_ref_bcv on tipnr_ref(bcv);
+create table tipnr_strong (strong text not null, entity_id text not null, primary key (strong, entity_id));
+
 -- 构建过程中对不上、被舍弃或作了判断的地方。STEPBible 许可要求记录对数据的改动，这里即是记录。
 create table build_report (kind text not null, ref text not null, detail text not null);
 create index build_report_kind on build_report(kind);

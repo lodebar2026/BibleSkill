@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { SCHEMA_VERSION } from './db-schema.js';
 import { applyMorphOverride, type MorphOverride } from './morph-overrides.js';
 import { framePart } from './frame.js';
+import type { TipnrRow } from './background.js';
 
 export type Token = {
   id: string;
@@ -316,6 +317,44 @@ export class BibleDb {
   morphExpansion(code: string): string | null {
     const row = this.db.prepare('select expansion from morph_code where code = ?').get(code) as { expansion: string } | undefined;
     return row?.expansion ?? null;
+  }
+
+  /** 范围内实际有经文的首末节（整章范围写成 章:0 到 章:999）。 */
+  verseBounds(startBcv: number, endBcv: number): { start: number; end: number } | undefined {
+    const row = this.db.prepare('select min(bcv) as start, max(bcv) as end from token where bcv between ? and ?').get(startBcv, endBcv) as { start: number | null; end: number | null };
+    return row.start !== null && row.end !== null ? { start: row.start, end: row.end } : undefined;
+  }
+
+  private tipnr?: boolean;
+
+  /** 构建时导入了圣经专名（TIPNR，可选）。 */
+  hasTipnr(): boolean {
+    this.tipnr ??= this.db.prepare(`select 1 from sqlite_master where type = 'table' and name = 'tipnr_entity'`).get() !== undefined;
+    return this.tipnr;
+  }
+
+  tipnrInRange(startBcv: number, endBcv: number): Array<TipnrRow & { bcv: number }> {
+    if (!this.hasTipnr()) return [];
+    return this.db.prepare(`select e.id, e.kind, e.name, e.summary, e.article, e.lat, e.lon, e.family, r.bcv
+      from tipnr_ref r join tipnr_entity e on e.id = r.entity_id where r.bcv between ? and ? order by r.bcv`).all(startBcv, endBcv) as Array<TipnrRow & { bcv: number }>;
+  }
+
+  tipnrEntities(ids: string[]): TipnrRow[] {
+    if (!this.hasTipnr() || ids.length === 0) return [];
+    const statement = this.db.prepare('select id, kind, name, summary, article, lat, lon, family from tipnr_entity where id = ?');
+    return ids.flatMap((id) => {
+      const row = statement.get(id) as TipnrRow | undefined;
+      return row ? [row] : [];
+    });
+  }
+
+  tipnrTokens(startBcv: number, endBcv: number): Array<{ tokenId: string; bcv: number; entityId: string }> {
+    if (!this.hasTipnr()) return [];
+    return this.db.prepare(`select t.id as tokenId, t.bcv, s.entity_id as entityId
+      from token t
+      join tipnr_strong s on s.strong = t.strong
+      join tipnr_ref r on r.entity_id = s.entity_id and r.bcv = t.bcv
+      where t.bcv between ? and ? order by t.id`).all(startBcv, endBcv) as Array<{ tokenId: string; bcv: number; entityId: string }>;
   }
 
   close(): void {

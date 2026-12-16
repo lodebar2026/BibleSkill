@@ -1,5 +1,5 @@
 /**
- * 原文读经（studio）前端入口：顶栏书卷菜单与模式切换（对照阅读 / 结构图）、黑夜模式与设置（结构图选项）、中间原文译文或结构图、右侧子句 / 译文 / 复核 / 对照 / 对话面板，顶栏「译读」。
+ * 原文读经（studio）前端入口：顶栏书卷菜单与模式切换（对照阅读 / 结构图）、黑夜模式与设置（结构图选项）、中间原文译文或结构图、右侧子句 / 译文 / 复核 / 对照 / 词典 / 语法 / 背景 / 对话面板，可开的地图栏（background/），顶栏「译读」。
  */
 import { bookById, bookFromBcv, chapterFromBcv } from '@bs/core/ref';
 import { api, events } from './api.js';
@@ -16,6 +16,10 @@ import { setupClausePanel } from './panels/clause.js';
 import { setupComparePanel } from './panels/compare.js';
 import { setupLexiconPanel } from './panels/lexicon.js';
 import { setupGrammarPanel } from './panels/grammar.js';
+import { setupBackgroundPanel } from './panels/background.js';
+import { setupBgStore } from './background/store.js';
+import { setupMapPane } from './background/map-pane.js';
+import { setupTextLinks } from './background/text-links.js';
 import { setupReviewPanel } from './panels/review.js';
 import { setupTranslationPanel } from './panels/translation.js';
 import { state, type ServerState } from './state.js';
@@ -129,6 +133,10 @@ async function setup(): Promise<void> {
   setupComparePanel();
   setupLexiconPanel();
   setupGrammarPanel();
+  setupBgStore();
+  setupMapPane();
+  setupBackgroundPanel();
+  setupTextLinks();
   addEventListener('bs:open-verse', (event) => void openVerse((event as CustomEvent<{ bcv: number }>).detail.bcv));
   setupChatPanel();
   setupRefPicker((range) => void openRange(range));

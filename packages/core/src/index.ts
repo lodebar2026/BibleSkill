@@ -40,3 +40,4 @@ export * from './comparison-schema.js';
 export * from './reference-project.js';
 export * from './structure-diff.js';
 export * from './rendering-diff.js';
+export * from './background.js';

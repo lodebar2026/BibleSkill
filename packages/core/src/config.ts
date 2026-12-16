@@ -74,6 +74,19 @@ export type GrammarTool = {
 };
 
 /**
+ * 背景面板：扩展里按经文范围取地点、人物、事件与年代的工具（install.sh --ext 的 background）。
+ * 参数补上 { startBcv, endBcv }；entity 取某个人物或地点的详情，参数补上 { id }；commentary 取背景注释，参数同 tool。
+ * 没配置或扩展不可用时，面板退回数据库里的公开专名数据（TIPNR）。格式见 README「扩展 MCP」。
+ */
+export type BackgroundTool = {
+  server: string;
+  tool: string;
+  args?: Record<string, unknown>;
+  entity?: { tool: string; args?: Record<string, unknown> };
+  commentary?: { tool: string; args?: Record<string, unknown> };
+};
+
+/**
  * 各任务用哪个 CLI 与模型，写法 `<cli>:<模型>[@思考级别]`，cli 为 claude 或 agy（core/agent.ts 按它调用）。
  * chat 是结构图编辑器（studio）里对话用的模型，没写时同 analyze；compare 是对照纠错用的，没写时同 translate。
  */
@@ -100,9 +113,10 @@ export function parseModelSpec(spec: string): ModelSpec {
  * lxx：能按经文范围取七十士译本的扩展工具（ext.json 的 lxx，写法同 criticalText）；新约引用旧约时 briefing 点名让模型调用。
  * lexicon：能按词查学术词典的扩展工具（写法同 lxx），结构图编辑器的「词典」页用；写了 briefing 时翻译 briefing 也用。
  * grammar：按节反查语法书的扩展工具，分析 briefing、编辑器「语法」页与对话用。
+ * background：编辑器「背景」页与地图用的扩展工具。
  */
 export type RuntimeConfig = {
-  workdir: string; dataDb: string; criticalText?: CriticalTextTool; lxx?: CriticalTextTool; lexicon?: LexiconTool; comparison?: ComparisonTool; grammar?: GrammarTool; reference?: ReferenceConfig; models: TaskModels;
+  workdir: string; dataDb: string; criticalText?: CriticalTextTool; lxx?: CriticalTextTool; lexicon?: LexiconTool; comparison?: ComparisonTool; grammar?: GrammarTool; background?: BackgroundTool; reference?: ReferenceConfig; models: TaskModels;
   /** 只含 config.json 里写了的（没写的自动取，见上）。 */
   sessionReuseMinutes: SessionReuseMinutes;
 };
@@ -132,7 +146,7 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): RuntimeConf
   const workdir = path.resolve(env.BS_WORKDIR ?? process.cwd());
   const configPath = path.join(workdir, 'config.json');
   const config = existsSync(configPath)
-    ? JSON.parse(readFileSync(configPath, 'utf8')) as { dataDb?: unknown; criticalText?: CriticalTextTool | CriticalTextTool[]; lxx?: CriticalTextTool; lexicon?: LexiconTool; comparison?: ComparisonTool; grammar?: GrammarTool; reference?: unknown; models?: unknown; sessionReuseMinutes?: unknown }
+    ? JSON.parse(readFileSync(configPath, 'utf8')) as { dataDb?: unknown; criticalText?: CriticalTextTool | CriticalTextTool[]; lxx?: CriticalTextTool; lexicon?: LexiconTool; comparison?: ComparisonTool; grammar?: GrammarTool; background?: BackgroundTool; reference?: unknown; models?: unknown; sessionReuseMinutes?: unknown }
     : {};
   const criticalText = [config.criticalText ?? []].flat().find((item) => item?.server && item.tool);
   const lxx = config.lxx?.server && config.lxx.tool ? config.lxx : undefined;
@@ -141,11 +155,14 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): RuntimeConf
   const grammar = config.grammar?.server && config.grammar.tool
     ? { ...config.grammar, article: config.grammar.article?.tool ? config.grammar.article : undefined }
     : undefined;
+  const background = config.background?.server && config.background.tool
+    ? { ...config.background, entity: config.background.entity?.tool ? config.background.entity : undefined, commentary: config.background.commentary?.tool ? config.background.commentary : undefined }
+    : undefined;
   const reference = referenceConfig(config.reference, workdir);
   const models = taskModels(config.models);
   const reuse = sessionReuseMinutes(config.sessionReuseMinutes);
   if (env.BS_DATA_DB) {
-    return { workdir, dataDb: path.resolve(env.BS_DATA_DB), criticalText, lxx, lexicon, comparison, grammar, reference, models, sessionReuseMinutes: reuse };
+    return { workdir, dataDb: path.resolve(env.BS_DATA_DB), criticalText, lxx, lexicon, comparison, grammar, background, reference, models, sessionReuseMinutes: reuse };
   }
   if (!existsSync(configPath)) {
     throw new Error(`工作目录 ${workdir} 下没有 config.json，也没有设置 BS_DATA_DB：请先运行 scripts/install.sh`);
@@ -153,5 +170,5 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): RuntimeConf
   if (typeof config.dataDb !== 'string' || config.dataDb.length === 0) {
     throw new Error(`${configPath} 缺少 dataDb`);
   }
-  return { workdir, dataDb: path.resolve(workdir, config.dataDb), criticalText, lxx, lexicon, comparison, grammar, reference, models, sessionReuseMinutes: reuse };
+  return { workdir, dataDb: path.resolve(workdir, config.dataDb), criticalText, lxx, lexicon, comparison, grammar, background, reference, models, sessionReuseMinutes: reuse };
 }

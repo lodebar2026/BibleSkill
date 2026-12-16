@@ -5,7 +5,7 @@
 本项目的代码不包含圣经数据；`pnpm data:build` 从下列开放数据在本地构建数据库。使用或分发由此产生的数据或译文时，请保留以下署名。
 
 - **STEPBible-Data**，由 Tyndale House Cambridge 创建，现由 [STEP Bible](https://www.STEPBible.org) 维护，CC BY 4.0。
-  使用了 TAHOT、TAGNT、TBESH、TBESG、TEHMC、TEGMC。STEPBible 许可要求记录对数据的改动：本项目对原始数据的取舍与改编见 `packages/data-build/src/` 与构建产物中的 `build_report` 表，包括主干文本的选取、合并节的词号续编、语素拆分、与 Macula 的对齐。
+  使用了 TAHOT、TAGNT、TBESH、TBESG、TEHMC、TEGMC，以及专名表 TIPNR（「背景」面板的公开数据：人物、地点、亲属、出处）。TIPNR 的地点坐标来自 [OpenBible.info](https://www.openbible.info/geo/)（CC BY 4.0）。STEPBible 许可要求记录对数据的改动：本项目对原始数据的取舍与改编见 `packages/data-build/src/` 与构建产物中的 `build_report` 表，包括主干文本的选取、合并节的词号续编、语素拆分、与 Macula 的对齐。
 - **Macula Hebrew / Macula Greek**，© Clear Bible / Biblica，CC BY 4.0。
 - **UXLC**（Unicode/XML Leningrad Codex），Tanach.us Inc.。经文可不受限制地查看与复制；按其要求注明出处：Unicode/XML Leningrad Codex: UXLC, Tanach.us Inc., West Redding, CT, USA。构建时给 `--uxlc` 才使用，旧约词形以它为准，与 TAHOT 辅音不同处的取舍见 `packages/data-build/src/uxlc-reviewed.ts`。
 - **UBS Dictionary of Biblical Hebrew / UBS Greek New Testament Dictionary**（简体中文版），© United Bible Societies，CC BY-SA 4.0。

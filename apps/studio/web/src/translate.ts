@@ -1,5 +1,5 @@
 /**
- * 「语法」「词典」页共用的原文 / 译文切换。每块可翻译的内容（一段语法书论述、一条词典释义）有一个 key：
+ * 「语法」「词典」「背景」页共用的原文 / 译文切换。每块可翻译的内容（一段语法书论述、一条词典释义）有一个 key：
  * toggle(key) 是「原文 | 译文」切换，body(key, …) 按当前选的显示原文或 AI 译文。
  * 点「译文」时服务端有存过的就直接给，没有就调对话模型译并存盘（server/src/translate.ts）；「重译」重新调模型。
  * 最后选的是原文还是译文记在界面偏好（每页各记各的）：选的是译文时，新出现的块有存过的译文就直接显示译文，不会自动调模型。
@@ -8,7 +8,7 @@ import { api } from './api.js';
 import { esc, toast, $$ } from './dom.js';
 import { getPref, setPref } from './prefs.js';
 
-export type TranslateKind = 'grammar' | 'lexicon';
+export type TranslateKind = 'grammar' | 'lexicon' | 'background';
 type Translation = { text?: string; model?: string; cached?: boolean; error?: string };
 /** level：词典的档位（简义、释义、全文），服务端按它选提示词；context：给模型的上下文一行（词头、正在读的经文）。 */
 type Source = { title: string; text: string; level?: 'gloss' | 'definition' | 'full'; context?: string };

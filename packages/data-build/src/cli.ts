@@ -12,8 +12,9 @@
  * 不给时照 TAGNT 版本列（TAGNT 中 NA28 的词），标点照 THGNT。
  * --paragraphs：分段与小标题（格式见 paragraphs.ts），可给多个（如新约 UBS5、旧约 ESV 各一个）；不给时 paragraph 表为空，分段由模型自拟。
  * --uxlc：tanach.us 的 UXLC（Books 目录），旧约词形改以它为准（见 uxlc.ts）；分段文件里没有的旧约书卷按 UXLC 的 פ / ס 分段。
+ * --step 目录里有 Proper Nouns/TIPNR*.txt 时一并导入圣经专名（「背景」面板的公开数据，见 tipnr.ts），没有就跳过。
  */
-import { existsSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { parseArgs } from 'node:util';
@@ -24,6 +25,7 @@ import { loadCriticalText, mergeCriticalTexts } from './critical-text.js';
 import { applyCriticalPunctuation, markSpeechStarts } from './critical-punctuation.js';
 import { loadParagraphs, locateParagraphs } from './paragraphs.js';
 import { fillMissingLemmas, parseTagnt, parseTahot, type Report, type TokenRow, type VariantRow } from './stepbible.js';
+import { parseTipnr, type TipnrEntity } from './tipnr.js';
 import { applyUxlc, loadUxlc, uxlcParagraphBreaks } from './uxlc.js';
 
 const { values } = parseArgs({
@@ -151,6 +153,14 @@ log('读取词典…');
 const lexicon = [...readStepLexicon(stepDir, 'TBESH'), ...readStepLexicon(stepDir, 'TBESG'), ...readUbsLexicon(ubsDir)];
 const morphCodes = readMorphCodes(stepDir);
 
+const tipnrDir = path.join(stepDir, 'Proper Nouns');
+const tipnrFile = existsSync(tipnrDir) ? readdirSync(tipnrDir).find((name) => name.startsWith('TIPNR') && name.endsWith('.txt')) : undefined;
+let tipnr: TipnrEntity[] = [];
+if (tipnrFile) {
+  log('读取圣经专名（TIPNR）…');
+  tipnr = parseTipnr(readFileSync(path.join(tipnrDir, tipnrFile), 'utf8'), report);
+}
+
 log(`写入 ${outPath}`);
 for (const suffix of ['', '-wal', '-shm']) {
   rmSync(`${outPath}${suffix}`, { force: true });
@@ -222,6 +232,15 @@ for (const [code, expansion] of morphCodes) {
   insertMorph.run(code, expansion);
 }
 
+const insertTipnr = db.prepare('insert or ignore into tipnr_entity (id, kind, name, summary, article, lat, lon, family) values (?, ?, ?, ?, ?, ?, ?, ?)');
+const insertTipnrRef = db.prepare('insert or ignore into tipnr_ref (entity_id, bcv) values (?, ?)');
+const insertTipnrStrong = db.prepare('insert or ignore into tipnr_strong (strong, entity_id) values (?, ?)');
+for (const entity of tipnr) {
+  insertTipnr.run(entity.id, entity.kind, entity.name, entity.summary, entity.article, entity.lat, entity.lon, JSON.stringify(entity.family));
+  for (const bcv of entity.refs) insertTipnrRef.run(entity.id, bcv);
+  for (const strong of entity.strongs) insertTipnrStrong.run(strong, entity.id);
+}
+
 const insertReport = db.prepare('insert into build_report (kind, ref, detail) values (?, ?, ?)');
 for (const row of reportRows) {
   insertReport.run(...row);
@@ -251,4 +270,7 @@ if (punctuation) {
   log(`新约标点按 ${criticalSources.join(' + ')}：改了 ${punctuation.changed} 个词后的标点，标出引语开头 ${punctuation.speech} 处`);
 }
 log(`异文词 ${variants.length}；词典条目 ${lexicon.length}；词法代码 ${morphCodes.length}`);
+if (tipnr.length > 0) {
+  log(`圣经专名（TIPNR）人物 ${tipnr.filter((entity) => entity.kind === 'person').length}、地点 ${tipnr.filter((entity) => entity.kind === 'place').length}（有坐标 ${tipnr.filter((entity) => entity.lat !== null).length}）`);
+}
 log(`build_report: ${[...kinds].map(([kind, count]) => `${kind}=${count}`).join(', ')}`);

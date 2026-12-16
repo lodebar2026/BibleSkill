@@ -18,6 +18,8 @@ export type ServerState = {
   } | null;
   lexicon: { configured: boolean } | null;
   grammar: { configured: boolean; article: boolean } | null;
+  /** 背景：configured 是配了扩展，commentary 是配了背景注释，tipnr 是数据库里有公开专名数据。 */
+  background: { configured: boolean; commentary: boolean; tipnr: boolean } | null;
   busy: boolean;
 };
 

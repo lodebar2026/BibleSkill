@@ -12,6 +12,7 @@ import { AcpHost, cacheTtlMinutes, loadDiagram, parseScriptureRange, type Script
 import { DIAGRAM_ASSETS } from '@bs/diagram';
 import { Comparison } from './compare.js';
 import { ExtServers } from './ext-servers.js';
+import { Background } from './background.js';
 import { Grammar } from './grammar.js';
 import { TRANSLATE_KINDS, Translator, type TranslateRequest } from './translate.js';
 import { acceptReview, applyEdit, type EditRequest } from './edit.js';
@@ -23,10 +24,10 @@ import { WorkdirWatcher } from './watch.js';
 import { openWorkspace, readState, writeState, type Workspace } from './workspace.js';
 
 const WEB_DIR = fileURLToPath(new URL('../../web/dist/', import.meta.url));
-const STATIC: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
+const STATIC: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.jpg': 'image/jpeg', '.png': 'image/png' };
 
 /** agents：这个工作目录的 ACP agent 进程（译读、对话、翻译共用）。 */
-type Opened = { ws: Workspace; ext: ExtServers; comparison: Comparison; lexicon: Lexicon; grammar: Grammar; agents: AcpHost; translator: Translator; runner: Runner; watcher: WorkdirWatcher };
+type Opened = { ws: Workspace; ext: ExtServers; comparison: Comparison; lexicon: Lexicon; grammar: Grammar; background: Background; agents: AcpHost; translator: Translator; runner: Runner; watcher: WorkdirWatcher };
 
 export type StudioOptions = { token: string; workdir?: string; env?: NodeJS.ProcessEnv };
 
@@ -65,7 +66,7 @@ export function createStudio(options: StudioOptions): { server: Server; close():
     const claudeMinutes = ws.config.sessionReuseMinutes.claude;
     const agents = new AcpHost(ws.workdir, env, claudeMinutes === undefined ? {} : { claudeCacheTtl: claudeMinutes > cacheTtlMinutes('5m') ? '1h' : '5m' });
     const next: Opened = {
-      ws, ext, comparison: new Comparison(ws, ext), lexicon: new Lexicon(ws, ext), grammar: new Grammar(ws, ext), agents, translator: new Translator(ws, agents),
+      ws, ext, comparison: new Comparison(ws, ext), lexicon: new Lexicon(ws, ext), grammar: new Grammar(ws, ext), background: new Background(ws, ext), agents, translator: new Translator(ws, agents),
       runner: new Runner(ws, agents), watcher: new WorkdirWatcher(ws.workdir),
     };
     void closeOpened(opened);
@@ -98,6 +99,7 @@ export function createStudio(options: StudioOptions): { server: Server; close():
     comparison: opened ? { configured: opened.comparison.configured, calls: opened.comparison.calls, order: opened.ws.config.comparison?.order ?? [], reference: opened.comparison.reference } : null,
     lexicon: opened ? { configured: opened.lexicon.configured } : null,
     grammar: opened ? { configured: opened.grammar.configured, article: opened.grammar.canFetchArticle } : null,
+    background: opened ? { configured: opened.background.configured, commentary: opened.background.hasCommentary, tipnr: opened.ws.deps.db.hasTipnr() } : null,
     busy: opened?.runner.busy ?? false,
   });
 
@@ -213,6 +215,23 @@ export function createStudio(options: StudioOptions): { server: Server; close():
         const ref = query('ref');
         if (!resource || !ref) return sendJson(response, 400, { error: '缺少 resource 或 ref' });
         return sendJson(response, 200, await need().grammar.article(resource, ref));
+      }
+      case 'GET /api/background': {
+        const start = Number(query('start'));
+        const end = Number(query('end'));
+        if (!start || !end || end < start) return sendJson(response, 400, { error: '缺少 start、end' });
+        return sendJson(response, 200, await need().background.passage(start, end, query('refresh') === '1'));
+      }
+      case 'GET /api/background/entity': {
+        const id = query('id');
+        if (!id) return sendJson(response, 400, { error: '缺少 id' });
+        return sendJson(response, 200, await need().background.entity(id, Number(query('start')) || undefined, Number(query('end')) || undefined));
+      }
+      case 'GET /api/background/commentary': {
+        const start = Number(query('start'));
+        const end = Number(query('end'));
+        if (!start || !end) return sendJson(response, 400, { error: '缺少 start、end' });
+        return sendJson(response, 200, await need().background.commentary(start, end));
       }
       case 'POST /api/translate':
       case 'POST /api/translation': {

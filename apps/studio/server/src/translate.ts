@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { parseModelSpec, type AcpHost } from '@bs/core';
 import type { Workspace } from './workspace.js';
 
-export const TRANSLATE_KINDS = ['grammar', 'lexicon'] as const;
+export const TRANSLATE_KINDS = ['grammar', 'lexicon', 'background'] as const;
 export type TranslateKind = typeof TRANSLATE_KINDS[number];
 /** 词典的档位：简义（一串英文词）、释义、全文。 */
 export type LexiconLevel = 'gloss' | 'definition' | 'full';
@@ -33,8 +33,8 @@ export type TranslateResult = { text: string; model: string; cached: boolean } |
 
 const prompt = (name: string) => readFileSync(fileURLToPath(new URL(`./prompts/${name}`, import.meta.url)), 'utf8').trim();
 
-type Variant = 'grammar' | 'lexicon' | 'gloss';
-const variantOf = (request: Pick<TranslateRequest, 'kind' | 'level'>): Variant => (request.kind === 'grammar' ? 'grammar' : request.level === 'gloss' ? 'gloss' : 'lexicon');
+type Variant = 'grammar' | 'lexicon' | 'gloss' | 'background';
+const variantOf = (request: Pick<TranslateRequest, 'kind' | 'level'>): Variant => (request.kind === 'grammar' || request.kind === 'background' ? request.kind : request.level === 'gloss' ? 'gloss' : 'lexicon');
 
 /** 系统提示：共用的格式规则 + 这一类内容的要求。 */
 export function translateSystemPrompt(request: Pick<TranslateRequest, 'kind' | 'level'>): string {

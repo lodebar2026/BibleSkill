@@ -23,6 +23,8 @@
 #        full（给本处义项全文的词典）、guide（{代号: 用处}，模型按需自己查时挑词典用）。见 README「扩展 MCP」。
 #        "grammar": {"server", "tool", "args"?, "article"?: {"tool", "args"?}} 声明按节反查语法书的扩展工具（参数补上 {bcv}；
 #        article 取某篇正文，参数补上 {resource, ref}），分析 briefing、结构图编辑器的「语法」页与对话用，返回格式见 README。
+#        "background": {"server", "tool", "args"?, "entity"?: {"tool"}, "commentary"?: {"tool"}} 声明按经文范围取地点、人物、事件、年代的
+#        扩展工具（参数补上 {startBcv, endBcv}；entity 参数补上 {id}），结构图编辑器的「背景」页与地图用；没有时退回公开专名数据。
 # --style / --terms：个人风格（style.md）与术语偏好（terms.yaml），拷进工作目录（覆盖已有的）。
 #        不给时若 ~/.config/bibleskill/ 下有同名文件、且工作目录里还没有，就拷过去。
 # --analyze-model / --translate-model：子句分析、翻译用的模型（写进 config.json 的 models，pnpm passage 按它调用），
@@ -197,6 +199,18 @@ if (extConfig.criticalText) {
     console.log(`configured grammar: ${extConfig.grammar.server}/${extConfig.grammar.tool}${extConfig.grammar.article ? ` + ${extConfig.grammar.article.tool}` : ''}`);
   } else {
     delete config.grammar;
+  }
+  fs.writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
+}
+// 可选：声明按经文范围取地点、人物、事件的扩展工具，结构图编辑器的「背景」页与地图用
+{
+  const configFile = path.join(workdir, 'config.json');
+  const config = fs.existsSync(configFile) ? JSON.parse(fs.readFileSync(configFile, 'utf8')) : {};
+  if (extConfig.background) {
+    config.background = extConfig.background;
+    console.log(`configured background: ${extConfig.background.server}/${extConfig.background.tool}`);
+  } else {
+    delete config.background;
   }
   fs.writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
 }

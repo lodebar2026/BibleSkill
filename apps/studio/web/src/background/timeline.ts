@@ -50,6 +50,11 @@ export class Timeline {
     });
     this.bindPointer();
     onBg((what) => {
+      // 悬停只换类名，不换节点（重画会让点击落空）
+      if (what === 'hover') {
+        for (const el of this.svg.querySelectorAll<SVGElement>('[data-event]')) el.classList.toggle('hover', el.dataset.event === bg.hover);
+        return;
+      }
       if (what === 'data') this.domainKey = null;
       this.render();
     });

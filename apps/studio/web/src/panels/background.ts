@@ -122,6 +122,8 @@ export function setupBackgroundPanel(): void {
     }
   });
   root.addEventListener('pointerover', (event) => {
+    // 地图块自己管悬停；这里再设会与它来回改写，重画触发新的 pointerover，死循环
+    if ((event.target as Element).closest('.bg-map-block')) return;
     const item = (event.target as Element).closest<HTMLElement>('[data-item]');
     bg.setHover(item?.dataset.item ?? null);
   });

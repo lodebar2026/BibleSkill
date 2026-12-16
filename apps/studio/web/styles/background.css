@@ -43,6 +43,7 @@
 .bg-label.region { fill: var(--bg-place); font-size: 13px; letter-spacing: 1px; }
 .bg-label.off-text { fill: var(--muted); }
 .bg-label.focus, .bg-label.hover { font-weight: 700; }
+.bg-label.collide:not(.hover) { display: none; }
 .bg-map-svg .dim { opacity: .25; }
 .bg-route { stroke: var(--bg-person); stroke-width: 2.2; stroke-dasharray: 6 4; }
 #bgArrow path { fill: var(--bg-person); }

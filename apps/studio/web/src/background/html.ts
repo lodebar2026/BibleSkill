@@ -73,6 +73,8 @@ export function entityChip(id: string): string {
 /** 节号小标签跳到经文（让 flashId 对应的词闪一下），实体小标签设为焦点。 */
 export function bindLinks(root: HTMLElement, flashId?: () => string | undefined): void {
   root.addEventListener('click', (event) => {
+    // 嵌套的（地图小卡在「背景」页签里）内层已处理
+    if (event.defaultPrevented) return;
     const target = event.target as Element;
     const jump = target.closest<HTMLElement>('[data-jump]');
     if (jump) {

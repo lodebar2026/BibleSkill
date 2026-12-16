@@ -7,7 +7,7 @@
  */
 import { routeOf, type BgPlace } from '@bs/core/background';
 import { esc } from '../dom.js';
-import { basemapSvg, mercX, mercY } from './basemap.js';
+import { basemapSvg, loadBasemap, mercX, mercY } from './basemap.js';
 import { bindGestures } from './gestures.js';
 import { bindLinks, cleanHtml, entityChip, verseChips } from './html.js';
 import { bg, onBg } from './store.js';
@@ -27,6 +27,8 @@ export class MapView {
   private view: View = { k: 20, tx: 0, ty: 0 };
   private fittedKey: string | null = null;
   private popId: string | null = null;
+  /** 底图范围（经, 纬, 经, 纬）：视野不出这个框，没有底图时不限 */
+  private bounds: [number, number, number, number] | null = null;
 
   constructor(private readonly host: HTMLElement) {
     host.innerHTML = '<svg class="bg-map-svg"><defs><marker id="bgArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker></defs><g class="bm"></g><g class="ov"></g></svg>'
@@ -37,9 +39,15 @@ export class MapView {
     this.pop = host.querySelector('.bg-pop')!;
     this.note = host.querySelector('.bg-map-note')!;
     void basemapSvg().then((svg) => { this.world.innerHTML = svg; });
+    void loadBasemap().then((map) => {
+      this.bounds = map?.bounds ?? null;
+      this.render();
+    });
     bindLinks(this.pop, () => this.popId ?? undefined);
     this.bindPointer();
     onBg((what) => {
+      // 悬停只改类名与半径，不换节点：重画会把按下的节点换掉，点击就丢了
+      if (what === 'hover') return this.markHover();
       if (what === 'data') this.fittedKey = null;
       if (what === 'focus' && this.popId && this.popId !== bg.focus) this.closePop();
       this.render();
@@ -95,7 +103,7 @@ export class MapView {
     const y0 = mercY(north);
     const y1 = mercY(south);
     // 名称写在点的右边：左右各留 90px，内容往左挪 30px
-    const k = Math.max(MIN_K, Math.min(MAX_K, Math.min((w - 180) / (x1 - x0), (h - 60) / (y1 - y0))));
+    const k = Math.max(this.minK(), Math.min(MAX_K, Math.min((w - 180) / (x1 - x0), (h - 60) / (y1 - y0))));
     this.view = { k, tx: w / 2 - 30 - ((x0 + x1) / 2) * k, ty: h / 2 - ((y0 + y1) / 2) * k };
     this.render();
   }
@@ -103,7 +111,7 @@ export class MapView {
   zoom(factor: number, at?: Pt): void {
     const { w, h } = this.size;
     const p = at ?? { x: w / 2, y: h / 2 };
-    const k = Math.max(MIN_K, Math.min(MAX_K, this.view.k * factor));
+    const k = Math.max(this.minK(), Math.min(MAX_K, this.view.k * factor));
     const f = k / this.view.k;
     this.view = { k, tx: p.x - (p.x - this.view.tx) * f, ty: p.y - (p.y - this.view.ty) * f };
     this.closePop();
@@ -225,6 +233,7 @@ export class MapView {
       this.fit();
       return;
     }
+    this.clampView();
     this.world.setAttribute('transform', `translate(${this.view.tx} ${this.view.ty}) scale(${this.view.k})`);
     const located = this.located();
     const unlocated = (result?.places ?? []).length - located.length;
@@ -255,6 +264,33 @@ export class MapView {
     this.placePop();
   }
 
+  /** 最小缩放：视野刚好填满底图范围。 */
+  private minK(): number {
+    const { w, h } = this.size;
+    if (!this.bounds || !w || !h) return MIN_K;
+    const [west, south, east, north] = this.bounds;
+    return Math.max(MIN_K, w / (mercX(east) - mercX(west)), h / (mercY(south) - mercY(north)));
+  }
+
+  /** 视野夹在底图范围里，不露出范围外的空白。 */
+  private clampView(): void {
+    if (!this.bounds) return;
+    const { w, h } = this.size;
+    const [west, south, east, north] = this.bounds;
+    const k = Math.max(this.view.k, this.minK());
+    const tx = Math.min(-mercX(west) * k, Math.max(w - mercX(east) * k, this.view.tx));
+    const ty = Math.min(-mercY(north) * k, Math.max(h - mercY(south) * k, this.view.ty));
+    this.view = { k, tx, ty };
+  }
+
+  private markHover(): void {
+    for (const el of this.overlay.querySelectorAll<SVGElement>('[data-place]')) {
+      const on = el.dataset.place === bg.hover;
+      el.classList.toggle('hover', on);
+      if (el.classList.contains('bg-pt')) el.setAttribute('r', on || bg.focus === el.dataset.place ? '6.5' : '4.5');
+    }
+  }
+
   private cls(place: BgPlace, base: string): string {
     return [base, place.probable ? 'probable' : '', place.verses.length ? '' : 'off-text', bg.isRelated(place.id) ? '' : 'dim',
       bg.focus === place.id ? 'focus' : '', bg.hover === place.id ? 'hover' : '', bg.inSelected(place.id) ? 'sel' : ''].filter(Boolean).join(' ');
@@ -281,9 +317,9 @@ export class MapView {
     return out;
   }
 
-  /** 名称避让：焦点、悬停、选中节、本段提到次数多的先放；和已放的重叠就不放（悬停的总放）。 */
+  /** 名称避让：焦点、选中节、本段提到次数多的先放；和已放的重叠的也输出但带 collide（平时隐藏，悬停时显示，见 markHover）。 */
   private labelsSvg(places: BgPlace[]): string {
-    const score = (place: BgPlace) => (bg.hover === place.id ? 1e6 : 0) + (bg.focus === place.id ? 1e5 : 0) + (bg.inSelected(place.id) ? 1e4 : 0)
+    const score = (place: BgPlace) => (bg.focus === place.id ? 1e5 : 0) + (bg.inSelected(place.id) ? 1e4 : 0)
       + (bg.isRelated(place.id) ? 1e3 : 0) + place.verses.length * 10 + (place.bbox && place.lat === undefined ? 5 : 0);
     const placed: Array<{ x0: number; y0: number; x1: number; y1: number }> = [];
     const out: string[] = [];
@@ -296,10 +332,9 @@ export class MapView {
       const region = place.lat === undefined;
       const x0 = region ? p.x - width / 2 : p.x + 8;
       const box = { x0, y0: p.y - 9, x1: x0 + width, y1: p.y + 9 };
-      const forced = bg.hover === place.id || bg.focus === place.id;
-      if (!forced && placed.some((o) => box.x0 < o.x1 && box.x1 > o.x0 && box.y0 < o.y1 && box.y1 > o.y0)) continue;
-      placed.push(box);
-      out.push(`<text data-place="${esc(place.id)}" class="${this.cls(place, 'bg-label')}${region ? ' region' : ''}" x="${(region ? p.x : x0).toFixed(1)}" y="${(p.y + 4.5).toFixed(1)}"${region ? ' text-anchor="middle"' : ''}>${esc(place.name)}</text>`);
+      const collide = bg.focus !== place.id && placed.some((o) => box.x0 < o.x1 && box.x1 > o.x0 && box.y0 < o.y1 && box.y1 > o.y0);
+      if (!collide) placed.push(box);
+      out.push(`<text data-place="${esc(place.id)}" class="${this.cls(place, 'bg-label')}${region ? ' region' : ''}${collide ? ' collide' : ''}" x="${(region ? p.x : x0).toFixed(1)}" y="${(p.y + 4.5).toFixed(1)}"${region ? ' text-anchor="middle"' : ''}>${esc(place.name)}</text>`);
     }
     return out.join('');
   }

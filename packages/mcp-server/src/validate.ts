@@ -98,8 +98,8 @@ export function requireObjects(raw: unknown[], label: string, example: string): 
   }
 }
 
-export const CLAUSE_EXAMPLE = '{"id":"16008001a","firstWordId":"o160080010011","lastWordId":"o160080010072","type":"wayyiqtol","parentId":null,"modifies":null}';
-const TRANSLATION_EXAMPLE = '{"clauseId":"16008001a","span":1,"text":"……","renderings":[{"tokens":"o160080010012","zh":"……"}]}';
+export const CLAUSE_EXAMPLE = '{"id":"16008001a","firstWordId":"o160080010011","lastWordId":"o160080010072","type":"wayyiqtol"}';
+const TRANSLATION_EXAMPLE = '{"clauseId":"16008001a","text":"……","renderings":[{"tokens":"o160080010012","zh":"……"}]}';
 
 /** 模型提交的子句：必填结构字段，其余可省（取空值）。 */
 export const SubmittedClauseSchema = z.object({

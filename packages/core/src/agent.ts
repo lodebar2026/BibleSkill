@@ -32,11 +32,32 @@ export function taskAsk(task: SkillTask, range: string, disputes = false): strin
     : `翻译 ${range}${disputesAsk}。译文已写入、界面会显示，收尾时不要再贴出译文（跳过展示译文那一步）：用一段话总结${disputes ? '争议与' : ''}取舍，新增术语、带 note 的用词偏离各用一行列出（词与译法即可）。`;
 }
 
-/** SKILL.md 去掉 frontmatter 直接作提示词：关掉 skill 列表，也省一轮 Skill 调用。 */
-export function skillPrompt(workdir: string, skill: string, ask: string): string {
-  const dir = path.join(workdir, '.claude/skills', skill);
-  const body = readFileSync(path.join(dir, 'SKILL.md'), 'utf8').replace(/^---\n[\s\S]*?\n---\n/, '').trim();
-  return `${body}\n\n（skill 目录：${dir}；文中 references/ 等相对路径都相对这个目录。）\n\n${ask}`;
+/** SKILL.md 去掉 frontmatter：claude 不加载 skill 列表，直接把它作提示词，也省一轮 Skill 调用。 */
+const skillBody = (dir: string) => readFileSync(path.join(dir, 'SKILL.md'), 'utf8').replace(/^---\n[\s\S]*?\n---\n/, '').trim();
+
+/** 各任务「开始前先读」、与这一块经文无关的 references（旧约分析另加句型说明）。按需读的（诗歌、争议）不在这里。 */
+export function taskReferences(task: SkillTask, isOT: boolean): string[] {
+  if (task === 'analyze') return ['principles.md', 'analyze-task.md', ...(isOT ? ['clause-type-guidance-hebrew.md'] : [])];
+  if (task === 'translate') return ['principles.md', 'literalness.md', 'translate-task.md'];
+  return ['compare-task.md', 'principles.md'];
+}
+
+/**
+ * claude 跑一步的提示词：SKILL.md 与必读的 references 全文放进系统提示（追加在 Claude Code 的系统提示后面），用户消息只写这一块的请求。
+ * 系统提示在缓存前缀里、与范围无关：同一本书连着做几块时，后面几块直接读缓存（约 0.1 倍），
+ * 不像让模型自己 Read 那样每个会话重新写入缓存（1.25 倍），也省掉读文件那一轮。
+ */
+export function skillMessages(workdir: string, task: SkillTask, ask: string, isOT: boolean): { system: string; prompt: string } {
+  const dir = path.join(workdir, '.claude/skills', TASK_SKILLS[task]);
+  const files = taskReferences(task, isOT).filter((file) => existsSync(path.join(dir, 'references', file)));
+  const attached = files.map((file) => `<reference path="references/${file}">\n${readFileSync(path.join(dir, 'references', file), 'utf8').trim()}\n</reference>`);
+  const system = [
+    skillBody(dir),
+    `（skill 目录：${dir}；文中 references/ 等相对路径都相对这个目录。下面已附上 ${files.map((file) => `references/${file}`).join('、')} 的全文，`
+      + '不要再用 Read 读这几个文件；其他 references（如诗歌、争议）按上文说的，需要时再读。）',
+    ...attached,
+  ].join('\n\n');
+  return { system, prompt: ask };
 }
 
 function workdirConfig(workdir: string): { hideTools?: Record<string, string[]> } {
@@ -84,8 +105,10 @@ export type AgentOutput =
 export type AgentRun = {
   workdir: string;
   spec: ModelSpec;
-  /** 给 claude 的完整提示词（一般是 skillPrompt）。 */
+  /** 给 claude 的提示词（一般是 skillMessages 的 prompt）。 */
   prompt: string;
+  /** 追加到 claude 系统提示后面的内容（skillMessages 的 system）。 */
+  systemPrompt?: string;
   /** 给 agy 的提示词；agy 自己会按名字加载工作目录里的 skill，所以可以只写「用 xx skill ……」。缺省同 prompt。 */
   agyPrompt?: string;
   /** agy 加 --dangerously-skip-permissions（默认加）。 */
@@ -98,10 +121,11 @@ export type AgentRun = {
 export type AgentResult = { code: number; error?: string };
 
 /** claude -p 的参数：Read + 工作目录的 MCP，关掉 tool search，MCP 工具一开始就在。 */
-export function claudeArgs(run: Pick<AgentRun, 'workdir' | 'spec' | 'prompt'>): string[] {
+export function claudeArgs(run: Pick<AgentRun, 'workdir' | 'spec' | 'prompt' | 'systemPrompt'>): string[] {
   const { allowed, hidden } = claudeToolRules(run.workdir);
   return [
     '-p', run.prompt,
+    ...(run.systemPrompt ? ['--append-system-prompt', run.systemPrompt] : []),
     '--model', run.spec.model, ...(run.spec.effort ? ['--effort', run.spec.effort] : []),
     '--tools', 'Read',
     '--strict-mcp-config', '--mcp-config', path.join(run.workdir, '.mcp.json'),

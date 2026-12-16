@@ -24,7 +24,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   BibleDb, DEFAULT_MODELS, TASK_SKILLS, WorkFileStore, bookById, chapterFromBcv, chunkProgress, parseModelSpec, parseScriptureRange,
-  planChunks, resolveRangeText, runAgent, skillPrompt, taskAsk,
+  planChunks, resolveRangeText, runAgent, skillMessages, taskAsk,
 } from '../packages/core/dist/index.js';
 
 function usage(message) {
@@ -108,10 +108,13 @@ async function runTask(task, range, tag) {
   console.log(`\n=== ${tag}${task}：${spec.cli}:${spec.model}${spec.effort ? `@${spec.effort}` : ''} ===\n`);
   const versions = task === 'compare' && options.versions ? options.versions.split(/[,，\s]+/).filter(Boolean) : [];
   const ask = taskAsk(task, range, options.disputes) + (versions.length > 0 ? `取 briefing 时传 versions: ${JSON.stringify(versions)}。` : '');
+  // claude：SKILL.md 与必读的 references 放进系统提示，几块之间走缓存
+  const { system, prompt } = skillMessages(workdir, task, ask, parseScriptureRange(range).isOT);
   const result = await runAgent({
     workdir,
     spec,
-    prompt: skillPrompt(workdir, TASK_SKILLS[task], ask),
+    prompt,
+    systemPrompt: system,
     agyPrompt: `用 ${TASK_SKILLS[task]} skill ${ask}`,
     skipPermissions: options.skipPermissions,
     onOutput: (output) => process.stdout.write(output.kind === 'text' || output.kind === 'log' ? output.text : output.kind === 'tool' ? `[${output.name}]\n` : ''),

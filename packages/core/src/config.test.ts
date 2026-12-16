@@ -7,6 +7,7 @@ import { DEFAULT_MODELS, parseModelSpec, resolveConfig } from './config.js';
 
 test('模型写法：cli、模型、可选思考级别', () => {
   assert.deepEqual(parseModelSpec('claude:opus@high'), { cli: 'claude', model: 'opus', effort: 'high' });
+  assert.deepEqual(parseModelSpec('claude:opus'), { cli: 'claude', model: 'opus', effort: 'medium' });
   assert.deepEqual(parseModelSpec('agy:gemini-4-argon-medium'), { cli: 'agy', model: 'gemini-4-argon-medium', effort: undefined });
   assert.throws(() => parseModelSpec('gpt:x'), /模型写法不对/);
   assert.throws(() => parseModelSpec('claude:opus@huge'), /模型写法不对/);

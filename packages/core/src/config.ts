@@ -84,12 +84,16 @@ export const DEFAULT_MODELS: TaskModels = { analyze: 'agy:gemini-4-hydrogen-medi
 
 export type ModelSpec = { cli: 'claude' | 'agy'; model: string; effort?: string };
 
+/** claude 没写 @思考级别时用 medium（Claude Code 自己的默认更高，翻译一段的思考常比要提交的内容还长）；agy 的级别写在模型名里。 */
+export const DEFAULT_CLAUDE_EFFORT = 'medium';
+
 export function parseModelSpec(spec: string): ModelSpec {
   const match = /^(claude|agy):([^@\s]+)(?:@(low|medium|high|xhigh|max))?$/.exec(spec.trim());
   if (!match) {
     throw new Error(`模型写法不对：${spec}（应为 claude:<模型>[@思考级别] 或 agy:<模型>，如 claude:opus@high、agy:gemini-4-argon-medium）`);
   }
-  return { cli: match[1] as ModelSpec['cli'], model: match[2], effort: match[3] };
+  const cli = match[1] as ModelSpec['cli'];
+  return { cli, model: match[2], effort: match[3] ?? (cli === 'claude' ? DEFAULT_CLAUDE_EFFORT : undefined) };
 }
 
 /**

@@ -30,7 +30,7 @@ import {
   parseScriptureRange,
   planChunks,
   resolveRangeText,
-  skillPrompt,
+  skillMessages,
   taskAsk,
   toolCallLine,
   toolLabel,
@@ -584,10 +584,11 @@ export class Runner {
     const task = step.task as SkillTask;
     const spec = parseModelSpec(step.model!);
     const ask = taskAsk(task, range, disputes) + (task === 'compare' ? compareSourcesAsk(turn.compare) : '');
-    // agy 自己会按名字加载工作目录里的 skill；claude 不加载 skill 列表，直接把 SKILL.md 作提示词
-    const text = spec.cli === 'agy' ? `用 ${TASK_SKILLS[task]} skill ${ask}` : skillPrompt(this.ws.workdir, TASK_SKILLS[task], ask);
+    // agy 自己会按名字加载工作目录里的 skill；claude 不加载 skill 列表，SKILL.md 与必读的 references 放进系统提示（跨块可缓存）
+    const messages = spec.cli === 'agy' ? undefined : skillMessages(this.ws.workdir, task, ask, parseScriptureRange(range).isOT);
+    const text = messages ? messages.prompt : `用 ${TASK_SKILLS[task]} skill ${ask}`;
     log({ kind: 'prompt', text, model: step.model!, step: task });
-    const { sessionId } = await this.agents.open({ spec });
+    const { sessionId } = await this.agents.open({ spec, ...(messages ? { systemPrompt: messages.system } : {}) });
     (step.agentSessionIds ??= []).push(sessionId);
     const target = rangeTarget(range);
     this.index.record(sessionId, step.model!, spec.cli, target, { firstAsk: `${TASK_NAMES[task]} ${range}` });

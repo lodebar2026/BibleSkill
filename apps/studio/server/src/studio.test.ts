@@ -66,6 +66,7 @@ before(async () => {
 import fs from 'node:fs';
 import readline from 'node:readline';
 const sessions = new Set();
+const systems = new Map();
 let count = 0;
 const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\\n');
 const update = (sessionId, update) => send({ method: 'session/update', params: { sessionId, update } });
@@ -106,6 +107,7 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
   if (method === 'session/new') {
     const sessionId = 's' + (++count);
     sessions.add(sessionId);
+    systems.set(sessionId, (params.systemPrompt?.content ?? []).map((block) => block.text).join(''));
     fs.appendFileSync(${JSON.stringify(path.join(dir, 'sessions.jsonl'))}, JSON.stringify({ sessionId, env: params._meta?.claudeCode?.options?.env }) + '\\n');
     return send({ id, result: { sessionId, configOptions } });
   }
@@ -115,7 +117,8 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
   if (method === 'session/prompt') {
     const text = params.prompt.map((block) => block.text).join('');
     fs.appendFileSync(${JSON.stringify(path.join(dir, 'prompts.jsonl'))}, JSON.stringify({ sessionId: params.sessionId, text }) + '\\n');
-    if (/bible-(analyze|translate) 的说明/.test(text)) writeJob(text);
+    // skill 正文在系统提示里（runSkill 的 skillMessages），用户消息只是请求
+    if (/bible-(analyze|translate) 的说明/.test(systems.get(params.sessionId) ?? '')) writeJob(text);
     const file = process.cwd() + '/${BOOK}/ch01/clauses.json';
     const rows = JSON.parse(fs.readFileSync(file, 'utf8'));
     rows[0].formatted = JSON.stringify([{ text: '太初' }]);
@@ -237,7 +240,7 @@ test('对话一轮：记下改动，撤销后写回、记为 human，不能重�
   const log = (await call(`/api/sessions/${started.sessionId}/log/${turn.id}`)).json as any[];
   assert.deepEqual(log.map((entry) => entry.kind), ['log', 'prompt', 'init', 'tool', 'tool-result', 'text', 'usage']);
   assert.match(log[1].text, /改一下/);
-  assert.equal(log[2].model, 'claude:sonnet');
+  assert.equal(log[2].model, 'claude:sonnet@medium');
   assert.deepEqual(log[3].input, { bookName: BOOK });
   assert.equal(log[4].output, '已保存 1 行');
   assert.equal(log[5].text, '改好了');

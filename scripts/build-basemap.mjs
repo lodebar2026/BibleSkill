@@ -5,8 +5,8 @@
  *   陆地、河流、湖泊：natural-earth-vector 仓库的 geojson/ne_10m_land.geojson、ne_10m_rivers_lake_centerlines.geojson、ne_10m_lakes.geojson
  *   晕渲地形：naturalearthdata.com 的 10m「Shaded Relief」（SR_HR.zip，解压出 SR_HR.tif，21600×10800 等经纬度投影）
  * 用法：
- *   node scripts/build-basemap.mjs --land ne_10m_land.geojson --rivers ne_10m_rivers_lake_centerlines.geojson --lakes ne_10m_lakes.geojson [--relief SR_HR.tif]
- * 只取圣经世界一带（经度 10°–62°、纬度 15°–42°），矢量按约 1 公里抽稀；晕渲图用 ImageMagick（magick）裁切、读成灰度，
+ *   node scripts/build-basemap.mjs --land ne_10m_land.geojson --rivers ne_10m_rivers_lake_centerlines.geojson --lakes ne_10m_lakes.geojson [--relief SR_HR.tif] [--bounds -10,10,65,48]
+ * 只取圣经世界一带（默认经度 −10°–65°、纬度 10°–48°，--bounds 西,南,东,北 可改），矢量按约 1 公里抽稀；晕渲图用 ImageMagick（magick）裁切、读成灰度，
  * 在这里按 Web Mercator 重排行，再交回 magick 存成 JPEG。地图怎么用它见 apps/studio/web/src/background/basemap.ts。
  */
 import { execFileSync } from 'node:child_process';
@@ -22,6 +22,8 @@ const { values } = parseArgs({
     lakes: { type: 'string' },
     relief: { type: 'string' },
     tolerance: { type: 'string', default: '0.01' },
+    // 西,南,东,北：往西到他施（西班牙）、往北含整个黑海、往南到示巴（也门）与古实
+    bounds: { type: 'string', default: '-10,10,65,48' },
   },
 });
 if (!values.land || !values.rivers || !values.lakes) {
@@ -29,7 +31,8 @@ if (!values.land || !values.rivers || !values.lakes) {
   process.exit(1);
 }
 
-const BOUNDS = [10, 15, 62, 42];
+const BOUNDS = values.bounds.split(',').map(Number);
+if (BOUNDS.length !== 4 || BOUNDS.some(Number.isNaN)) throw new Error('--bounds 写成 西,南,东,北（度）');
 const [W, S, E, N] = BOUNDS;
 const TOL = Number(values.tolerance);
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../apps/studio/web/assets');

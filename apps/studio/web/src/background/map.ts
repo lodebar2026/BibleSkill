@@ -264,19 +264,33 @@ export class MapView {
     this.placePop();
   }
 
-  /** 最小缩放：视野刚好填满底图范围。 */
+  /** 可看的范围：底图范围，再扩到包住本段全部地点（四周留 2°）。没有底图时不限。 */
+  private extent(): [number, number, number, number] | null {
+    if (!this.bounds) return null;
+    let [west, south, east, north] = this.bounds;
+    for (const place of this.located()) {
+      const c = this.centerOf(place);
+      const [a, b, c2, d] = place.bbox ?? [c.lon, c.lat, c.lon, c.lat];
+      west = Math.min(west, a - 2); south = Math.min(south, b - 2); east = Math.max(east, c2 + 2); north = Math.max(north, d + 2);
+    }
+    return [west, south, east, north];
+  }
+
+  /** 最小缩放：视野刚好填满可看的范围。 */
   private minK(): number {
     const { w, h } = this.size;
-    if (!this.bounds || !w || !h) return MIN_K;
-    const [west, south, east, north] = this.bounds;
+    const extent = this.extent();
+    if (!extent || !w || !h) return MIN_K;
+    const [west, south, east, north] = extent;
     return Math.max(MIN_K, w / (mercX(east) - mercX(west)), h / (mercY(south) - mercY(north)));
   }
 
-  /** 视野夹在底图范围里，不露出范围外的空白。 */
+  /** 视野夹在可看的范围里，不露出范围外的空白。 */
   private clampView(): void {
-    if (!this.bounds) return;
+    const extent = this.extent();
+    if (!extent) return;
     const { w, h } = this.size;
-    const [west, south, east, north] = this.bounds;
+    const [west, south, east, north] = extent;
     const k = Math.max(this.view.k, this.minK());
     const tx = Math.min(-mercX(west) * k, Math.max(w - mercX(east) * k, this.view.tx));
     const ty = Math.min(-mercY(north) * k, Math.max(h - mercY(south) * k, this.view.ty));

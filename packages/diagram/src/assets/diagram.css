@@ -290,7 +290,7 @@
   .w.hl .g { background: var(--hl) !important; border-radius: 4px; }
   .chip.front .w.hl .g, .w.emph.hl .g { box-shadow: 0 0 0 1.5px var(--ink); }
   .sel { outline: 2px solid var(--accent); }
-  #pop { position: fixed; width: min(380px, calc(100vw - 16px)); overflow: auto; box-sizing: border-box; background: var(--panel); border: 1.5px solid var(--accent); border-radius: 10px; padding: 10px 12px; box-shadow: 0 8px 28px rgba(0,0,0,.18); display: none; font-size: 13px; direction: ltr; }
+  #pop { position: fixed; z-index: 30; width: min(380px, calc(100vw - 16px)); overflow: auto; box-sizing: border-box; background: var(--panel); border: 1.5px solid var(--accent); border-radius: 10px; padding: 10px 12px; box-shadow: 0 8px 28px rgba(0,0,0,.18); display: none; font-size: 13px; direction: ltr; }
   #pop.show { display: block; }
   #pop .lemma { font-size: 24px; }
   /* 译注弹框标题里的原文词：与标题的中文同高（原文字体同字号显得小，放大 1.2 倍） */

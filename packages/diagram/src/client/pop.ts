@@ -116,7 +116,12 @@ function placePop(): void {
   const margin = 8;
   const rect = popAnchor.getBoundingClientRect();
   pop.style.maxHeight = '';
-  pop.style.left = `${Math.max(margin, Math.min(rect.left, innerWidth - pop.offsetWidth - margin))}px`;
+  // 横向收在图的挂载区里（编辑器右侧有面板，超出就盖到面板上）；挂载区比词卡还窄时才退回整个视口
+  const host = scope instanceof HTMLElement ? scope.getBoundingClientRect() : null;
+  const fits = host && host.width >= pop.offsetWidth + 2 * margin;
+  const minLeft = (fits ? Math.max(host.left, 0) : 0) + margin;
+  const maxLeft = (fits ? Math.min(host.right, innerWidth) : innerWidth) - pop.offsetWidth - margin;
+  pop.style.left = `${Math.max(minLeft, Math.min(rect.left, maxLeft))}px`;
   const below = innerHeight - rect.bottom - gap - margin;
   const above = rect.top - gap - margin;
   if (pop.offsetHeight <= below || below >= above) {

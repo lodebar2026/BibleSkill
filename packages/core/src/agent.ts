@@ -26,9 +26,10 @@ export function taskAsk(task: SkillTask, range: string, disputes = false): strin
     // 译读里没有人在旁边确认：只对照、提交清单，不重译
     return `对照纠错 ${range}：取 briefing、逐节判断、submit_comparison 提交（做到第 4 步取 comparison_report 为止），不要重新分析或重译。完成后用一段话总结主要差异。`;
   }
+  // 结果已写入工作目录，界面会显示：收尾只要总结，不再贴子句或译文全文（省输出 token）
   return task === 'analyze'
-    ? `切分 ${range}${disputesAsk}。完成后用一段话总结切分结果${disputes ? '与标为 ambiguous 的地方' : ''}。`
-    : `翻译 ${range}${disputesAsk}。完成后用一段话总结译文${disputes ? '、争议' : ''}与取舍。`;
+    ? `切分 ${range}${disputesAsk}。完成后用一段话总结切分结果${disputes ? '与标为 ambiguous 的地方' : ''}，不要逐节列出子句。`
+    : `翻译 ${range}${disputesAsk}。译文已写入、界面会显示，收尾时不要再贴出译文（跳过展示译文那一步）：用一段话总结${disputes ? '争议与' : ''}取舍，新增术语、带 note 的用词偏离各用一行列出（词与译法即可）。`;
 }
 
 /** SKILL.md 去掉 frontmatter 直接作提示词：关掉 skill 列表，也省一轮 Skill 调用。 */

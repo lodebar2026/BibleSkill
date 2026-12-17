@@ -22,6 +22,7 @@ import {
   markupToSegments,
   parseClauseId,
   parseTokenRange,
+  parseTokenRanges,
   containsRendering,
   resolveAlignment,
   DEFAULT_LITERALNESS,
@@ -201,14 +202,17 @@ function inSpan(id: string, first: string, last: string): boolean {
 }
 
 /** 区间字段的首末词都要是本句自身的词（中间可以跨过嵌入的子句，如主语名词短语里嵌着关系从句）。 */
-function checkRangeField(value: string | null, label: string, owns: (id: string) => boolean, messages: string[]): void {
+function checkRangeField(value: string | null, label: string, owns: (id: string) => boolean, messages: string[], multi = false): void {
   if (value === null) {
     return;
   }
   try {
-    const [start, end] = parseTokenRange(value);
-    if (!owns(start) || !owns(end) || start > end) {
+    const segments = multi ? parseTokenRanges(value) : [parseTokenRange(value)];
+    if (segments.some(([start, end]) => !owns(start) || !owns(end) || start > end)) {
       messages.push(`${label} ${value} 不在本子句范围内`);
+    }
+    if (segments.some(([, end], index) => index > 0 && segments[index - 1][1] >= segments[index][0])) {
+      messages.push(`${label} ${value} 的几段有重叠`);
     }
   } catch (error) {
     messages.push(`${label}: ${(error as Error).message}`);
@@ -441,7 +445,16 @@ export function checkClauseAnalysis(
       const owns = (id: string) => clauseOfWord(id, clauses)?.id === clause.id;
       const messages: string[] = [];
       checkRangeField(clause.subjectRange, 'subjectRange', owns, messages);
-      checkRangeField(clause.verbRange, 'verbRange', owns, messages);
+      checkRangeField(clause.verbRange, 'verbRange', owns, messages, true);
+      // 多段谓语（两个 wayyiqtol 共用后置主语合成一句，创 30:7）：每段都从动词起
+      if (clause.verbRange?.includes(',')) {
+        for (const [first] of parseTokenRanges(clause.verbRange)) {
+          const head = tokens.find((token) => token.id === first);
+          if (head && !/^([HA]V|V-)/.test(head.morph)) {
+            messages.push(`verbRange 分段时每段都要从动词起：${head.surface}（${head.id}）不是动词`);
+          }
+        }
+      }
       for (const brId of clause.br ? clause.br.split(',') : []) {
         if (!owns(brId.trim())) {
           messages.push(`br 中的 ${brId} 不在本子句内`);
@@ -453,14 +466,13 @@ export function checkClauseAnalysis(
       // 主语不能包含本句谓词（结构规则，不能用 seedDiff 豁免）
       if (clause.subjectRange && clause.verbRange) {
         const [subjectStart, subjectEnd] = parseTokenRange(clause.subjectRange);
-        const [verbStart, verbEnd] = parseTokenRange(clause.verbRange);
-        if (subjectStart <= verbEnd && verbStart <= subjectEnd) {
+        if (parseTokenRanges(clause.verbRange).some(([verbStart, verbEnd]) => subjectStart <= verbEnd && verbStart <= subjectEnd)) {
           messages.push(`subjectRange ${clause.subjectRange} 包含了谓词 ${clause.verbRange}；主语只标主语名词短语本身`);
         }
       }
       // 并列表语的后一项不能当谓语（创 30:33c אֵינֶנּוּ נָקֹד וְטָלוּא 曾把 טָלוּא 标成谓语，结构图的表语就断在 וְ 上）
       if (clause.verbRange) {
-        const verbAt = ids.indexOf(parseTokenRange(clause.verbRange)[0]);
+        const verbAt = ids.indexOf(parseTokenRanges(clause.verbRange)[0][0]);
         const [before, conj, verb] = [tokens[verbAt - 2], tokens[verbAt - 1], tokens[verbAt]];
         if (verb && conj && before && verbAt - 1 > start && /^H[Cc]$/.test(conj.morph) && /^HV\w[rs]/.test(verb.morph) && /^H(A|V\w[rs])/.test(before.morph)) {
           messages.push(`verbRange ${verb.surface}（${verb.id}）与前面的 ${before.surface} 用 וְ 并列，是并列表语的后一项，不是谓语：`
@@ -499,7 +511,7 @@ export function checkClauseAnalysis(
       messages.push(...typeIssues);
       if (typeIssues.length === 0 && messages.length === 0) {
         if (clause.verbRange) {
-          const verb = tokens.find((token) => token.id === parseTokenRange(clause.verbRange!)[0]);
+          const verb = tokens.find((token) => token.id === parseTokenRanges(clause.verbRange!)[0][0]);
           const info = verbInfoFromMorph(verb?.morph ?? '');
           clause.verbPerson ??= info.person;
           clause.verbStem ??= info.stem;

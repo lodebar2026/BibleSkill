@@ -11,7 +11,7 @@ import { isAppositive } from './appositive.js';
 import { cellFields, coverCuts, orderTexts, rowWords, wordCover, type WordCell } from './diagram-align.js';
 import { alignmentCells, ensureAlignment } from './alignment-store.js';
 import { type BibleDb, type SyntaxNode, type Token, type TokenSyntax } from './db.js';
-import { parseTokenRange } from './ids.js';
+import { parseTokenRange, parseTokenRanges } from './ids.js';
 import { chapterFromBcv, parseClauseId, toBcv, type ScriptureRange } from './ref.js';
 import { LOGIC_LABELS } from './logic.js';
 import { paraTitleText } from './paragraphs.js';
@@ -130,7 +130,7 @@ const VOICES: Record<string, GreekVoice> = { M: 'mid', D: 'mid', P: 'pass', O: '
 const ALWAYS_TEMPORAL = /^G(3753|3752|1875)/;
 const TEMPORAL_IF_SENSE = /^G(5613|1894|1437|2531)/;
 export function isFrameClause(words: Array<Pick<Token, 'id' | 'strong' | 'sense'>>, verbRange: string | null): boolean {
-  const verbFirst = verbRange ? parseTokenRange(verbRange)[0] : undefined;
+  const verbFirst = verbRange ? parseTokenRanges(verbRange)[0][0] : undefined;
   return words.some((word) => {
     if (verbFirst !== undefined && word.id >= verbFirst) {
       return false;
@@ -502,8 +502,8 @@ function idsInRange(range: string | null, words: Token[]): Set<string> {
   if (!range) {
     return new Set();
   }
-  const [first, last] = parseTokenRange(range);
-  return new Set(words.filter((word) => word.id >= first && word.id <= last).map((word) => word.id));
+  const segments = parseTokenRanges(range);
+  return new Set(words.filter((word) => segments.some(([first, last]) => word.id >= first && word.id <= last)).map((word) => word.id));
 }
 
 /** Macula 的成分角色；希伯来文的介词短语角色 pp 按状语显示。 */
@@ -807,7 +807,24 @@ function chipsOf(clause: ClauseEntity, words: Token[], isOT: boolean, syntax?: M
   const subject = idsInRange(clause.subjectRange, words);
   const verb = idsInRange(clause.verbRange, words);
   // 名词句没有谓语（创 30:33c אֵינֶנּוּ נָקֹד וְטָלוּא …）：以主语定所在的子句结点，否则否定词、表语都分不出来，和先行词连成一块
-  const groups = syntax && covered ? constituentsOf(words, [...verb][0] ?? [...subject][0], syntax, covered) : null;
+  // 谓语分几段（两个 wayyiqtol 共用后置主语合成一句，创 30:7 וַתַּהַר עוֹד וַתֵּלֶד בִּלְהָה …）：各段的词按本段动词所在的子句结点分成分，
+  // 段界在段首动词前连写的 וַ / וְ；只按第一个动词分，后一个动词那半句会整个并成一块
+  const segmentStarts = (clause.verbRange ? parseTokenRanges(clause.verbRange) : [])
+    .map(([first, last]) => words.findIndex((word) => word.id >= first && word.id <= last)).filter((index) => index >= 0);
+  const joinedConj = (index: number) => isOT && index > 0 && isConjunction(words[index - 1], true) && words[index - 1].after === '';
+  const groupsOf = (syntaxMap: Map<string, TokenSyntax>, coveredMap: Map<number, Set<string>>) => {
+    const whole = constituentsOf(words, [...verb][0] ?? [...subject][0], syntaxMap, coveredMap);
+    if (segmentStarts.length < 2) {
+      return whole;
+    }
+    const perSegment = segmentStarts.map((index) => constituentsOf(words, words[index].id, syntaxMap, coveredMap));
+    if (perSegment.some((item) => !item)) {
+      return whole;
+    }
+    const bounds = segmentStarts.map((index) => (joinedConj(index) ? index - 1 : index));
+    return words.map((_, index) => perSegment[bounds.reduce((at, bound, k) => (index >= bound ? k : at), 0)]![index]);
+  };
+  const groups = syntax && covered ? groupsOf(syntax, covered) : null;
   // 后置连词（ὁ γὰρ Μωϋσῆς）夹在同一个成分中间时随成分走
   groups?.forEach((group, index) => {
     const [before, after] = [groups[index - 1], groups[index + 1]];
@@ -835,8 +852,9 @@ function chipsOf(clause: ClauseEntity, words: Token[], isOT: boolean, syntax?: M
   }));
   // wayyiqtol、weqatal 的 וַ / וְ 是动词形式的一部分，与动词同块，不单列为连词（创 30:33a וְעָנְתָה）
   const firstVerb = words.findIndex((word) => verb.has(word.id));
-  const boundConj = isOT && firstVerb > 0 && /^(Way|WQtl)/.test(clause.type) && isConjunction(words[firstVerb - 1], true) && words[firstVerb - 1].after === ''
-    ? words[firstVerb - 1].id : null;
+  // 谓语分段时每段动词前的 וַ 都算
+  const boundConj = new Set(/^(Way|WQtl)/.test(clause.type)
+    ? [firstVerb, ...segmentStarts].filter((index) => index > 0 && joinedConj(index)).map((index) => words[index - 1].id) : []);
   let leading = true;
   const chips: Array<DiagramChip & { key?: string }> = [];
   words.forEach((word, index) => {
@@ -848,7 +866,7 @@ function chipsOf(clause: ClauseEntity, words: Token[], isOT: boolean, syntax?: M
       : group?.role === 'v' && verb.size > 0 ? null : group?.role ?? null;
     const lone = groups && isConjunction(word, isOT) && group?.key === `w${word.id}`;
     const withVerb = group?.role === 'v' && verbKeys.has(group.key);
-    const role: ChipRole | null = subject.has(word.id) ? 's' : verb.has(word.id) || word.id === boundConj ? 'v' : leading || lone ? 'conj' : withVerb ? 'v' : tree;
+    const role: ChipRole | null = subject.has(word.id) ? 's' : verb.has(word.id) || boundConj.has(word.id) ? 'v' : leading || lone ? 'conj' : withVerb ? 'v' : tree;
     const key = groups && role !== 's' && role !== 'v' && role !== 'conj' ? group!.key : undefined;
     const last = chips.at(-1);
     // 同一成分的词合成一块；不属于任何成分的零散词（אֵת אֲשֶׁר、句首冠词）相邻的也合成一块
@@ -1061,9 +1079,9 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     if (!clause || clause.parentId !== container.id || !container.verbRange) {
       return false;
     }
-    const [verbFirst, verbLast] = parseTokenRange(container.verbRange);
-    const [first, last] = clause.modifies ? parseTokenRange(clause.modifies) : [verbFirst, verbFirst];
-    return first >= verbFirst && last <= verbLast;
+    const segments = parseTokenRanges(container.verbRange);
+    const [first, last] = clause.modifies ? parseTokenRange(clause.modifies) : [segments[0][0], segments[0][0]];
+    return segments.some(([verbFirst, verbLast]) => first >= verbFirst && last <= verbLast);
   };
   const byFirst = [...input.clauses].sort((a, b) => a.firstWordId.localeCompare(b.firstWordId));
   const descends = (clause: ClauseEntity, ancestorId: string) => {

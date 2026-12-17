@@ -45,7 +45,7 @@ export type ClauseOp =
   | { kind: 'mergeNext'; clauseId: string }
   | { kind: 'setParent'; clauseId: string; parentId: string | null; modifies: string | null }
   | { kind: 'toggleBr'; wordId: string }
-  | { kind: 'setRange'; clauseId: string; field: 'subjectRange' | 'verbRange'; first: string | null; last?: string | null }
+  | { kind: 'setRange'; clauseId: string; field: 'subjectRange' | 'verbRange'; first: string | null; last?: string | null; append?: boolean }
   | { kind: 'setFields'; clauseId: string; fields: ClauseFields & { mainline?: boolean | null } }
   | { kind: 'setLogic'; clauseId: string; logic: ClauseLogic | null };
 
@@ -88,7 +88,7 @@ function applyClauseOp(ws: Workspace, bookName: string, chapter: number, entitie
     case 'toggleBr':
       return toggleBr(entities, op.wordId);
     case 'setRange':
-      return setRange(entities, op.clauseId, op.field, op.first, op.last ?? op.first);
+      return setRange(entities, op.clauseId, op.field, op.first, op.last ?? op.first, op.append ?? false);
     case 'setFields':
       return setFields(entities, op.clauseId, op.fields);
     case 'setLogic':

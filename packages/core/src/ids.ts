@@ -75,3 +75,16 @@ export function parseTokenRange(range: string): [string, string] {
   }
   return [first, last || first];
 }
+
+/**
+ * 可分几段的词范围（`a-b,c`）→ 各段 [首, 末]，按词序。用于 verbRange：两个 wayyiqtol 共用后置主语合成一句时
+ * （创 30:7 וַתַּהַר עוֹד וַתֵּלֶד בִּלְהָה），谓语是两个动词，中间隔着别的词。
+ */
+export function parseTokenRanges(range: string): Array<[string, string]> {
+  return range.split(',').map((part) => parseTokenRange(part.trim())).sort((a, b) => a[0].localeCompare(b[0]));
+}
+
+/** 词是否落在（可分段的）范围内。 */
+export function inTokenRanges(range: string | null, id: string): boolean {
+  return range ? parseTokenRanges(range).some(([first, last]) => id >= first && id <= last) : false;
+}

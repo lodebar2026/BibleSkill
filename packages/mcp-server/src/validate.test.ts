@@ -43,6 +43,23 @@ test('并列表语的后一项不能当谓语：创 30:33c אֵינֶנּוּ נ
   assert.deepEqual(checkClauseAnalysis([{ id: `${BCV}a`, firstWordId: lead[0].id, lastWordId: lead[1].id, type: 'participle', verbRange: lead[1].id }], new Map([[BCV, lead]]), []).errors, []);
 });
 
+test('多段谓语：两个 wayyiqtol 共用后置主语合成一句（创 30:7），verbRange 写成两段通过；段首不是动词、段有重叠、主语压在某段上都被拒', () => {
+  // וַ תַּהַר עוֹד וַ תֵּלֶד בִּלְהָה
+  const words = [token(1, 'HC', 'H9001'), token(2, 'HVqw3fs', 'H2029'), token(3, 'HD', 'H5750'), token(4, 'HC', 'H9001'), token(5, 'HVqw3fs', 'H3205'),
+    token(6, 'HNpf', 'H1090')];
+  const verse = new Map([[BCV, words]]);
+  const run = (verbRange: string, subjectRange = words[5].id) => checkClauseAnalysis([{ id: `${BCV}a`, firstWordId: words[0].id, lastWordId: words[5].id,
+    type: 'wayyiqtol', verbRange, subjectRange }], verse, []);
+  const ok = run(`${words[1].id},${words[4].id}`);
+  assert.deepEqual(ok.errors, []);
+  assert.equal(ok.accepted[0].type, 'WayX');
+  assert.equal(ok.accepted[0].verbPerson, '3fs');
+  const messages = (result: ReturnType<typeof run>) => result.errors.map((error) => error.messages.join()).join();
+  assert.match(messages(run(`${words[1].id},${words[2].id}`)), /每段都要从动词起/);
+  assert.match(messages(run(`${words[1].id}-${words[4].id},${words[4].id}`)), /重叠/);
+  assert.match(messages(run(`${words[1].id},${words[4].id}`, `${words[4].id}-${words[5].id}`)), /包含了谓词/);
+});
+
 test('לֵאמֹר 单独成句：并进说话动词或引语都被拒，单独一句通过', () => {
   // וַיַּעַן יוֹסֵף לֵ אמֹר בִּלְעָדָי
   const words = [token(1, 'Hc', 'H9001'), token(2, 'HVqw3ms', 'H6030B'), token(3, 'HNpm', 'H3130G'), token(4, 'HR', 'H9005'), token(5, 'HVqcc', 'H0559'), token(6, 'HAcbsc', 'H1107')];

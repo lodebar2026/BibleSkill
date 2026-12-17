@@ -11,8 +11,11 @@ const STATUS = { accepted: '已确认', ambiguous: '有歧义', 'needs-review': 
 
 function wordsText(clause: ClauseEntity, range: string | null): string {
   if (!range) return '—';
-  const [first, last = first] = range.split('-');
-  return state.words(clause).filter((word) => word.id >= first && word.id <= last).map((word) => word.text).join(' ') || range;
+  // 谓语可分几段（a-b,c），段与段之间用 … 隔开
+  const segments = range.split(',').map((part) => { const [first, last = first] = part.split('-'); return [first, last]; });
+  const words = state.words(clause);
+  return segments.map(([first, last]) => words.filter((word) => word.id >= first && word.id <= last).map((word) => word.text).join(' '))
+    .filter(Boolean).join(' … ') || range;
 }
 
 function render(focusLogic = false): void {

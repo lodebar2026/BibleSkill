@@ -4,7 +4,7 @@
  *
  * 展示码规则：无明示主语 → `…0`；主语在动词前 → `X…`；否则 → `…X`。
  */
-import { parseTokenRange } from './ids.js';
+import { parseTokenRange, parseTokenRanges } from './ids.js';
 
 export const BASIC_TYPES_OT = [
   'wayyiqtol', 'qatal', 'yiqtol', 'weqatal', 'imperative', 'participle',
@@ -18,7 +18,7 @@ function subjectFronted(subjectRange: string | null, verbRange: string | null): 
   if (!subjectRange || !verbRange) {
     return false;
   }
-  return parseTokenRange(subjectRange)[0] < parseTokenRange(verbRange)[0];
+  return parseTokenRange(subjectRange)[0] < parseTokenRanges(verbRange)[0][0];
 }
 
 /** 校验基础句型；返回问题列表（空即通过）。新约不分句型，不校验。 */

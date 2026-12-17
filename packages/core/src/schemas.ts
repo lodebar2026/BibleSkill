@@ -8,6 +8,8 @@ import { segmentsMarkup } from './segments.js';
 
 const TokenId = z.string().refine(isTokenId, { message: '不是合法词 id' });
 const TokenRange = z.string().regex(/^[on]\d{11,12}(-[on]\d{11,12})?$/, '词范围应为 id 或 id-id');
+/** 可分几段的词范围，逗号隔开（谓语是隔开的两个动词时：创 30:7 וַתַּהַר עוֹד וַתֵּלֶד）。 */
+const TokenRanges = z.string().regex(/^[on]\d{11,12}(-[on]\d{11,12})?(,[on]\d{11,12}(-[on]\d{11,12})?)*$/, '词范围应为 id、id-id，多段用逗号隔开');
 const ClauseKey = z.string().regex(/^\d{7,}[a-z]+$/, '子句 id 应为 bcv+sub，如 1001001a');
 /** 关联读法组：几个子句的可选读法要连起来才成立时，标同一个 R1、R2…（本章内唯一）。 */
 const ReadingLabel = z.string().regex(/^R\d+$/, '关联读法组应写 R1、R2…');
@@ -43,7 +45,7 @@ export const ClauseEntitySchema = z.object({
   modifies: TokenRange.nullable(),
   firstWordId: TokenId,
   lastWordId: TokenId,
-  verbRange: TokenRange.nullable(),
+  verbRange: TokenRanges.nullable(),
   verbPerson: z.string().nullable(),
   verbStem: z.string().nullable(),
   subjectRange: TokenRange.nullable(),

@@ -1010,3 +1010,29 @@ test('块内折行：嵌入短语一头有逗号、一头没有时，逗号那�
   assert.ok(at('Λυδία') > at('γυνὴ'));
   assert.ok(at('Λυδία') < PAUSE_COORD);
 });
+
+test('多段谓语：两个 wayyiqtol 共用后置主语合成一句时，两个动词（连同 וַ）都是谓语，后半句按自己的子句结点分成分', () => {
+  // 创 30:7 וַתַּהַר עוֹד וַתֵּלֶד בִּלְהָה שִׁפְחַת רָחֵל בֵּן שֵׁנִי לְיַעֲקֹב（Macula 分成两个子句）
+  const ot = (word: number, surface: string, morph: string, after = ' '): Token => ({
+    ...token(word, surface, morph), id: `o01030007${String(word).padStart(3, '0')}1`, bcv: 1030007, after,
+  });
+  const words = [ot(1, 'וַ', 'HC', ''), ot(2, 'תַּהַר', 'HVqw3fs'), ot(3, 'עוֹד', 'HD'), ot(4, 'וַ', 'HC', ''), ot(5, 'תֵּלֶד', 'HVqw3fs'),
+    ot(6, 'בִּלְהָה', 'HNpf'), ot(7, 'שִׁפְחַת', 'HNcfsc'), ot(8, 'רָחֵל', 'HNpf'), ot(9, 'בֵּן', 'HNcmsa'), ot(10, 'שֵׁנִי', 'HAomsa'),
+    ot(11, 'לְ', 'HR', ''), ot(12, 'יַעֲקֹב', 'HNpm')];
+  const top = node(1, null);
+  const c1 = node(2, 'cl');
+  const c2 = node(3, 'cl');
+  const adv = node(4, 'adv', 'adv');
+  const subj = node(5, 'np', 's');
+  const obj = node(6, 'np', 'o');
+  const pp = node(7, 'pp', 'pp');
+  const paths: SyntaxNode[][] = [[top, c1], [top, c1], [top, c1, adv], [top, c2], [top, c2], [top, c2, subj], [top, c2, subj], [top, c2, subj],
+    [top, c2, obj], [top, c2, obj], [top, c2, pp], [top, c2, pp]];
+  const roles = [null, 'v', null, null, 'v', null, null, null, null, null, null, null];
+  const syntax = new Map(words.map((word, i) => [word.id, { role: roles[i], path: paths[i] }]));
+  const entity = { ...clause('1030007a', 1, 12), type: 'WayX', firstWordId: words[0].id, lastWordId: words.at(-1)!.id,
+    verbRange: `${words[1].id},${words[4].id}`, subjectRange: `${words[5].id}-${words[7].id}` };
+  const data = buildDiagram({ title: '', isOT: true, clauses: [entity], texts: [], tokens: words, morphExpansion: () => null, syntax });
+  const show = data.clauses[0].chips.map((chip) => `${chip.role ?? '-'}:${chip.wordIds.map((id) => Number(id.slice(-4, -1))).join(',')}`);
+  assert.deepEqual(show, ['v:1,2', 'adv:3', 'v:4,5', 's:6,7,8', 'o:9,10', 'adv:11,12']);
+});

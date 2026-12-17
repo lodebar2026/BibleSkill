@@ -209,3 +209,23 @@ test('拆分：嵌在后半句位置、但修饰前半句词的子句仍挂前�
   const after = splitClause(nested, w(1, 3), words);
   assert.equal(after.find((c) => c.firstWordId === w(1, 5))!.parentId, `${V1}a`);
 });
+
+test('多段谓语：两个 wayyiqtol 共用后一句的主语时合并成两段谓语，拆开时逐段分回；setRange 可追加一段', () => {
+  // 创 30:7 型：1a = w1-w2（וַתַּהַר עוֹד，谓词 w1，无主语），1b = w3-w6（וַתֵּלֶד בִּלְהָה …，谓词 w3，主语 w4）
+  const verse = [
+    clause(V1, 'a', w(1, 1), w(1, 2), { type: 'Way0', verbRange: w(1, 1) }),
+    clause(V1, 'b', w(1, 3), w(1, 6), { verbRange: w(1, 3), subjectRange: w(1, 4) }),
+  ];
+  const [merged] = mergeWithNext(verse, `${V1}a`);
+  assert.equal(merged.verbRange, `${w(1, 1)},${w(1, 3)}`);
+  assert.equal(merged.subjectRange, w(1, 4));
+  assert.equal(merged.type, 'WayX');
+  const [left, right] = splitClause([merged], w(1, 3), words);
+  assert.equal(left.verbRange, w(1, 1));
+  assert.equal(right.verbRange, w(1, 3));
+  // 前一句已有主语的不算共用，照旧只留前一句的谓语
+  const own = mergeWithNext([{ ...verse[0], type: 'WayX', subjectRange: w(1, 2) }, verse[1]], `${V1}a`)[0];
+  assert.equal(own.verbRange, w(1, 1));
+  const appended = setRange([verse[0]], `${V1}a`, 'verbRange', w(1, 5), w(1, 5), true)[0];
+  assert.equal(appended.verbRange, `${w(1, 1)},${w(1, 5)}`);
+});

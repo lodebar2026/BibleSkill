@@ -5,6 +5,7 @@
  * 存盘仍走 MCP 提交的同一套校验（mcp-server 的 editClauseAnalysis / submitTranslation）。
  */
 import { clauseOfWord, containerOf, embeds } from './clause-words.js';
+import { parseTokenRanges } from './ids.js';
 import type { ClauseLogic } from './schemas.js';
 import type { ClauseEntity, ClauseText, Rendering } from './schemas.js';
 import { ADDED_STYLE, clauseNote, markupToSegments, parseFormatted, plainText, suppliedNotes, type Segment } from './segments.js';
@@ -27,11 +28,11 @@ function letterOf(index: number): string {
 }
 
 function rangeStart(range: string): string {
-  return range.split('-')[0];
+  return parseTokenRanges(range)[0][0];
 }
 
 function rangeEnd(range: string): string {
-  return range.split('-')[1] ?? range;
+  return parseTokenRanges(range).at(-1)![1];
 }
 
 function makeRange(first: string, last: string): string {
@@ -47,12 +48,10 @@ function clipRange(range: string | null, first: string, last: string): string | 
   if (!range) {
     return null;
   }
-  const start = rangeStart(range);
-  if (start < first || start > last) {
-    return null;
-  }
-  const end = rangeEnd(range);
-  return makeRange(start, end > last ? last : end);
+  // 多段（verbRange 的 a,b）逐段裁剪，首词不在 [first, last] 里的段去掉
+  const kept = parseTokenRanges(range).filter(([start]) => start >= first && start <= last)
+    .map(([start, end]) => makeRange(start, end > last ? last : end));
+  return kept.length > 0 ? kept.join(',') : null;
 }
 
 function clipBr(br: string | null, first: string, last: string): string | null {
@@ -156,11 +155,14 @@ export function mergeWithNext(entities: ClauseEntity[], clauseId: string): Claus
     throw new Error('嵌在句中的子句只能与同一层的下一句合并');
   }
   const brIds = [first.br, second.br].filter(Boolean).join(',');
+  // 两个 wayyiqtol 共用写在后一句的主语（创 30:7 וַתַּהַר עוֹד | וַתֵּלֶד בִּלְהָה …）：两个动词都是谓语，谓语记成两段
+  const sharedSubject = /^Way/.test(first.type) && /^Way/.test(second.type) && first.verbRange && second.verbRange
+    && !first.subjectRange && second.subjectRange;
   const merged: ClauseEntity = {
     ...first,
     lastWordId: second.lastWordId > first.lastWordId ? second.lastWordId : first.lastWordId,
-    type: first.verbRange || !second.verbRange ? first.type : second.type,
-    verbRange: first.verbRange ?? second.verbRange,
+    type: sharedSubject ? second.type : first.verbRange || !second.verbRange ? first.type : second.type,
+    verbRange: sharedSubject ? `${first.verbRange},${second.verbRange}` : first.verbRange ?? second.verbRange,
     verbPerson: first.verbRange ? first.verbPerson : second.verbPerson,
     verbStem: first.verbRange ? first.verbStem : second.verbStem,
     subjectRange: first.subjectRange ?? second.subjectRange,
@@ -211,18 +213,25 @@ export function toggleBr(entities: ClauseEntity[], wordId: string): ClauseEntity
   return patchClause(entities, clause.id, { br: next.length > 0 ? next.join(',') : null });
 }
 
-/** 设定主语 / 谓词范围；first 为 null 时清除。 */
+/** 设定主语 / 谓词范围；first 为 null 时清除。append 时给谓语再加一段（两个动词共用后置主语，创 30:7）。 */
 export function setRange(
   entities: ClauseEntity[],
   clauseId: string,
   field: 'subjectRange' | 'verbRange',
   first: string | null,
   last: string | null = first,
+  append = false,
 ): ClauseEntity[] {
   if (first === null) {
     return patchClause(entities, clauseId, { [field]: null });
   }
   const [start, end] = first <= last! ? [first, last!] : [last!, first];
+  const current = entities.find((item) => item.id === clauseId)?.verbRange;
+  if (append && field === 'verbRange' && current) {
+    const segments = [...parseTokenRanges(current).filter(([a, b]) => b < start || a > end), [start, end] as [string, string]]
+      .sort((a, b) => a[0].localeCompare(b[0]));
+    return patchClause(entities, clauseId, { verbRange: segments.map(([a, b]) => makeRange(a, b)).join(',') });
+  }
   return patchClause(entities, clauseId, { [field]: makeRange(start, end) });
 }
 

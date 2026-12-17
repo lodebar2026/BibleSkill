@@ -19,6 +19,7 @@ function items(clauseId: string, wordId?: string): Item[] {
       { label: brs.includes(wordId) ? '取消这个词后的换行' : '在这个词后换行', run: () => edit('clauses', clauseId, { kind: 'toggleBr', wordId }) },
       { label: '主语从这个词起…', run: () => rangeFrom(clauseId, 'subjectRange', wordId) },
       { label: '谓语从这个词起…', run: () => rangeFrom(clauseId, 'verbRange', wordId) },
+      ...(clause.verbRange ? [{ label: '再加一段谓语从这个词起…', run: () => rangeFrom(clauseId, 'verbRange', wordId, true), hint: '两个动词共用一个主语时（创 30:7 又怀孕、生了）' }] : []),
       'sep',
     );
   }
@@ -35,10 +36,10 @@ function items(clauseId: string, wordId?: string): Item[] {
   return list;
 }
 
-async function rangeFrom(clauseId: string, field: 'subjectRange' | 'verbRange', first: string): Promise<void> {
+async function rangeFrom(clauseId: string, field: 'subjectRange' | 'verbRange', first: string, append = false): Promise<void> {
   const end = await pick('word', `点${field === 'subjectRange' ? '主语' : '谓语'}的最后一个词（只有一个词就点它自己）`);
   if (end?.wordId) {
-    await edit('clauses', clauseId, { kind: 'setRange', clauseId, field, first, last: end.wordId });
+    await edit('clauses', clauseId, { kind: 'setRange', clauseId, field, first, last: end.wordId, append });
   }
 }
 

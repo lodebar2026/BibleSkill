@@ -522,6 +522,8 @@ test('旧约动词形式与语气：与新约共用 tense、mood', () => {
   assert.deepEqual(hebrewVerb('HVqj3ms'), { tense: 'yiqtol', mood: 'opt' });
   assert.deepEqual(hebrewVerb('HVqh1cs'), { tense: 'yiqtol', mood: 'opt' });
   assert.deepEqual(hebrewVerb('HVqsmsa'), { tense: 'ptcp', mood: 'ptcp' });
+  assert.deepEqual(hebrewVerb('HVqc1cs'), { tense: 'yiqtol', mood: 'opt' });
+  assert.deepEqual(hebrewVerb('HVpc1cp'), { tense: 'yiqtol', mood: 'opt' });
   assert.deepEqual(hebrewVerb('HVqcc'), { tense: 'inf', mood: 'inf' });
   assert.deepEqual(hebrewVerb('AVpp3ms'), { tense: 'qatal', mood: 'ind' });
   assert.deepEqual(hebrewVerb('HNcmsa'), { tense: null, mood: null });
@@ -558,6 +560,7 @@ test('旧约同根不定式强调：不定式独立形与同根限定动词，�
   // 撒上 1:10 וַתִּבְכֶּה בָכֹה：wayyiqtol 在前
   assert.deepEqual(cognateInfinitive([w('a', 'H9001', 'HC'), w('b', 'H1058', 'HVqw3fs'), w('c', 'H1058', 'HVqaa')]), ['b', 'c']);
   assert.deepEqual(cognateInfinitive([w('a', 'H0398', 'HVqcc'), w('b', 'H0398', 'HVqi2ms')]), []);
+  assert.deepEqual(cognateInfinitive([w('a', 'H0398', 'HVqaa'), w('b', 'H0398', 'HVqc1cs')]), ['a', 'b']);
   assert.deepEqual(cognateInfinitive([w('a', 'H4191', 'HVqaa'), w('b', 'H1058', 'HVqi3fs')]), []);
 });
 

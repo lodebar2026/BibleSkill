@@ -89,11 +89,21 @@ const HEBREW_FORMS: Record<string, [HebrewForm, GreekMood | null]> = {
 };
 
 /**
+ * 词法码里的动词形式字母。本库的 cohortative 写成 `c` 加人称（`HVqc1cs`），与不定式附属形 `HVqcc` 同字母，
+ * 这里按后面跟不跟人称换成 `h`；不是动词时返回空串。
+ */
+function hebrewFormCode(morph: string): string {
+  const m = morph.match(/^[HA]V\w(\w)(\d)?/);
+  if (!m) return '';
+  return m[1] === 'c' && m[2] ? 'h' : m[1];
+}
+
+/**
  * 希伯来、亚兰动词的形式与语气：`HVqw3ms` → wayyiqtol、直说；`HVqv2ms` → 祈使；`HVqj3ms` → jussive（意愿）。
  * 与新约共用 data-tense、data-mood：限定动词的字色 wayyiqtol 同不定过去（墨），qatal 同完成（红），yiqtol 同将来（绿），weqatal 同现在（蓝）；分词画棕色外框。
  */
 export function hebrewVerb(morph: string): { tense: HebrewForm | null; mood: GreekMood | null } {
-  const form = HEBREW_FORMS[morph.match(/^[HA]V\w(\w)/)?.[1] ?? ''];
+  const form = HEBREW_FORMS[hebrewFormCode(morph)];
   return form ? { tense: form[0], mood: form[1] } : { tense: null, mood: null };
 }
 
@@ -880,7 +890,7 @@ function chipsOf(clause: ClauseEntity, words: Token[], isOT: boolean, syntax?: M
 export function cognateInfinitive(words: Array<Pick<Token, 'id' | 'strong' | 'morph'>>): string[] {
   const root = (strong: string) => strong.replace(/[A-Za-z]+$/, '');
   const absolutes = words.filter((word) => /^[HA]V\wa/.test(word.morph));
-  const finite = words.filter((word) => /^[HA]V\w[pqiuwhjv]/.test(word.morph));
+  const finite = words.filter((word) => /^[pqiuwhjv]$/.test(hebrewFormCode(word.morph)));
   const pairs = absolutes.flatMap((inf) => {
     const verbs = finite.filter((verb) => root(verb.strong) === root(inf.strong));
     return verbs.length > 0 ? [inf.id, ...verbs.map((verb) => verb.id)] : [];

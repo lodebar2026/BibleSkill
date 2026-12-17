@@ -81,6 +81,8 @@ export function hebrewStem(morph: string): HebrewStem | null {
 export type HebrewForm = 'wayyiqtol' | 'qatal' | 'weqatal' | 'yiqtol' | 'ptcp' | 'inf';
 const HEBREW_FORMS: Record<string, [HebrewForm, GreekMood | null]> = {
   w: ['wayyiqtol', 'ind'], p: ['qatal', 'ind'], q: ['weqatal', 'ind'], i: ['yiqtol', 'ind'],
+  // u：带连词 וְ 的 yiqtol（weyiqtol，多接在命令之后表目的），形式仍是 yiqtol
+  u: ['yiqtol', 'ind'],
   // 祈使式、jussive、cohortative 都是前缀形式一系：外框同 yiqtol，底色标语气（祈使浅红，意愿浅绿，与新约祈愿同色）
   v: ['yiqtol', 'impv'], j: ['yiqtol', 'opt'], h: ['yiqtol', 'opt'],
   r: ['ptcp', 'ptcp'], s: ['ptcp', 'ptcp'], a: ['inf', 'inf'], c: ['inf', 'inf'],
@@ -872,13 +874,13 @@ function chipsOf(clause: ClauseEntity, words: Token[], isOT: boolean, syntax?: M
 }
 
 /**
- * 旧约：子句里有不定式独立形（`HVqaa`），又有同词根的限定动词（qatal、yiqtol、wayyiqtol、weqatal、祈使、jussive、cohortative），
+ * 旧约：子句里有不定式独立形（`HVqaa`），又有同词根的限定动词（qatal、yiqtol、weyiqtol、wayyiqtol、weqatal、祈使、jussive、cohortative），
  * 不论前后，都是强调动词本身（“必定”“痛…”）。返回这几个词的 id。
  */
 export function cognateInfinitive(words: Array<Pick<Token, 'id' | 'strong' | 'morph'>>): string[] {
   const root = (strong: string) => strong.replace(/[A-Za-z]+$/, '');
   const absolutes = words.filter((word) => /^[HA]V\wa/.test(word.morph));
-  const finite = words.filter((word) => /^[HA]V\w[pqiwhjv]/.test(word.morph));
+  const finite = words.filter((word) => /^[HA]V\w[pqiuwhjv]/.test(word.morph));
   const pairs = absolutes.flatMap((inf) => {
     const verbs = finite.filter((verb) => root(verb.strong) === root(inf.strong));
     return verbs.length > 0 ? [inf.id, ...verbs.map((verb) => verb.id)] : [];

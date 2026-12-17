@@ -517,6 +517,7 @@ test('旧约动词形式与语气：与新约共用 tense、mood', () => {
   assert.deepEqual(hebrewVerb('HVqp3ms'), { tense: 'qatal', mood: 'ind' });
   assert.deepEqual(hebrewVerb('HVqq3ms'), { tense: 'weqatal', mood: 'ind' });
   assert.deepEqual(hebrewVerb('HVqi1cs'), { tense: 'yiqtol', mood: 'ind' });
+  assert.deepEqual(hebrewVerb('HVqu3ms'), { tense: 'yiqtol', mood: 'ind' });
   assert.deepEqual(hebrewVerb('HVqv2ms'), { tense: 'yiqtol', mood: 'impv' });
   assert.deepEqual(hebrewVerb('HVqj3ms'), { tense: 'yiqtol', mood: 'opt' });
   assert.deepEqual(hebrewVerb('HVqh1cs'), { tense: 'yiqtol', mood: 'opt' });

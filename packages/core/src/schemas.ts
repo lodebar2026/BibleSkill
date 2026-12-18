@@ -2,6 +2,7 @@
  * 工作文件 schema。ClauseEntity、ClauseText 的既有字段保持稳定（编辑器等下游依赖它们），新功能只**追加**字段。
  */
 import { z } from 'zod';
+import { VERB_STEM_NAMES } from './clause-type.js';
 import { isTokenId } from './ids.js';
 import { LOGIC_RELATIONS } from './logic.js';
 import { segmentsMarkup } from './segments.js';
@@ -141,6 +142,11 @@ export const GlossaryEntrySchema = z.object({
    * 词的搭配含这几项时，搭配条目优先于同一词的普通条目。没有（null 或不写）为不限搭配。
    */
   frame: z.string().nullish(),
+  /**
+   * 只对这个词干生效（希伯来、亚兰文动词，见 verbStem()：qal、piel、hiphil、peal…）。
+   * 同一词根不同词干分开定译法（יָחַם Qal「交配」、Piel「使…交配」）；有词干的条目优先于同一词的普通条目。没有为不限词干。
+   */
+  stem: z.string().nullish().refine((value) => !value || VERB_STEM_NAMES.has(value), { message: '词干名不对（qal、niphal、piel、pual、hiphil、hophal、hithpael、peal、pael、haphel…）' }),
   lemma: z.string(),
   zh: z.string().min(1),
   /** locked 必须照用；preferred 为默认译法，偏离须写理由。 */

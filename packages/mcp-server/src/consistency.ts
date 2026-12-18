@@ -1,7 +1,8 @@
 /**
  * 用词统一：译法记忆（从工作文件的 renderings 实时汇总）、提交检查、一致性报告。
  *
- * 归并键 senseKey = 扩展 Strong + Macula 义项（见 core/schemas.ts senseKey()）。
+ * 归并键 senseKey = 扩展 Strong + Macula 义项（见 core/schemas.ts senseKey()）；旧约动词再按词干分开
+ * （usageKey：`H3179|…@piel`），Piel 只和 Piel 比，同根异词干同译另有提醒。
  * 只对**单个实词**的 rendering 做统一检查；短语整体译法（tokens 为范围且含多个实词）
  * 记在复合键下，只供参考。
  */
@@ -16,6 +17,7 @@ import {
   parseTokenRange,
   senseKey,
   renderingKey,
+  verbStem,
   type BibleDb,
   type ClauseText,
   type GlossaryEntry,
@@ -24,10 +26,13 @@ import {
   type WorkFileStore,
 } from '@bs/core';
 
-export type RenderingUse = { zh: string; clauseKey: string; note?: string };
+export type RenderingUse = { zh: string; clauseKey: string; note?: string; /** 旧约动词的被动形（isPassiveVerb）。 */ passive?: boolean };
 
 export type SenseHistory = {
+  /** senseKey（不含词干）。 */
   key: string;
+  /** 旧约动词的词干（qal、piel…）；其余为 undefined。 */
+  stem?: string;
   strong: string;
   lemma: string;
   glossEn: string;
@@ -36,10 +41,46 @@ export type SenseHistory = {
   uses: RenderingUse[];
 };
 
+/** 键为 usageKey(token)。 */
 export type RenderingMemory = Map<string, SenseHistory>;
 
 export function tokenSenseKey(token: Token): string {
   return senseKey(token.strong, token.sense);
+}
+
+/** 译法记忆的归并键：senseKey，旧约动词再加词干（`H3179|…@piel`）。 */
+export function usageKey(token: Pick<Token, 'strong' | 'sense' | 'morph'>): string {
+  const stem = verbStem(token.morph);
+  const key = senseKey(token.strong, token.sense);
+  return stem ? `${key}@${stem}` : key;
+}
+
+/** 把一批 (词, 译法) 记进译法记忆。 */
+export function addUses(memory: RenderingMemory, uses: Iterable<{ token: Token; use: RenderingUse }>): RenderingMemory {
+  for (const { token, use } of uses) {
+    const key = usageKey(token);
+    const entry = memory.get(key) ?? {
+      key: tokenSenseKey(token), stem: verbStem(token.morph) ?? undefined, strong: token.strong, lemma: token.lemma, glossEn: token.glossEn, morph: token.morph, uses: [],
+    };
+    entry.uses.push(isPassiveVerb(token.morph) ? { ...use, passive: true } : use);
+    memory.set(key, entry);
+  }
+  return memory;
+}
+
+/** 一批子句译文里的单实词译法（提交检查时，同批里别的子句也算“本段”）。 */
+export function textUses(texts: Array<Pick<ClauseText, 'bcv' | 'sub' | 'renderings'>>, tokensOf: (bcv: number) => Token[]): Array<{ token: Token; use: RenderingUse }> {
+  const uses: Array<{ token: Token; use: RenderingUse }> = [];
+  for (const text of texts) {
+    const ordered = tokensOf(text.bcv);
+    for (const rendering of text.renderings) {
+      const token = singleContentToken(rendering, ordered);
+      if (token) {
+        uses.push({ token, use: { zh: renderingKey(rendering.zh), clauseKey: `${text.bcv}${text.sub}`, note: rendering.note } });
+      }
+    }
+  }
+  return uses;
 }
 
 /** rendering 覆盖的主干词（按 id 区间从给定有序词表里取）。 */
@@ -105,21 +146,11 @@ export class RenderingMemoryIndex {
       return cached.uses;
     }
     const texts = await this.store.readClauseTexts(bookName, chapter);
-    const uses: CacheEntry['uses'] = [];
-    const verses = [...new Set(texts.map((text) => text.bcv))];
     const tokensByVerse = new Map<number, Token[]>();
-    for (const bcv of verses) {
-      tokensByVerse.set(bcv, this.db.tokensInRange(bcv, bcv));
-    }
-    for (const text of texts) {
-      const ordered = tokensByVerse.get(text.bcv) ?? [];
-      for (const rendering of text.renderings) {
-        const token = singleContentToken(rendering, ordered);
-        if (token) {
-          uses.push({ token, use: { zh: renderingKey(rendering.zh), clauseKey: `${text.bcv}${text.sub}`, note: rendering.note } });
-        }
-      }
-    }
+    const uses = textUses(texts, (bcv) => {
+      if (!tokensByVerse.has(bcv)) tokensByVerse.set(bcv, this.db.tokensInRange(bcv, bcv));
+      return tokensByVerse.get(bcv)!;
+    });
     this.cache.set(file, { mtimeMs, uses });
     return uses;
   }
@@ -127,15 +158,8 @@ export class RenderingMemoryIndex {
   async build(options: { books?: Set<string>; excludeVerses?: Set<number> } = {}): Promise<RenderingMemory> {
     const memory: RenderingMemory = new Map();
     for (const { bookName, chapter, file } of this.chapterFiles(options.books)) {
-      for (const { token, use } of await this.chapterUses(bookName, chapter, file)) {
-        if (options.excludeVerses?.has(token.bcv)) {
-          continue;
-        }
-        const key = tokenSenseKey(token);
-        const entry = memory.get(key) ?? { key, strong: token.strong, lemma: token.lemma, glossEn: token.glossEn, morph: token.morph, uses: [] };
-        entry.uses.push(use);
-        memory.set(key, entry);
-      }
+      const uses = await this.chapterUses(bookName, chapter, file);
+      addUses(memory, options.excludeVerses ? uses.filter(({ token }) => !options.excludeVerses!.has(token.bcv)) : uses);
     }
     return memory;
   }
@@ -157,23 +181,25 @@ export function renderingDistribution(history: SenseHistory | undefined): Array<
     .sort((a, b) => b.count - a.count);
 }
 
-/** 对某词生效的术语条目：义项条目优先于 Strong 条目；书卷范围优先于 all。 */
+/** 对某词生效的术语条目：搭配条目优先，其次词干条目、义项条目、书卷范围。 */
 export function glossaryFor(token: Token, bookName: string, glossary: GlossaryEntry[], frame?: readonly string[]): GlossaryEntry | undefined {
   const key = tokenSenseKey(token);
   const candidates = glossaryCandidates(token, bookName, glossary)
     .filter((entry) => !entry.frame || (frame !== undefined && frameMatches(entry.frame, frame)));
-  // 搭配条目（frame 对上的）优先，搭配项越多越优先；其次义项条目、书卷范围
-  const rank = (entry: GlossaryEntry) => (entry.frame ? 10 + frameParts(entry.frame).length : 0)
+  // 搭配条目（frame 对上的）优先，搭配项越多越优先；其次词干条目、义项条目、书卷范围
+  const rank = (entry: GlossaryEntry) => (entry.frame ? 10 + frameParts(entry.frame).length : 0) + (entry.stem ? 4 : 0)
     + (entry.senseKey && normalizeSenseKey(entry.senseKey) === key ? 2 : 0) + (entry.scope === bookName ? 1 : 0);
   return candidates.sort((a, b) => rank(b) - rank(a))[0];
 }
 
-/** 对这个词（Strong、义项、书卷）适用的全部条目，含各搭配的。 */
+/** 对这个词（Strong、义项、词干、书卷）适用的全部条目，含各搭配的。 */
 export function glossaryCandidates(token: Token, bookName: string, glossary: GlossaryEntry[]): GlossaryEntry[] {
   const key = tokenSenseKey(token);
+  const stem = verbStem(token.morph);
   return glossary.filter((entry) =>
     entry.strong === token.strong
     && (entry.senseKey === null || normalizeSenseKey(entry.senseKey) === key)
+    && (!entry.stem || entry.stem === stem)
     && (entry.scope === 'all' || entry.scope === bookName));
 }
 
@@ -328,6 +354,8 @@ export function checkRenderings(
   memory: RenderingMemory,
   /** 动词的搭配（BibleDb.clauseFrames）；不给时搭配条目不生效。 */
   frames?: Map<string, string[]>,
+  /** 同批提交的子句译法（textUses → addUses），查同根异词干同译时与 memory 一起看。 */
+  batch?: RenderingMemory,
 ): ConsistencyIssue[] {
   const issues: ConsistencyIssue[] = [];
   let owners: ReturnType<typeof zhOwners> | undefined;
@@ -370,11 +398,24 @@ export function checkRenderings(
       continue;
     }
     // 不译（∅）不算既有译法；数词、系动词不查一词多译
-    const distribution = renderingDistribution(memory.get(key)).filter((item) => item.zh !== '∅');
+    const distribution = renderingDistribution(memory.get(usageKey(token))).filter((item) => item.zh !== '∅');
     if (!entry && zh !== '∅' && !isNumeralOrLightVerb(token) && distribution.length > 0 && !distribution.some((item) => sameRendering(item.zh, zh))) {
       const summary = distribution.slice(0, 3).map((item) => `「${item.zh}」×${item.count}（${item.examples.join(',')}）`).join('、');
       issues.push({ ...base, severity: 'warning', message: `同一义项既有译法为 ${summary}；统一用既有译法，或在 note 说明为何不同` });
       continue;
+    }
+    // 同根异词干同译：附近几节里同一个词的别的词干也译成这个词。术语表为这个词干定的译法不查
+    const stem = verbStem(token.morph);
+    if (stem && zh !== '∅' && !(entry?.stem && wanted === zh) && !isNumeralOrLightVerb(token)) {
+      const others = otherStemUses(token, stem, zh, [memory, batch]);
+      if (others.length > 0) {
+        const summary = others.slice(0, 3).map((item) => `${item.stem}（${item.clauses.join(',')}）`).join('、');
+        issues.push({
+          ...base, severity: 'warning',
+          message: `本处是 ${stem}，附近同词根的 ${summary} 也译「${zh}」；不同词干按各自词义用中文分开（使动、被动、加强等），词典把两者当同义时也用近义的两个词区分，或在 note 写明词干与为何同译`,
+        });
+        continue;
+      }
     }
     // 撞名：这个中文词已经用来译别的原文词。术语表明定此译法的算认可，不查
     // 不定式独立格译成“必定 / 确实”等副词，是句式不是词义
@@ -395,29 +436,67 @@ export function checkRenderings(
   return issues;
 }
 
+/** 同章前后几节内算“附近”。 */
+const NEARBY_VERSES = 5;
+
+/** 被动词干（Niphal 多作被动，一并算）。 */
+const PASSIVE_STEMS = new Set(['niphal', 'pual', 'hophal', 'qal passive', 'polal', 'pulal', 'polpal', 'hothpaal', 'peil', 'hithpeel', 'ithpaal', 'hithpaal', 'ithpeel', 'hephal', 'ittaphal']);
+
+/** 被动形：被动词干或被动分词（`HVqs…` בָּרוּךְ）。 */
+export function isPassiveVerb(morph: string): boolean {
+  return PASSIVE_STEMS.has(verbStem(morph) ?? '') || /^[HA]V\ws/.test(morph);
+}
+
+/** 本库对 חוה 时标 Hithpael、时标 Hishtaphel，是同一个词干。 */
+function sameStem(a: string, b: string): boolean {
+  const norm = (stem: string) => (stem === 'hishtaphel' ? 'hithpael' : stem);
+  return norm(a) === norm(b);
+}
+
+/**
+ * 附近（同章前后 NEARBY_VERSES 节）同一词（Strong）别的词干、译法完全相同（「使…交配」与「交配」算不同）的用处，按词干分组。
+ * 一主动一被动的不算：被动靠「被」字（常在 rendering 外）或分词形式区分（创 42:25 Hiphil、42:28 Hophal 都译「归还」；
+ * 24:31 Qal 被动分词 בָּרוּךְ 与 24:35 Piel בֵּרַךְ 都译「祝福」）。两个都是被动的照查（30:41 Pual 与 30:42 Qal 被动分词）。
+ */
+function otherStemUses(token: Token, stem: string, zh: string, memories: Array<RenderingMemory | undefined>): Array<{ stem: string; clauses: string[] }> {
+  const groups = new Map<string, Set<string>>();
+  const chapter = Math.floor(token.bcv / 1000);
+  for (const memory of memories) {
+    for (const history of memory?.values() ?? []) {
+      if (!history.stem || sameStem(history.stem, stem) || baseStrong(history.strong) !== baseStrong(token.strong)) continue;
+      for (const use of history.uses) {
+        const bcv = Number.parseInt(use.clauseKey, 10);
+        if (use.zh !== zh || use.note || (use.passive ?? false) !== isPassiveVerb(token.morph) || Math.floor(bcv / 1000) !== chapter || Math.abs(bcv - token.bcv) > NEARBY_VERSES) continue;
+        groups.set(history.stem, (groups.get(history.stem) ?? new Set()).add(use.clauseKey));
+      }
+    }
+  }
+  return [...groups].map(([name, clauses]) => ({ stem: name, clauses: [...clauses].sort() }));
+}
+
 export type ConsistencyReport = {
-  oneToMany: Array<{ senseKey: string; strong: string; lemma: string; glossEn: string; renderings: ReturnType<typeof renderingDistribution> }>;
-  manyToOne: Array<{ zh: string; senses: Array<{ senseKey: string; lemma: string; glossEn: string; count: number }> }>;
+  oneToMany: Array<{ senseKey: string; stem?: string; strong: string; lemma: string; glossEn: string; renderings: ReturnType<typeof renderingDistribution> }>;
+  manyToOne: Array<{ zh: string; senses: Array<{ senseKey: string; stem?: string; lemma: string; glossEn: string; count: number }> }>;
 };
 
 /**
- * 一词多译：同一 senseKey 下多个 zh。
+ * 一词多译：同一 senseKey（旧约动词同一词干）下多个 zh。
  * 多词一译（撞名）：同一 zh 落在不同原文词上；同一词条的义项、同根词、专名、数词不算（见 isCollision）。
  */
 export function buildConsistencyReport(memory: RenderingMemory): ConsistencyReport {
   const oneToMany: ConsistencyReport['oneToMany'] = [];
-  const byZh = new Map<string, Map<string, { senseKey: string; strong: string; lemma: string; glossEn: string; morph?: string; count: number }>>();
-  for (const history of memory.values()) {
+  const byZh = new Map<string, Map<string, { senseKey: string; stem?: string; strong: string; lemma: string; glossEn: string; morph?: string; count: number }>>();
+  for (const [memoryKey, history] of memory) {
     const distribution = renderingDistribution(history);
     if (distribution.length > 1) {
-      oneToMany.push({ senseKey: history.key, strong: history.strong, lemma: history.lemma, glossEn: history.glossEn, renderings: distribution });
+      oneToMany.push({ senseKey: history.key, stem: history.stem, strong: history.strong, lemma: history.lemma, glossEn: history.glossEn, renderings: distribution });
     }
     for (const item of distribution) {
       if (item.zh === '∅') {
         continue;
       }
       const senses = byZh.get(item.zh) ?? new Map();
-      senses.set(history.key, { senseKey: history.key, strong: history.strong, lemma: history.lemma, glossEn: history.glossEn, morph: history.morph, count: item.count });
+      senses.set(memoryKey, { senseKey: history.key, stem: history.stem, strong: history.strong, lemma: history.lemma, glossEn: history.glossEn, morph: history.morph, count: item.count });
       byZh.set(item.zh, senses);
     }
   }

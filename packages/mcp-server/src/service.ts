@@ -9,6 +9,7 @@ import {
   RuleSchema,
   TermPreferenceSchema,
   bareLemma,
+  verbStem,
   bookById,
   bookFromBcv,
   chapterFromBcv,
@@ -63,8 +64,12 @@ import {
   glossaryFor,
   listChapterDirs,
   renderingDistribution,
+  addUses,
+  textUses,
   tokenSenseKey,
+  usageKey,
   type ConsistencyIssue,
+  type RenderingUse,
 } from './consistency.js';
 import { CLAUSE_EXAMPLE, checkClauseAnalysis, checkTranslations, readingGroups, requireObjects, type SeedOverride, type VerseError } from './validate.js';
 import { collectDisputes } from './disputes.js';
@@ -663,25 +668,27 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
     if (functionWord && !(deps.extLexicon && deps.lexicon && !/^H9\d{3}/.test(token.strong) && ruleResources(deps.lexicon, token))) {
       continue;
     }
-    const key = tokenSenseKey(token);
+    // 旧约动词按词干分条（usageKey）：Qal、Piel 各有各的 history 和术语
+    const key = usageKey(token);
     if (seen.has(key)) {
       continue;
     }
     seen.add(key);
+    const stem = verbStem(token.morph) ?? undefined;
     if (functionWord) {
-      const bcvs = [...new Set(allTokens.filter((item) => tokenSenseKey(item) === key).map((item) => item.bcv))];
+      const bcvs = [...new Set(allTokens.filter((item) => usageKey(item) === key).map((item) => item.bcv))];
       const looked = await deps.extLexicon!(token, bcvs);
       if (looked && 'error' in looked) {
         throw lexiconError(token.lemma, looked.error);
       }
       if (looked?.sense) {
-        terms.push({ senseKey: key, wordId: deps.db.maculaIds(token.id)[0], lemma: token.lemma, lexiconSense: looked.sense });
+        terms.push({ senseKey: tokenSenseKey(token), wordId: deps.db.maculaIds(token.id)[0], lemma: token.lemma, lexiconSense: looked.sense });
       }
       continue;
     }
     const entry = glossaryFor(token, range.bookName, glossary);
     // 搭配条目：列出这个词的各搭配条目，与本段哪几节的用法对得上（here）
-    const sameSense = allTokens.filter((item) => tokenSenseKey(item) === key);
+    const sameSense = allTokens.filter((item) => usageKey(item) === key);
     const frameEntries = glossaryCandidates(token, range.bookName, glossary).filter((item) => item.frame);
     const glossaryFrames = frameEntries.length > 0
       ? frameEntries.map((item) => ({
@@ -690,11 +697,11 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
       }))
       : undefined;
     const distribution = renderingDistribution(memory.get(key));
-    const preference = entry ? undefined : preferenceFor({ key, strong: token.strong, lemma: token.lemma }, preferences);
+    const preference = entry ? undefined : preferenceFor({ key: tokenSenseKey(token), strong: token.strong, lemma: token.lemma }, preferences);
     // 术语表定了的（locked / preferred）不查学术词典、也不给 UBS：省 token，也免得模型另起译法。既有译法再稳定也照查：
     // 早先选错的词（徒 15 ἔδοξεν 连用三次“认为好”）要靠本处义项（lexiconSense）才看得出来
     const settled = entry?.level === 'locked' || entry?.level === 'preferred';
-    const bcvs = [...new Set(allTokens.filter((item) => tokenSenseKey(item) === key).map((item) => item.bcv))];
+    const bcvs = [...new Set(allTokens.filter((item) => usageKey(item) === key).map((item) => item.bcv))];
     const looked = !settled && deps.extLexicon ? await deps.extLexicon(token, bcvs) : undefined;
     // 学术词典是判义项的主要依据：扩展出错（如本机词典程序与扩展不匹配、连不上）时不生成 briefing，不在没有它的情况下选词
     if (looked && 'error' in looked) {
@@ -708,7 +715,8 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
     const firstGloss = looked && 'glosses' in looked ? Object.entries(looked.glosses)[0] : undefined;
     const lexicons = firstGloss && !lexiconSense ? Object.fromEntries([firstGloss]) : undefined;
     terms.push({
-      senseKey: key,
+      senseKey: tokenSenseKey(token),
+      stem,
       // 查扩展学术词典用的词 id（Macula 的，与 tokens 里的 id 不一定相同）；只给要查的词
       wordId: deps.extLexicon && !settled ? deps.db.maculaIds(token.id)[0] : undefined,
       lemma: token.lemma,
@@ -716,7 +724,7 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
       ...ubs,
       lexicons,
       lexiconSense,
-      glossary: entry ? { zh: entry.zh, level: entry.level, note: entry.note || undefined } : undefined,
+      glossary: entry ? { zh: entry.zh, level: entry.level, stem: entry.stem || undefined, note: entry.note || undefined } : undefined,
       glossaryFrames,
       // 一行写完：「听见×23（3:8a）/ 听×10（4:23b）」，每种译法只带一个出处；术语表锁定的词照条目译，不给
       history: distribution.length > 0 && entry?.level !== 'locked' ? historyLine(distribution) : undefined,
@@ -871,13 +879,15 @@ export async function submitTranslation(deps: Deps, range: ScriptureRange, raw: 
   const submittedVerses = new Set(structural.accepted.map((text) => text.bcv));
   const glossary = await deps.store.readGlossary();
   const memory = await deps.memory.build({ books: new Set([range.bookName]), excludeVerses: submittedVerses });
+  // 同批的子句也算“附近”（同根异词干同译的提醒）
+  const batch = addUses(new Map(), textUses(structural.accepted, (bcv) => verses.get(bcv) ?? []));
 
   const consistency: Array<{ verse: string; clauseId: string; issues: ConsistencyIssue[] }> = [];
   const blocked = new Set<number>();
   for (const text of structural.accepted) {
     // 跨节合译的首句，rendering 可能落在下一节
     const tokens = [...(verses.get(text.bcv) ?? []), ...(verses.get(text.bcv + 1) ?? [])];
-    const issues = checkRenderings(text, tokens, range.bookName, glossary, memory, framesFor(deps, glossary, tokens));
+    const issues = checkRenderings(text, tokens, range.bookName, glossary, memory, framesFor(deps, glossary, tokens), batch);
     if (issues.length > 0) {
       consistency.push({ verse: verseLabel(text.bcv), clauseId: `${text.bcv}${text.sub}`, issues });
       // 第 4、5 档用词统一只作提示：只有违反 locked 才拦
@@ -923,7 +933,7 @@ export async function submitTranslation(deps: Deps, range: ScriptureRange, raw: 
 export async function upsertGlossary(deps: Deps, rawEntries: unknown[]) {
   const entries = rawEntries.map((raw, index) => {
     const parsed = GlossaryEntrySchema.omit({ version: true }).safeParse({
-      senseKey: null, frame: null, note: '', scope: 'all', level: 'preferred', lemma: '', ...(raw as object),
+      senseKey: null, stem: null, frame: null, note: '', scope: 'all', level: 'preferred', lemma: '', ...(raw as object),
     });
     if (!parsed.success) {
       throw new Error(`第 ${index + 1} 条术语格式不对: ${parsed.error.message}`);
@@ -1139,7 +1149,11 @@ function historyScope(deps: Deps, target: { range?: ScriptureRange; books?: Set<
 export async function revisionReport(deps: Deps, target: { range?: ScriptureRange; books?: Set<string> }, origins: HistoryOrigin[] = LEARN_ORIGINS) {
   const scope = historyScope(deps, target);
   const memory = await deps.memory.build({ books: target.range ? new Set([target.range.bookName]) : target.books });
-  const current = new Map([...memory].map(([key, history]) => [key, history.uses]));
+  // 改动记录按 senseKey 归并，不分词干
+  const current = new Map<string, RenderingUse[]>();
+  for (const history of memory.values()) {
+    current.set(history.key, [...(current.get(history.key) ?? []), ...history.uses]);
+  }
   const report = await buildRevisionReport(deps.db, deps.store, scope, current, origins);
   return {
     origins,

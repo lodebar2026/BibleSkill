@@ -88,6 +88,23 @@ export const HEBREW_STEMS: Record<string, string> = {
   i: 'pilel', u: 'hothpaal', c: 'tiphil', v: 'hishtaphel', w: 'nithpalel', y: 'nithpoel', z: 'hithpoel',
 };
 
+/** 亚兰文动词词干（OSHB 亚兰文的代码，字母与希伯来文不同套）。 */
+export const ARAMAIC_STEMS: Record<string, string> = {
+  q: 'peal', Q: 'peil', u: 'hithpeel', N: 'niphal', p: 'pael', P: 'ithpaal', M: 'hithpaal', a: 'aphel', h: 'haphel',
+  s: 'saphel', e: 'shaphel', H: 'hophal', i: 'ithpeel', t: 'hishtaphel', v: 'ishtaphel', w: 'hithaphel', o: 'polel',
+  z: 'ithpoel', r: 'hithpolel', f: 'hithpalpel', b: 'hephal', c: 'tiphel', m: 'poel', l: 'palpel', L: 'ithpalpel',
+  O: 'ithpolel', G: 'ittaphal',
+};
+
+/** 术语表 stem 字段可填的词干名。 */
+export const VERB_STEM_NAMES: ReadonlySet<string> = new Set([...Object.values(HEBREW_STEMS), ...Object.values(ARAMAIC_STEMS)]);
+
+/** 希伯来、亚兰文动词的词干名（`HVpi3ms` → piel、`AVhp3ms` → haphel）；不是旧约动词时 null。 */
+export function verbStem(morph: string): string | null {
+  const match = morph.match(/^([HA])V(\w)/);
+  return match ? (match[1] === 'A' ? ARAMAIC_STEMS : HEBREW_STEMS)[match[2]] ?? null : null;
+}
+
 /**
  * 从谓词词法回填动词信息：希伯来 `HVqp3ms` → stem=qal、person=3ms；希腊 `V-AAI-3S` → person=3s。
  * 词法里没有人称（不定式、分词）时返回 null。
@@ -96,7 +113,7 @@ export function verbInfoFromMorph(morph: string): { stem: string | null; person:
   const hebrew = morph.match(/^[HA]V(\w)\w(\d?)([mfc]?)([sdp]?)/);
   if (hebrew) {
     const person = hebrew[2] && hebrew[4] ? `${hebrew[2]}${hebrew[3]}${hebrew[4]}` : null;
-    return { stem: HEBREW_STEMS[hebrew[1]] ?? null, person };
+    return { stem: verbStem(morph), person };
   }
   const greek = morph.match(/^V-\w+-(\d)([SP])/);
   if (greek) {

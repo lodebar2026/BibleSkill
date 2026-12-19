@@ -130,5 +130,16 @@ export function candidatesFor(L: Layout, { clause, c, skip, below, edge, tip, yL
       }
     }
   }
-  return { candidates, farSide, startSide, childEdge };
+  // 汇进同组别的线的沟槽竖道：从这一侧的边横出到那条竖道，再顺着它走（routes.ts 按组补候选）。
+  // 竖道要在框外这一侧，横段、竖段都不穿过别的框
+  const joinAt = (side: 'start' | 'far', g: number): Point[] | null => {
+    const [x0, y] = side === 'start' ? [start(c), yChild] : [endOf(c), yFar];
+    const outward = (side === 'start') === !rtl ? g < x0 - 8 : g > x0 + 8;
+    const blockedH = visible.some((item) => !skip.includes(item.box) && y > item.top - 3 && y < item.bottom + 3
+      && Math.max(item.left, Math.min(x0, g)) < Math.min(item.right, Math.max(x0, g)));
+    return outward && !blockedH && !blockedV(g, y, yLane, skip) ? [[x0, y], [g, y], [g, yLane], [xT, yLane], [xT, tip]] : null;
+  };
+  // 本线自己在两侧沟槽里的竖道，供同组别的线横接
+  const gutters = (set: Set<number>) => [...set].map((i) => candidates[i]).filter((points) => points.length === 5).map((points) => points[1][0]);
+  return { candidates, farSide, startSide, childEdge, joinAt, startGutters: gutters(startSide), farGutters: gutters(farSide) };
 }

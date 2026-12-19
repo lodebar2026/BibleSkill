@@ -48,8 +48,11 @@ export function pickWires(L: Layout, wires: Wire[], logicSegs: Seg[]): ArgumentL
     const straight = points.length <= 3;
     const farCost = straight ? 0 : wire.preferFar ? (wire.farSide.has(index) ? 0 : 500) : !D.isOT && wire.farSide.has(index) ? 500 : 0;
     // 几条线指向同一个词时，都从起始侧沟槽汇进主干（包括正对着目标词、本可直上的那条，如引语的第一句）；
-    // 旧约同样，起始侧在右（创 30:25d 原直上 וַיֹּאמֶר，同一段话的 25e–26d 都从右侧横接主干）
-    const sideCost = !wire.preferFar && !wire.startSide.has(index) && (groups.get(wire.group)?.length ?? 0) > 1 ? 400 : 0;
+    // 旧约同样，起始侧在右（创 30:25d 原直上 וַיֹּאמֶר，同一段话的 25e–26d 都从右侧横接主干）。
+    // 这组轮到走尾侧时同理，都从尾侧沟槽横接主干（徒 17:5c–d：5c 走尾侧，5d 原从框底直落横道）
+    // 汇主干的线都从框的侧边横出（第一段是横线），不从框底、框顶竖着出再折（5c 曾从框底出、绕空隙折到 5d 的竖道）
+    const sideCost = (groups.get(wire.group)?.length ?? 0) > 1
+      && (!(wire.preferFar ? wire.farSide : wire.startSide).has(index) || points[0][1] !== points[1][1]) ? 400 : 0;
     return (cost(path) + logicCrossings + joints + shared + nearStubs(wire, path)) * 1000 + crowded(points) * 300 + (points.length - 2) * 40 + length(points) * 0.05 + farCost + sideCost;
   };
   const commit = (wire: Wire, best: Point[]) => {
@@ -86,18 +89,35 @@ export function pickWires(L: Layout, wires: Wire[], logicSegs: Seg[]): ArgumentL
       arrow(parentBox ? L.inner(parentBox) : tips, [[x, y], [x, wire.into]], '', [], wire.clause);
     }
   };
+  // 沟槽里的竖道（从侧边横出、竖走、再横进横道的那段）的横坐标：同组几条线各走各的竖道时，每多一条罚一次，
+  // 让它们共用一根树干、各自横接上去（徒 17:5d 原在自己框外另起一根竖道，没接到 5c 的尾侧竖道上）
+  const gutterAt = (wire: Wire, i: number) => {
+    const points = wire.candidates[i];
+    return points.length >= 5 && (wire.startSide.has(i) || wire.farSide.has(i)) ? Math.round(points.at(-3)![0]) : null;
+  };
   const minSpan = (group: Wire[]) => Math.min(...group.map((wire) => wire.span));
   for (const group of [...groups.values()].sort((a, b) => minSpan(a) - minSpan(b))) {
     group.sort((a, b) => a.span - b.span);
     const combos = group.reduce((product, wire) => product * wire.candidates.length, 1);
     if (group.length === 1 || combos > 20000) {
-      for (const wire of group) {
-        const index = wire.candidates.reduce((best, _, i) => (score(wire, i) < score(wire, best) ? i : best), 0);
+      // 逐条挑时先定跨度大的：它的竖道在最外圈，跨度小的再横接上去，不另起竖道（徒 22:3b–e 四句都修饰 ἀνήρ）
+      const used = new Set<number>();
+      for (const wire of [...group].reverse()) {
+        const own = (i: number) => {
+          const g = gutterAt(wire, i);
+          return score(wire, i) + (g !== null && used.size > 0 && !used.has(g) ? 200 : 0);
+        };
+        const index = wire.candidates.reduce((best, _, i) => (own(i) < own(best) ? i : best), 0);
+        const g = gutterAt(wire, index);
+        if (g !== null) {
+          used.add(g);
+        }
         commit(wire, wire.candidates[index]);
       }
       continue;
     }
     const singles = group.map((wire) => wire.candidates.map((_, i) => score(wire, i)));
+    const gutterOf = group.map((wire) => wire.candidates.map((_, i) => gutterAt(wire, i)));
     const pick = group.map(() => 0);
     let bestPick = [...pick];
     let bestScore = Infinity;
@@ -106,6 +126,11 @@ export function pickWires(L: Layout, wires: Wire[], logicSegs: Seg[]): ArgumentL
         return;
       }
       if (depth === group.length) {
+        const gutters = new Set(pick.map((i, d) => gutterOf[d][i]).filter((x) => x !== null));
+        sum += Math.max(0, gutters.size - 1) * 200;
+        if (sum >= bestScore) {
+          return;
+        }
         bestScore = sum;
         bestPick = [...pick];
         return;

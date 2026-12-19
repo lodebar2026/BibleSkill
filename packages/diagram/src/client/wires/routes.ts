@@ -185,6 +185,7 @@ export function buildWires(L: Layout): Wire[] {
     });
   }
 
+  const joins: Array<{ wire: Wire } & Pick<ReturnType<typeof candidatesFor>, 'joinAt' | 'startGutters' | 'farGutters'>> = [];
   for (const info of infos) {
     const { clause, c, skip, below, edge, tip, yLane, yChild, x0, half, laneKey, targetKey, into } = info;
     const group = `${laneKey}|${targetKey}`;
@@ -197,8 +198,26 @@ export function buildWires(L: Layout): Wire[] {
     const slots = [...near, ...away].map(([key]) => key);
     const shift = slots.length > 1 ? Math.max(-half, Math.min(half, (slots.indexOf(targetKey) - (slots.length - 1) / 2) * 14)) * (rtl ? -1 : 1) : 0;
     const xT = x0 + shift;
-    const { candidates, farSide, startSide, childEdge } = candidatesFor(L, { clause, c, skip, below, edge, tip, yLane, yChild, xT });
-    wires.push({ candidates, farSide, startSide, span: Math.abs(childEdge - edge), group, into, clause: clause.id, preferFar: far.has(group) });
+    const { candidates, farSide, startSide, childEdge, joinAt, startGutters, farGutters } = candidatesFor(L, { clause, c, skip, below, edge, tip, yLane, yChild, xT });
+    const wire: Wire = { candidates, farSide, startSide, span: Math.abs(childEdge - edge), group, into, clause: clause.id, preferFar: far.has(group) };
+    wires.push(wire);
+    joins.push({ wire, joinAt, startGutters, farGutters });
+  }
+  // 同组几条线汇成一条主干：每条线也可以从侧边横接到同组别的线的沟槽竖道上，像树枝接到树干。
+  // 各线自己的沟槽只算到自己框外，框宽不同时竖道对不齐（徒 17:5c 走尾侧沟槽，5d 框窄，原从框底直落 5c 的横道）
+  for (const mine of joins) {
+    for (const [side, set] of [['start', mine.wire.startSide], ['far', mine.wire.farSide]] as const) {
+      const own = new Set(side === 'start' ? mine.startGutters : mine.farGutters);
+      const others = new Set(joins.filter((other) => other !== mine && other.wire.group === mine.wire.group)
+        .flatMap((other) => (side === 'start' ? other.startGutters : other.farGutters)).filter((g) => !own.has(g)));
+      for (const g of others) {
+        const points = mine.joinAt(side, g);
+        if (points) {
+          set.add(mine.wire.candidates.length);
+          mine.wire.candidates.push(points);
+        }
+      }
+    }
   }
   return wires;
 }

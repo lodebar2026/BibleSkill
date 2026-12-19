@@ -93,7 +93,7 @@ export type BackgroundTool = {
 export type TaskModels = { analyze: string; translate: string; compare: string; chat: string };
 
 /** 测试中 Argon 找争议最全，Opus 译文最好（创 30:32-33、徒 7:16 对比）。 */
-export const DEFAULT_MODELS: TaskModels = { analyze: 'agy:gemini-4-hydrogen-medium', translate: 'agy:gemini-4-hydrogen-medium', compare: 'agy:gemini-4-hydrogen-medium', chat: 'agy:gemini-4-hydrogen-medium' };
+export const DEFAULT_MODELS: TaskModels = { analyze: 'agy:gemini-helium-medium', translate: 'agy:gemini-helium-medium', compare: 'agy:gemini-helium-medium', chat: 'agy:gemini-helium-medium' };
 
 export type ModelSpec = { cli: 'claude' | 'agy'; model: string; effort?: string };
 

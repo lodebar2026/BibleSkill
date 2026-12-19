@@ -3,6 +3,7 @@ import { modelName } from '@bs/core/model-name';
 import { esc } from './dom.js';
 
 export const MODELS: Array<{ spec: string; label: string }> = [
+  { spec: 'agy:gemini-helium-medium', label: 'Helium' },
   { spec: 'agy:gemini-4-hydrogen-medium', label: 'Hydrogen' },
   { spec: 'agy:gemini-4-neon-medium', label: 'Neon' },
   { spec: 'claude:opus@low', label: 'Opus · 思考 low' },

@@ -1,6 +1,7 @@
 /**
  * 界面上显示的模型名：只留一个词，不带 CLI、厂家、版本号与思考级别。纯函数，前端也用（@bs/core/model-name）。
  *
+ *   agy:gemini-helium-medium   → Helium
  *   agy:gemini-4-hydrogen-medium → Hydrogen
  *   claude:opus@high             → Opus
  *   claude-sonnet-4-5            → Sonnet

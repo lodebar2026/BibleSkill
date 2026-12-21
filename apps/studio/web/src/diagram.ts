@@ -46,18 +46,31 @@ function wordOf(target: EventTarget | null): HTMLElement | null {
   return el && el.closest('#canvas') ? el : null;
 }
 
-/** 对照阅读里点到的子句：词所在的最内层子句；逐节对照里点在译文上时取这节的第一个子句。 */
+/**
+ * 对照阅读里点到的子句（选中后「对照」页签等跟着换到这一节）：
+ * 原文词、有词级对照的译文（.zw 译的原文词）取词所在的最内层子句；
+ * 译文的其他地方取所在这一节的第一个子句——逐节对照看所在的 .vrow，左右两栏的译文看前面最近的节号。
+ */
 function clauseInText(target: EventTarget | null): string | null {
   const el = target as Element | null;
   if (!el?.closest?.('#textCard')) return null;
-  const wordId = (el.closest('.tok[data-id]') as HTMLElement | null)?.dataset.id;
+  const aligned = el.closest<HTMLElement>('.zw');
+  const wordId = el.closest<HTMLElement>('.tok[data-id]')?.dataset.id ?? (aligned?.dataset.w ?? aligned?.dataset.g)?.split(' ')[0];
   if (wordId) {
     const inner = state.clauses().filter((clause) => clause.firstWordId <= wordId && wordId <= clause.lastWordId)
       .sort((a, b) => (a.firstWordId < b.firstWordId ? 1 : -1))[0];
     if (inner) return inner.id;
   }
-  const bcv = (el.closest('.vrow[data-bcv]') as HTMLElement | null)?.dataset.bcv;
+  const bcv = el.closest<HTMLElement>('.vrow[data-bcv]')?.dataset.bcv ?? verseBefore(el);
   return bcv ? state.clauses().find((clause) => clause.id.startsWith(bcv))?.id ?? null : null;
+}
+
+/** 左右两栏的译文：点到的地方前面最近的节号（段落、引诗行切开的后半节前面没有节号，往前找到那一节）。 */
+function verseBefore(el: Element): string | undefined {
+  const column = el.closest('#trans');
+  if (!column) return undefined;
+  const numbers = [...column.querySelectorAll<HTMLElement>('.vn[data-bcv]')];
+  return numbers.filter((vn) => vn.contains(el) || (vn.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)).at(-1)?.dataset.bcv;
 }
 
 function clear(): void {

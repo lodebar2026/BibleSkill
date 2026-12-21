@@ -1229,7 +1229,8 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     const lead = own.find((word) => !isConjunction(word, isOT));
     // \u7701\u53bb\u8bf4\u8bdd\u52a8\u8bcd\u3001\u53ea\u7528\u51a0\u8bcd\u52a0 \u03b4\u03ad \u6362\u4eba\u8bf4\u8bdd\u7684\uff089:5c \u1f41 \u03b4\u03ad\u00b7 \u1f10\u03b3\u03ce \u03b5\u1f30\u03bc\u03b9\u2026\uff09\uff1a\u6bcd\u53e5\u53ea\u6709\u51a0\u8bcd\u548c\u8fde\u8bcd\uff0c\u6307\u5411\u90a3\u4e2a\u51a0\u8bcd\u7684\u5c31\u662f\u5b83\u8bf4\u7684\u8bdd\u3002
     // \u6807\u70b9\u6765\u81ea THGNT\uff0c\u8fd9\u91cc\u5e38\u6ca1\u6709\u4e0a\u70b9\uff0c\u4e0d\u80fd\u53ea\u770b\u6807\u70b9
-    const speakerOnly = !isOT && target !== undefined && target.morph.startsWith('T-')
+    // 只指那个冠词才算：指向整个母句（冠词连 δέ）的是叙述者对这句话的说明，不是那人说的话（徒 17:18f ὅτι… 解释 18d οἱ δέ 为何这样说）
+    const speakerOnly = !isOT && target !== undefined && targetWordIds.every((id) => tokenById.get(id)?.morph.startsWith('T-'))
       && parentWords.every((word) => word.morph.startsWith('T-') || isConjunction(word, isOT));
     // 指向 γράφω 的是所引的经文（徒 15:15b καθὼς γέγραπται 下的 16a–17c）；THGNT 在 γέγραπται 后常是逗号，不看标点
     const scripture = target !== undefined && /^G1125/.test(target.strong);
@@ -1254,12 +1255,15 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
   const COORD = /^(G2532|G5037|G2228|H9002)/;
   const oneTrunk = (heads: ClauseEntity[]) => {
     let previous: string | null = null;
+    let previousTarget = '';
     return heads.every((head, i) => {
       const first = (wordsOf.get(head.id) ?? [])[0];
       let label = labelOf(head);
-      if (label === null && previous === '引语') {
+      const target = targetOf(head).targetWordIds.join(',');
+      if (label === null && previous === '引语' && target === previousTarget) {
         label = '引语';
       }
+      previousTarget = target;
       // 定语从句与不带标签的修饰从句同是「修饰」（与页面的 link 一样），相邻的汇成一条（徒 14:15f、16a 定语，17a 无标签）
       const relation = label === null || label === '定语' || label === '同位语' ? '修饰' : label;
       const joins = i === 0 || Boolean(first && isConjunction(first, isOT) && COORD.test(first.strong)) || relation === previous;
@@ -1422,10 +1426,11 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     };
   });
 
-  // 引语往往有好几句（8:32c–33b、8:34b–c），各自挂在同一个词下、汇成一条主干：引语之后同一母句、指向同一个词的子句也算引语
+  // 引语往往有好几句（8:32c–33b、8:34b–c），各自挂在同一个词下、汇成一条主干：引语之后同一母句、指向同一个词的子句也算引语。
+  // 指的词要完全相同：只是第一个词相同、实际指整个母句的不算（徒 17:18e 指 οἱ，18f 指 οἱ δέ 整句）
   const quoteOf = new Map<string, DiagramClause>();
   for (const clause of clauses) {
-    const key = `${clause.parentId}|${clause.targetWordId}`;
+    const key = `${clause.parentId}|${clause.targetWordIds.join(',')}`;
     if (clause.wireLabel === '引语') {
       quoteOf.set(key, clause);
     } else if (clause.parentId && clause.wireLabel === null && quoteOf.has(key)) {

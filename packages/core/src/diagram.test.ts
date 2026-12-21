@@ -700,6 +700,21 @@ test('引语：徒 9:5c ὁ δέ 省去说话动词换人说话，指向 ὁ 的
   assert.equal(wire('44007018d'), '引语');
 });
 
+test('引语：徒 17:18d οἱ δέ 下，指 οἱ 的 18e 是引语；指 οἱ δέ 整句的 18f ὅτι… 是叙述者的说明，不算引语', () => {
+  const surfaces: Array<[string, string]> = [
+    ['οἱ', 'T-NPM'], ['δέ·', 'CONJ'], ['δοκεῖ', 'V-PAI-3S'], ['εἶναι,', 'V-PAN'], ['ὅτι', 'CONJ'], ['εὐηγγελίζετο', 'V-IMI-3S'],
+  ];
+  const tokens = surfaces.map(([surface, morph], i) => token(i + 1, surface, morph));
+  const data = buildDiagram({ title: '', isOT: false, tokens, morphExpansion: () => null, texts: [], clauses: [
+    clause('44007018a', 1, 2, { subjectRange: 'n44007018001' }),
+    clause('44007018b', 3, 4, { parentId: '44007018a', modifies: 'n44007018001', verbRange: 'n44007018003' }),
+    clause('44007018c', 5, 6, { parentId: '44007018a', modifies: 'n44007018001-n44007018002', verbRange: 'n44007018006' }),
+  ] });
+  const wire = (id: string) => data.clauses.find((item) => item.id === id)!.wireLabel;
+  assert.equal(wire('44007018b'), '引语');
+  assert.notEqual(wire('44007018c'), '引语');
+});
+
 test('引语：徒 15:15b καθὼς γέγραπται 后是逗号，指向 γέγραπται 的经文 16a、16b 也标「引语」', () => {
   const surfaces: Array<[string, string, string]> = [
     ['συμφωνοῦσιν', 'V-PAI-3P', 'G4856'], ['καθὼς', 'CONJ', 'G2531'], ['γέγραπται,', 'V-RPI-3S', 'G1125'],

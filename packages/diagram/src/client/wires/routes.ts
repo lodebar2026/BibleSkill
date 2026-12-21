@@ -196,7 +196,11 @@ export function buildWires(L: Layout): Wire[] {
     const near = same.filter(([key]) => !far.has(`${laneKey}|${key}`)).sort((a, b) => a[1].lane - b[1].lane);
     const away = same.filter(([key]) => far.has(`${laneKey}|${key}`)).sort((a, b) => b[1].lane - a[1].lane);
     const slots = [...near, ...away].map(([key]) => key);
-    const shift = slots.length > 1 ? Math.max(-half, Math.min(half, (slots.indexOf(targetKey) - (slots.length - 1) / 2) * 14)) * (rtl ? -1 : 1) : 0;
+    // 其中有带标签（宾语、引语等）的线时拉开些：标签骑在线上约 40px 宽，相隔 14px 会压住旁边那组的竖线和拐角
+    // （徒 17:30c「宾语」与 31a 都指 παραγγέλλει，标签盖住了 31a 的线）
+    const labeled = infos.some((other) => other.laneKey === laneKey && slots.includes(other.targetKey) && byId.get(other.clause.id)?.wireLabel);
+    const step = labeled ? 30 : 14;
+    const shift = slots.length > 1 ? Math.max(-half, Math.min(half, (slots.indexOf(targetKey) - (slots.length - 1) / 2) * step)) * (rtl ? -1 : 1) : 0;
     const xT = x0 + shift;
     const { candidates, farSide, startSide, childEdge, joinAt, startGutters, farGutters } = candidatesFor(L, { clause, c, skip, below, edge, tip, yLane, yChild, xT });
     const wire: Wire = { candidates, farSide, startSide, span: Math.abs(childEdge - edge), group, into, clause: clause.id, preferFar: far.has(group) };

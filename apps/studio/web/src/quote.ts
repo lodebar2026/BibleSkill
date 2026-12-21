@@ -1,6 +1,7 @@
 /**
  * 对照阅读里选中原文词、译文文字，或点节号选整节；结构图里选中原文词（双击选一个词）：在选区上方浮出「问 AI」「改译」「查词」。
- * 结构图上右键一个词也有「问 AI 这个词…」（menu.ts 调 askWords）。
+ * 点一下原文词（对照阅读、结构图）就把「对话」页的引用换成这个词（diagram.ts 调 quoteWords，不切页签）；
+ * 结构图上右键一个词还有「问 AI 这个词…」（menu.ts 调 askWords，切到「对话」页）。
  * - 问 AI：把这段引用交给「对话」页（chat.ts 取 pendingQuote），模型带着它回答。
  * - 改译：就地写新译法，发 reviseWord 编辑，正文与用词对照一起改（@bs/core/revise）。整节只给「问 AI」。
  * - 查词（原文侧）：选区里的第一个词交给「词典」页（panels/lexicon.ts）。
@@ -159,13 +160,18 @@ function showButtons(quote: Quote, wholeVerse: boolean): void {
   place();
 }
 
-/** 把这几个原文词作为引用交给「对话」页（结构图右键「问 AI 这个词」）。 */
-export function askWords(ids: string[]): void {
+/** 把这几个原文词设为「对话」页的引用（点原文词时，diagram.ts）；不是原文词时不动。 */
+export function quoteWords(ids: string[]): boolean {
   const quote = sourceQuote(ids);
-  if (!quote) return;
+  if (!quote) return false;
   pending = quote;
   dispatchEvent(new CustomEvent('bs:quote'));
-  showTab('chat', 'focus');
+  return true;
+}
+
+/** 引用这几个原文词并切到「对话」页（结构图右键「问 AI 这个词」）。 */
+export function askWords(ids: string[]): void {
+  if (quoteWords(ids)) showTab('chat', 'focus');
 }
 
 function ask(): void {

@@ -2,6 +2,7 @@
  * 结构图：取结构图数据，直接挂在中间区的 #diagram 里（与 pnpm view 生成的静态图同一份脚本、样式，@bs/diagram/client），
  * 这里给它加上选择、右键菜单、点选目标。数据变了就在原地重新挂图，保留滚动位置。
  * 原文与译文也在这张图里（对照阅读模式只显示它们，view-mode.ts）：点一个词选中它所在的子句，点一节选中这节的第一个子句。
+ * 点原文词还把它设为「对话」页的引用（quote.ts）。
  */
 import type { DiagramData } from '@bs/core';
 import { mountDiagram } from '@bs/diagram/client';
@@ -10,6 +11,7 @@ import { $, toast } from './dom.js';
 import { openMenu } from './menu.js';
 import { openPoemMenu, type PoemTarget } from './poem-menu.js';
 import { showReview } from './panels/review.js';
+import { quoteWords } from './quote.js';
 import { adoptDiagramOptions, clearDiagramOptions } from './settings.js';
 import { state } from './state.js';
 import { setMode } from './view-mode.js';
@@ -189,6 +191,8 @@ export function setupDiagram(): void {
     const aligned = word ? null : (event.target as Element | null)?.closest?.<HTMLElement>('#canvas .zw, #textCard .zw');
     const dictId = word?.dataset.id ?? (aligned?.dataset.w ?? aligned?.dataset.g)?.split(' ')[0];
     if (dictId && !getSelection()?.toString()) state.setDictWord(dictId);
+    // 点到原文词：「对话」页的引用换成这个词（不切页签）
+    if (word && !getSelection()?.toString()) quoteWords([word.dataset.id!]);
     const poem = poemOf(event.target);
     if (poem?.clauseId) {
       state.select(poem.clauseId);

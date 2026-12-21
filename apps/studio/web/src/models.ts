@@ -5,7 +5,6 @@ import { esc } from './dom.js';
 export const MODELS: Array<{ spec: string; label: string }> = [
   { spec: 'agy:gemini-helium-medium', label: 'Helium' },
   { spec: 'agy:gemini-4-hydrogen-medium', label: 'Hydrogen' },
-  { spec: 'agy:gemini-4-neon-medium', label: 'Neon' },
   { spec: 'claude:opus@low', label: 'Opus · 思考 low' },
   { spec: 'claude:opus', label: 'Opus · 思考 medium' },
   { spec: 'claude:opus@high', label: 'Opus · 思考 high' },
@@ -26,12 +25,11 @@ function configuredLabel(spec: string): string {
 /**
  * 对话页的模型与思考级别分开选，哪个模型都能换级别：
  * - claude 的级别写在 @ 后面（claude:opus@high，medium 不写）；
- * - agy 的级别是模型名的后缀（gemini-4-hydrogen-high），换级别就是换成同名的另一个模型。各家有哪几档按 agy 实际提供的列出。
+ * - agy 的级别是模型名的后缀（gemini-4-hydrogen-high），换级别就是换成同名的另一个模型。各家有哪几档按 agy 实际提供的列出（session/new 的 availableModels；本账号没有 Neon）。
  */
 export const CHAT_FAMILIES: Array<{ base: string; label: string; efforts: string[] }> = [
-  { base: 'agy:gemini-helium', label: 'Helium', efforts: ['medium', 'high'] },
+  { base: 'agy:gemini-helium', label: 'Helium', efforts: ['low', 'medium', 'high', 'xhigh'] },
   { base: 'agy:gemini-4-hydrogen', label: 'Hydrogen', efforts: ['low', 'medium', 'high', 'xhigh'] },
-  { base: 'agy:gemini-4-neon', label: 'Neon', efforts: ['low', 'medium', 'high', 'xhigh'] },
   { base: 'claude:opus', label: 'Opus', efforts: ['low', 'medium', 'high'] },
 ];
 

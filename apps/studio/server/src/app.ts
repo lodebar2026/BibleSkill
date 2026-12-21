@@ -262,6 +262,8 @@ export function createStudio(options: StudioOptions): { server: Server; close():
         if (!agentQuery.range) return sendJson(response, 400, { error: '缺少 range' });
         return sendJson(response, 200, await need().runner.agentSessions(agentQuery));
       }
+      case 'GET /api/agent-status':
+        return sendJson(response, 200, await need().runner.agentStatus(query('model') ?? undefined));
       case 'GET /api/sessions':
         return sendJson(response, 200, need().runner.list(query('book') ?? undefined));
       case 'GET /api/events': {

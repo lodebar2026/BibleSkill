@@ -42,14 +42,14 @@ async function openRange(range: string): Promise<void> {
   dispatchEvent(new CustomEvent('bs:range'));
 }
 
-/** 词典出处：打开那一章（已在当前范围里就不换），选中那一节的第一个子句。 */
-async function openVerse(bcv: number): Promise<void> {
+/** 词典出处、对话的改动卡片：打开那一章（已在当前范围里就不换），选中给的子句，没给时选那一节的第一个子句。 */
+async function openVerse(bcv: number, clause?: string): Promise<void> {
   if (!state.inRange(bcv)) {
     await openRange(`${bookById(bookFromBcv(bcv)).name} ${chapterFromBcv(bcv)}`);
     if (!state.inRange(bcv)) return;
   }
-  const clause = state.clauses().find((item) => verseOfKey(item.id) === bcv);
-  if (clause) state.select(clause.id);
+  const found = state.clauses().find((item) => item.id === clause) ?? state.clauses().find((item) => verseOfKey(item.id) === bcv);
+  if (found) state.select(found.id);
 }
 
 /** 工作目录里的章被改了（模型、命令行、别的窗口）：数据真有变化才重载结构图。 */
@@ -133,7 +133,7 @@ async function setup(): Promise<void> {
   setupBgStore();
   setupBackgroundPanel();
   setupTextLinks();
-  addEventListener('bs:open-verse', (event) => void openVerse((event as CustomEvent<{ bcv: number }>).detail.bcv));
+  addEventListener('bs:open-verse', (event) => void openVerse((event as CustomEvent<{ bcv: number; clause?: string }>).detail.bcv, (event as CustomEvent<{ bcv: number; clause?: string }>).detail.clause));
   setupChatPanel();
   setupRefPicker((range) => void openRange(range));
   setupJobs((range, sessionId) => {

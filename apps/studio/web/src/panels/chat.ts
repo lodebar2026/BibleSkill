@@ -4,7 +4,7 @@
  * 输入框上方是会话的信息栏：模型会话（缓存倒计时）、模型、思考级别（都可点了换），右边是最后一轮的进度、用时与用量。
  */
 import { api, events } from '../api.js';
-import { $, esc, time, toast } from '../dom.js';
+import { $, esc, time, toast, verseOfKey } from '../dom.js';
 import { reloadDiagram } from '../diagram.js';
 import { ICON } from '../icons.js';
 import { CHAT_FAMILIES, effortsOf, familyLabel, joinModel, splitModel } from '../models.js';
@@ -61,6 +61,7 @@ function render(): void {
       <div id="chatStatus" class="chat-status">
         <span id="agentSession" class="agent-session"></span>
         <span id="modelPick" class="model-pick"></span>
+        <span id="agentWarn" class="agent-warn"></span>
         <span class="spacer"></span>
         <span id="turnState"></span>
       </div>
@@ -76,6 +77,7 @@ function render(): void {
   renderModel();
   renderQuote();
   renderStatus();
+  void checkAgent();
   following = true;
   scrollToEnd();
 }
@@ -108,6 +110,30 @@ function refreshAgent(): void {
     startBcv: quote?.startBcv, endBcv: quote?.endBcv,
     model: currentModel(),
     last: lastAgentSession(session?.turns),
+  });
+}
+
+/**
+ * 预检（不调模型）：agy 提前开好模型会话，MCP 在开会话时就连上；开不了（多半是没登录）在信息栏提示，不等发出去才报错。
+ * 打开对话页、换模型、点「重试」时做。
+ */
+let checking = 0;
+async function checkAgent(): Promise<void> {
+  const mine = ++checking;
+  const model = currentModel();
+  type Status = { ok: boolean; login?: boolean; message?: string };
+  const status = await api<Status>(`/api/agent-status${model ? `?model=${encodeURIComponent(model)}` : ''}`).catch((): Status => ({ ok: true }));
+  const box = document.querySelector<HTMLElement>('#agentWarn');
+  if (mine !== checking || !box) return;
+  if (status.ok) {
+    box.innerHTML = '';
+    return;
+  }
+  const text = status.login ? 'agy 未登录：在终端运行 agy，按提示登录 Google 账号' : `模型启动失败：${status.message ?? ''}`;
+  box.innerHTML = `<span class="warn" title="${esc(status.message ?? '')}">⚠ ${esc(text)}</span><button type="button" class="link" data-recheck>重试</button>`;
+  box.querySelector('[data-recheck]')?.addEventListener('click', () => {
+    box.innerHTML = '<span class="muted">检查中…</span>';
+    void checkAgent();
   });
 }
 
@@ -146,6 +172,7 @@ function renderModel(): void {
       openPop = null;
       renderModel();
       refreshAgent();
+      void checkAgent();
     });
   }
 }
@@ -249,7 +276,9 @@ function bindTurns(): void {
     const target = event.target as Element;
     const go = target.closest<HTMLElement>('[data-go]');
     if (go) {
-      state.select(go.dataset.go!);
+      // 改动可能在别的章（模型改到会话范围外）：不在当前范围时先打开那一章
+      const key = go.dataset.go!;
+      dispatchEvent(new CustomEvent('bs:open-verse', { detail: { bcv: verseOfKey(key), clause: key } }));
       return;
     }
     const button = target.closest<HTMLButtonElement>('[data-act]');
@@ -313,8 +342,8 @@ function upsertTurn(turn: Turn): void {
   renderStatus();
   if (turn.status !== 'running') activity.delete(turn.id);
   const finished = previous && (previous.status === 'running') !== (turn.status === 'running');
-  // 一轮结束：它用的模型会话成了最近的，重新看下一轮接哪个
-  if (finished && turn.status !== 'running') refreshAgent();
+  // 一轮开始用某个模型会话、一轮结束：缓存倒计时从这一刻重新算，重新问接哪个会话
+  if (finished || turn.agentSessionId !== previous?.agentSessionId) refreshAgent();
   // 模型问了问题、这一轮刚结束：弹窗请用户确认
   if (finished && awaitsAnswer(turn, latest) && !asked.has(turn.id)) {
     asked.add(turn.id);
@@ -432,6 +461,8 @@ export function setupChatPanel(): void {
   addEventListener('bs:tab', (event) => {
     const { tab, hint } = (event as CustomEvent).detail;
     if (tab === 'chat' && hint === 'focus') focusNext = true;
+    // 回到对话页时再预检一次（可能刚在终端登录过）
+    if (tab === 'chat') void checkAgent();
     if (tab === 'chat' && focusNext) {
       focusNext = false;
       $<HTMLTextAreaElement>('#chatForm textarea')?.focus();
@@ -443,6 +474,7 @@ export function setupChatPanel(): void {
     chatModel = (event as CustomEvent).detail.spec;
     renderModel();
     refreshAgent();
+    void checkAgent();
   });
   // 点别处收起模型、思考级别的选单
   addEventListener('click', (event) => {

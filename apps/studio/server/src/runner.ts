@@ -22,6 +22,7 @@ import {
   chunkLabel,
   chunkMissing,
   chunkProgress,
+  listBooks,
   formattedMarkup,
   loadDiagram,
   modelName,
@@ -132,6 +133,16 @@ function rangeLabel(startBcv: number, endBcv: number): string {
 
 const tail = (text: string, size = TAIL) => (text.length > size ? `…${text.slice(-size)}` : text);
 // agy 在伪终端里输出，带颜色与光标控制码
+/**
+ * 模型说它没有 bibleskill 工具（agy 刚启动的进程里，第一次提问时 MCP 常常还没挂上）：一轮里一个工具都没调用，回答里又说没有 MCP / bibleskill 工具。
+ * 对话遇到这种情况新开模型会话重发一次；补给模型的前几轮要点里也不带这种回答（免得新会话照着说）。
+ */
+/** 提前开的 agy 会话放多久还算数（agy 进程空闲 30 分钟会关掉）。 */
+const WARM_MS = 20 * 60_000;
+
+export const missingTools = (output: string, toolCount: number) =>
+  toolCount === 0 && /bibleskill|MCP/i.test(output) && /没有|未|无法|不能|缺少|不可用|没接入|没连上/.test(output);
+
 const plain = (text: string) => text.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07]*\x07/g, '').replace(/\r(?!\n)/g, '');
 const clauseLabel = (id: string) => {
   const { bcv, sub } = parseClauseId(id);
@@ -194,6 +205,9 @@ export type ChatRequest = {
 /** /api/agent-sessions 的查询：会话范围、当前打开的章、选中的子句或文字、模型；last 是打开的对话上次用的模型会话（返回它的缓存状态）。 */
 export type AgentSessionQuery = { range: string; chapter?: number; focus?: string; startBcv?: number; endBcv?: number; model?: string; mode?: SessionMode; last?: string };
 
+/** 对话页打开时的预检：agy 能不能开会话（没登录时开会话就报 Authentication required）。 */
+export type AgentStatus = { ok: boolean; login?: boolean; message?: string };
+
 export type AgentSessionView = { sessionId: string; title: string; model: string; range: string; lastUsedAt: string; expired: boolean; /** 提示词缓存到期的时刻（ISO），界面上倒计时。 */ expiresAt: string };
 
 export class Runner {
@@ -206,6 +220,9 @@ export class Runner {
   private readonly transcripts = new Map<string, Transcript>();
 
   private readonly index: AgentSessionIndex;
+  /** 提前开好的 agy 模型会话（agentStatus）：下一个要新开模型会话的对话轮直接用它，MCP 已在开会话时连上。 */
+  private warm: { sessionId: string; model: string; at: number } | undefined;
+  private warming: Promise<AgentStatus> | undefined;
   /** 各家会话多久算过期：config.json 写了的照写；没写的 claude 按登录方式取（订阅 60、API key 5），取到前与 agy 都按 5。 */
   private readonly reuse: Partial<Record<ModelSpec['cli'], number>>;
 
@@ -372,6 +389,14 @@ export class Runner {
     return turn;
   }
 
+  /** 一轮前后比对哪些章：整卷——模型可能改到会话范围以外（如「整卷统一用词」），这些改动也要列出、能撤销。查不到卷时用会话范围。 */
+  private turnChapters(session: Session): number[] {
+    const book = listBooks().find((item) => item.name === session.bookName);
+    const last = book ? this.ws.deps.db.lastVerseOfBook(book.id) : undefined;
+    if (!last) return sessionChapters(session);
+    return Array.from({ length: chapterFromBcv(last) }, (_, index) => index + 1);
+  }
+
   private finishTurn(session: Session, turn: Turn): void {
     this.store.save(session);
     this.emit(session, { type: 'turn', turn: view(turn) });
@@ -387,7 +412,7 @@ export class Runner {
     turn.status = 'running';
     turn.startedAt = new Date().toISOString();
     this.finishTurn(session, turn);
-    const chapters = sessionChapters(session);
+    const chapters = this.turnChapters(session);
     let saveTimer: NodeJS.Timeout | undefined;
     const append = (text: string) => {
       turn.output = tail(turn.output + text, OUTPUT_LIMIT);
@@ -428,6 +453,8 @@ export class Runner {
       } catch (error) {
         turn.error = [turn.error, `读取本轮改动失败：${(error as Error).message}`].filter(Boolean).join('；');
       }
+      // 快照是整卷的，只留有改动的章（撤销用），免得会话文件越存越大
+      turn.before = turn.before?.filter((old) => turn.changes.some((change) => change.chapter === old.chapter));
       turn.endedAt = new Date().toISOString();
       this.current = null;
       this.finishTurn(session, turn);
@@ -701,9 +728,10 @@ export class Runner {
     const target = this.chatTarget(session, turn);
     await this.reuseMinutes(spec.cli);
     const choice = this.index.pick(target, spec, turn.sessionMode, turn.pickSession);
-    const opened = await this.agents.open({ spec, sessionId: choice.entry?.sessionId });
+    // 要新开时先用提前开好的会话（同一家；模型不同时 open 里就地切换）
+    const warm = !choice.entry ? this.takeWarm(`${spec.cli}:${spec.model}`) : undefined;
+    const opened = await this.openAgent({ spec, sessionId: choice.entry?.sessionId ?? warm });
     const entry = opened.continued ? choice.entry : undefined;
-    turn.agentSessionId = opened.sessionId;
     const note = entry
       ? `接着模型会话「${entryTitle(entry)}」`
       : choice.entry
@@ -711,16 +739,66 @@ export class Runner {
         : choice.reason === 'expired' && choice.previous
           ? `新开模型会话（「${entryTitle(choice.previous)}」已过缓存期）`
           : '新开模型会话';
+    const start = turn.output.length;
+    const tools = turn.tools.length;
+    await this.chatAttempt(session, turn, spec, target, opened.sessionId, entry, note, signal, append, log);
+    // 模型说没有 bibleskill 工具：这个会话里它已经这么说了，接着用也会照说，新开一个重发一次
+    if (!signal.aborted && missingTools(stripThinking(turn.output.slice(start)), turn.tools.length - tools)) {
+      append('\n⚠ 这个模型会话没连上 bibleskill 工具，新开模型会话重发一次\n');
+      const fresh = await this.openAgent({ spec });
+      await this.chatAttempt(session, turn, spec, target, fresh.sessionId, undefined, '没连上工具，新开模型会话重发', signal, append, log);
+    }
+  }
+
+  /**
+   * 对话页的预检（不发提示词、不调模型）：agy 提前开一个模型会话，开得了就留给下一轮用，开不了把原因告诉界面（多半是没登录）。
+   * claude 不预检（Claude Code 的登录在本机，不会半路失效）。
+   */
+  async agentStatus(model?: string): Promise<AgentStatus> {
+    const spec = parseModelSpec(model || this.ws.config.models.chat);
+    if (spec.cli !== 'agy') return { ok: true };
+    // agy 进程空闲 30 分钟会关掉，提前开的会话放久了就不算数，重新开一次（顺便重新确认登录）
+    if (this.warm && (this.warm.model !== `${spec.cli}:${spec.model}` || Date.now() - this.warm.at > WARM_MS)) this.warm = undefined;
+    if (this.warm) return { ok: true };
+    this.warming ??= this.openAgent({ spec }).then((opened) => {
+      this.warm = { sessionId: opened.sessionId, model: `${spec.cli}:${spec.model}`, at: Date.now() };
+      return { ok: true };
+    }, (error: Error) => ({ ok: false, login: /auth/i.test(error.message), message: error.message })).finally(() => { this.warming = undefined; });
+    return this.warming;
+  }
+
+  /** 取走提前开好的会话：模型要对得上、没放太久。 */
+  private takeWarm(model: string): string | undefined {
+    const warm = this.warm;
+    this.warm = undefined;
+    return warm && warm.model === model && Date.now() - warm.at <= WARM_MS ? warm.sessionId : undefined;
+  }
+
+  /** 开模型会话；agy 偶尔报「Authentication required」（登录凭据刚刷新），等一下再试一次。 */
+  private async openAgent(request: Parameters<AcpHost['open']>[0]): Promise<Awaited<ReturnType<AcpHost['open']>>> {
+    try {
+      return await this.agents.open(request);
+    } catch (error) {
+      if (!/Authentication required/i.test((error as Error).message)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      return this.agents.open(request);
+    }
+  }
+
+  /** 对话的一次提问：在 sessionId 这个模型会话里发这一轮。 */
+  private async chatAttempt(session: Session, turn: Turn, spec: ModelSpec, target: Target, sessionId: string, entry: AgentSessionEntry | undefined, note: string, signal: AbortSignal, append: (text: string) => void, log: Log): Promise<void> {
+    turn.agentSessionId = sessionId;
     turn.agentNote = note;
+    // 先记下这个会话此刻在用（缓存倒计时从这里重新算），再告诉界面：界面收到后会重新问接哪个会话
+    this.index.record(sessionId, turn.model!, spec.cli, target, { firstAsk: turn.request });
     this.finishTurn(session, turn);
-    log({ kind: 'log', text: `${note}（${opened.sessionId}）\n` });
+    log({ kind: 'log', text: `${note}（${sessionId}）\n` });
     const text = await this.chatPrompt(session, turn, entry);
     log({ kind: 'prompt', text, model: turn.model! });
-    this.index.record(opened.sessionId, turn.model!, spec.cli, target, { firstAsk: turn.request });
     try {
-      await this.agents.prompt({ sessionId: opened.sessionId, text, onOutput: this.titled(opened.sessionId, spec, this.onOutput(turn, append, log)), signal });
+      await this.agents.prompt({ sessionId, text, onOutput: this.titled(sessionId, spec, this.onOutput(turn, append, log)), signal });
     } finally {
-      this.index.record(opened.sessionId, turn.model!, spec.cli, target, { chatReady: true });
+      this.index.record(sessionId, turn.model!, spec.cli, target, { chatReady: true });
     }
   }
 
@@ -802,7 +880,7 @@ export class Runner {
   private async chatContext(session: Session, turn: Turn, seen: string | undefined): Promise<string> {
     const parts: string[] = [];
     const ranIn = (item: Turn) => Boolean(seen) && (item.agentSessionId === seen || (item.steps ?? []).some((step) => step.agentSessionIds?.includes(seen!)));
-    const previous = session.turns.filter((item) => item !== turn && item.status !== 'queued' && !ranIn(item));
+    const previous = session.turns.filter((item) => item !== turn && item.status !== 'queued' && !ranIn(item) && !(item.kind === 'chat' && missingTools(stripThinking(item.output), item.tools.length)));
     if (previous.length > 0) {
       parts.push(seen ? '## 你没参与的几轮' : '## 之前各轮', ...previous.slice(-6).map((item) => {
         const head = item.kind === 'job'

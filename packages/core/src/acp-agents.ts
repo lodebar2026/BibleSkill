@@ -53,6 +53,9 @@ type McpServer =
   | { name: string; command: string; args: string[]; env: Array<{ name: string; value: string }> }
   | { type: 'http' | 'sse'; name: string; url: string; headers: Array<{ name: string; value: string }> };
 
+/** 本项目的 MCP 服务器名（install.sh 写进工作目录各配置）。 */
+export const BIBLESKILL_SERVER = 'bibleskill';
+
 /** 工作目录 .mcp.json → ACP 的 mcpServers（stdio 的命令要绝对路径）。 */
 export function acpMcpServers(workdir: string, env: NodeJS.ProcessEnv): McpServer[] {
   return Object.entries(workdirMcpServers(workdir)).map(([name, server]) => {
@@ -85,7 +88,10 @@ export function sessionRequest(cli: AgentCli, workdir: string, spec: ModelSpec, 
     ? { mode: cli === 'claude' && text ? 'override' as const : 'append' as const, content: [{ type: 'text' as const, text: options.systemPrompt }] }
     : undefined;
   if (cli === 'agy') {
-    return { cwd: workdir, mcpServers: [], ...(systemPrompt ? { systemPrompt } : {}) };
+    // bibleskill 在开会话时直接交给 agy：工作目录 .agents/mcp_config.json 里的 MCP 是懒加载的，刚启动的进程第一次提问时常常还没挂上，
+    // 模型就说「没有 bibleskill 工具」；经 ACP 传的在开会话时就连上。扩展服务器照旧走工作目录配置（那里的 disabledTools 经 ACP 带不过去）
+    const mcpServers = text ? [] : acpMcpServers(workdir, env).filter((server) => server.name === BIBLESKILL_SERVER);
+    return { cwd: workdir, mcpServers, ...(systemPrompt ? { systemPrompt } : {}) };
   }
   const { allowed, hidden } = claudeToolRules(workdir);
   const claudeOptions = text

@@ -89,6 +89,10 @@ article.turn:hover .changes header [data-act="undo"], .turns-wrap .changes heade
 .cache-state.expired { color: var(--muted); }
 .cache-state.expired .ico { color: var(--err); }
 #turnState { display: inline-flex; }
+/* 预检没过（agy 未登录等）：一行警告加「重试」 */
+.agent-warn { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.agent-warn:empty { display: none; }
+.agent-warn .warn { color: var(--err); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .turn-progress { display: inline-flex; align-items: center; gap: 8px; }
 .turn-progress.running { color: var(--warn); }
 .turn-progress .spin { width: 8px; height: 8px; }

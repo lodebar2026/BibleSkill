@@ -119,6 +119,18 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
     fs.appendFileSync(${JSON.stringify(path.join(dir, 'prompts.jsonl'))}, JSON.stringify({ sessionId: params.sessionId, text }) + '\\n');
     // skill 正文在系统提示里（runSkill 的 skillMessages），用户消息只是请求
     if (/bible-(analyze|translate) 的说明/.test(systems.get(params.sessionId) ?? '')) writeJob(text);
+    // 模拟模型改到会话范围以外的章（如「整卷统一」）：给第 7 章加一行译文
+    if (text.includes('顺手改第 7 章')) {
+      const dir7 = process.cwd() + '/${BOOK}/ch07';
+      fs.mkdirSync(dir7, { recursive: true });
+      fs.writeFileSync(dir7 + '/clauses.json', JSON.stringify([{ bcv: 1007001, sub: 'a', translationSpan: 1, formatted: JSON.stringify([{ text: '第七章' }]), paraTitle: null, renderings: [], alternatives: [], sources: ['ai'], version: 0 }]));
+    }
+    // 模拟 agy 刚启动时 MCP 工具还没加载：第一次只回一句「没接入」，不调工具
+    if (text.includes('模拟没连上工具') && !global.toldMissing) {
+      global.toldMissing = true;
+      update(params.sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '当前会话里没有接入 bibleskill MCP 工具，无法修改。' } });
+      return send({ id, result: { stopReason: 'end_turn' } });
+    }
     const file = process.cwd() + '/${BOOK}/ch01/clauses.json';
     const rows = JSON.parse(fs.readFileSync(file, 'utf8'));
     rows[0].formatted = JSON.stringify([{ text: '太初' }]);
@@ -227,6 +239,18 @@ test('撤销时本轮改过的地方之后又被改了：409，不覆盖', { ski
   writeFileSync(file, JSON.stringify(rows));
 });
 
+test('模型改到会话范围以外的章：照样列在改动里，能撤销', { skip }, async () => {
+  const { json: started } = await call('/api/chat', { range: '创 1:1', message: '顺手改第 7 章', model: 'claude:sonnet' });
+  const turn = await waitTurn(started.sessionId, 0);
+  assert.equal(turn.status, 'done', turn.error);
+  assert.deepEqual(turn.changes.map((change: any) => [change.chapter, change.key, change.change]), [[1, '1001001a', 'changed'], [7, '1007001a', 'added']]);
+  assert.equal((await call(`/api/sessions/${started.sessionId}/undo`, { turnId: turn.id })).status, 200);
+  assert.deepEqual(JSON.parse(readFileSync(path.join(dir, 'wd', BOOK, 'ch07', 'clauses.json'), 'utf8')), []);
+  // 存下的快照只有改过的两章，不是整卷
+  const saved = JSON.parse(readFileSync(path.join(dir, 'wd', '.studio', 'sessions', `${started.sessionId}.json`), 'utf8'));
+  assert.deepEqual(saved.turns[0].before.map((item: any) => item.chapter), [1, 7]);
+});
+
 test('对话一轮：记下改动，撤销后写回、记为 human，不能重复撤销', { skip }, async () => {
   const { json: started } = await call('/api/chat', { range: '创 1:1', message: '改一下', model: 'claude:sonnet' });
   const turn = await waitTurn(started.sessionId, 0);
@@ -276,12 +300,30 @@ test('同一节接着聊：用同一个模型会话，第二轮不再发开场�
   const view = (await call(`/api/agent-sessions?range=${encodeURIComponent('创 1:1')}&chapter=1&model=claude:sonnet`)).json;
   assert.equal(view.pick.sessionId, one.agentSessionId);
   assert.equal(view.pick.title, `标题 ${one.agentSessionId}`);
+  // 缓存倒计时从最近一轮结束时算起，不是第一轮
+  assert.ok(Date.parse(view.pick.lastUsedAt) >= Date.parse(two.startedAt), `${view.pick.lastUsedAt} < ${two.startedAt}`);
   const third = await call('/api/chat', { sessionId: first.sessionId, range: '创 1:1', message: '第三句', model: 'claude:sonnet', sessionMode: 'new' });
   assert.equal(third.status, 200);
   const three = await waitTurn(first.sessionId, 2);
   assert.notEqual(three.agentSessionId, one.agentSessionId);
   // 新开的会话补上之前各轮
   assert.match(prompts().at(-1)!.text, /## 之前各轮[\s\S]*用户：第二句/);
+});
+
+test('模型说没接入 bibleskill 工具、也没调工具：新开模型会话重发一次，失败的那次不进之前各轮的要点', { skip }, async () => {
+  const { json } = await call('/api/chat', { range: '创 1:1', message: '模拟没连上工具', model: 'claude:sonnet', sessionMode: 'new' });
+  const turn = await waitTurn(json.sessionId, 0);
+  assert.equal(turn.status, 'done', turn.error);
+  assert.match(turn.output, /没连上 bibleskill 工具，新开模型会话重发一次/);
+  assert.match(turn.output, /改好了/);
+  const sent = prompts().filter((item) => item.text.includes('模拟没连上工具'));
+  assert.equal(sent.length, 2);
+  assert.notEqual(sent[0].sessionId, sent[1].sessionId);
+  assert.equal(turn.agentSessionId, sent[1].sessionId);
+});
+
+test('模型预检：claude 不用预检，直接可用', { skip }, async () => {
+  assert.deepEqual((await call('/api/agent-status?model=claude:sonnet')).json, { ok: true });
 });
 
 test('过了缓存期默认新开；指定会话时照样接着用', { skip }, async () => {

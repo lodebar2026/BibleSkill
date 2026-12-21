@@ -181,7 +181,7 @@
   &:not(.ot) .canvas:not(.hide-case) .w[data-tense]:not([data-mood="ptcp"]) .g, &.ot .canvas:not(.hide-forms) .w[data-tense]:not([data-mood="ptcp"]) .g {
     color: var(--t); background: var(--m, transparent); border-radius: 4px; padding: 0 3px;
   }
-  &:not(.ot) .canvas:not(.hide-case) .w[data-mood="ptcp"] .g, &.ot .canvas:not(.hide-forms) .w[data-mood="ptcp"] .g { border: 1.5px solid var(--t); border-radius: 4px; padding: 0 3px; }
+  &:not(.ot) .canvas:not(.hide-case) .w[data-mood="ptcp"] .g, &.ot .canvas:not(.hide-forms) .w[data-mood="ptcp"] .g { border: 1.5px solid var(--t); border-radius: 5px; padding: 0.14em 3px; }  /* 上下内边距让框离开重音、气符与下伸笔画（行内元素，不改行高） */
   :is(.w, .tok)[data-tense="pres"] { --t: var(--t-pres); } :is(.w, .tok)[data-tense="impf"] { --t: var(--t-impf); } :is(.w, .tok)[data-tense="fut"] { --t: var(--t-fut); }
   :is(.w, .tok)[data-tense="aor"] { --t: var(--t-aor); } :is(.w, .tok)[data-tense="perf"] { --t: var(--t-perf); } :is(.w, .tok)[data-tense="plpf"] { --t: var(--t-plpf); }
   /* 旧约动词形式按「体」与新约对齐：wayyiqtol = 不定过去（墨），qatal = 完成（红），yiqtol = 将来（绿），weqatal = 现在（蓝），分词棕框，不定式灰 */
@@ -227,8 +227,9 @@
   .w.join + .w { padding-inline-start: 0; }
   /* wayyiqtol、weqatal 的 וַ / וְ 写进动词的着色块（box.ts），自己的占位不显示 */
   .w.bound { display: none; }
-  .w .g { font-size: 20px; line-height: 1.3; white-space: nowrap; }
-  &.ot .w .g { font-size: 24px; }
+  .w .g, .w .gl { font-size: 20px; line-height: 1.3; white-space: nowrap; }
+  &.ot .w .g, &.ot .w .gl { font-size: 24px; }
+  .w .gl > .g { font-size: inherit; }
   .w .m, .w .z, .w .e { font-size: 11px; color: var(--muted); line-height: 1.35; white-space: nowrap; direction: ltr; }
   .w .z { color: var(--ink); font-size: 12px; }
   /* 被修饰的词：下划线画在 ::after 上，紧挨的下一个词也是被修饰的词（并列的先行词）时伸过词间空白，连成一条 */

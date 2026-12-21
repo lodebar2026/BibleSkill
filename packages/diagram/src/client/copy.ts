@@ -41,7 +41,8 @@ export function setupCopy(): void {
       return;
     }
     const text = words.map((w, i) => {
-      const g = w.querySelector('.g')!.cloneNode(true) as HTMLElement;
+      // 词与后面的标点（.gl）；嵌入子句占位等没有 .gl 的取 .g
+      const g = (w.querySelector('.gl') ?? w.querySelector('.g'))!.cloneNode(true) as HTMLElement;
       g.querySelectorAll('.vc, .qb, .kt').forEach((mark) => mark.remove());
       const previous = words[i - 1];
       const gap = !previous ? '' : previous.closest('.box') !== w.closest('.box') ? '\n' : previous.classList.contains('join') ? '' : ' ';

@@ -66,7 +66,8 @@ export function wordEl(clause: Clause, chip: Pick<Clause['chips'][number], 'word
   if (chip.indents) {
     w.dataset.indent = String(chip.indents[chip.wordIds.indexOf(id)]);
   }
-  w.innerHTML = `<span class="g o${word.qere ? ' qr' : ''}">${esc(lead + word.text)}${word.voice ? `<sup class="vc ${word.voice}">${VOICE_MARK[word.voice]}</sup>` : ''}${stemMark(word.stem)}${esc(punct(word.after))}${qereMarks(word)}</span>`
+  // 原文一行（.gl）：词本身（.g，着色、分词外框、加亮都只画在它上面）后接语态 / 词干角标、标点、读写型标记，角标不进框
+  w.innerHTML = `<span class="gl"><span class="g o${word.qere ? ' qr' : ''}">${esc(lead + word.text)}</span>${word.voice ? `<sup class="vc ${word.voice}">${VOICE_MARK[word.voice]}</sup>` : ''}${stemMark(word.stem)}${esc(punct(word.after))}${qereMarks(word)}</span>`
     + `<span class="m">${esc(word.morph)}</span><span class="z"${word.renderingNote || word.rendering === '∅' ? ` title="${esc([word.rendering === '∅' ? '∅ = 这个词有意不译出' : '', word.renderingNote ? `译注：${word.renderingNote}` : ''].filter(Boolean).join('\n'))}"` : ''}>${esc(word.rendering ?? word.glossZh ?? '—')}</span><span class="e">${esc(word.glossEn)}</span>`;
   if (chip.pauses) {
     w.dataset.pause = String(chip.pauses[chip.wordIds.indexOf(id)]);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ClauseEntity, SeedClause, Token } from '@bs/core';
-import { checkRenderings, buildConsistencyReport, isCollision, sameRendering, sameRoot, type RenderingMemory, type SenseHistory } from './consistency.js';
+import { checkRenderings, buildConsistencyReport, wordRenderings, isCollision, sameRendering, sameRoot, type RenderingMemory, type SenseHistory } from './consistency.js';
 import { SubmittedClauseSchema, SubmittedTranslationSchema, checkClauseAnalysis, checkTranslations } from './validate.js';
 
 const BCV = 1001001;
@@ -301,6 +301,18 @@ test('一致性报告：一词多译与多词一译', () => {
   const report = buildConsistencyReport(memory);
   assert.equal(report.oneToMany.length, 1);
   assert.equal(report.manyToOne[0].zh, '父亲');
+});
+
+test('按词查：只列这个词的各处译法，以及同一中文词还译了哪些别的词；strong 不分末尾字母', () => {
+  const memory: RenderingMemory = new Map([
+    ['A|1', { key: 'A|1', strong: 'H0001G', lemma: 'a', glossEn: '', uses: [{ zh: '父', clauseKey: 'x' }, { zh: '父亲', clauseKey: 'y' }, { zh: '父亲', clauseKey: 'w' }] }],
+    ['B|1', { key: 'B|1', strong: 'H0002', lemma: 'b', glossEn: '', uses: [{ zh: '父亲', clauseKey: 'z' }] }],
+  ]);
+  const [sense] = wordRenderings(memory, { strong: 'H0001' });
+  assert.deepEqual(sense.renderings.map((item) => [item.zh, item.clauses]), [['父亲', ['y', 'w']], ['父', ['x']]]);
+  assert.deepEqual(sense.renderings[0].sharedWith?.map((item) => item.lemma), ['b']);
+  assert.equal(wordRenderings(memory, { senseKey: 'B|1' }).length, 1);
+  assert.equal(wordRenderings(memory, { senseKey: 'C|1' }).length, 0);
 });
 
 const seed: SeedClause = {

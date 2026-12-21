@@ -68,7 +68,9 @@ import {
   textUses,
   tokenSenseKey,
   usageKey,
+  wordRenderings,
   type ConsistencyIssue,
+  type WordQuery,
   type RenderingUse,
 } from './consistency.js';
 import { CLAUSE_EXAMPLE, checkClauseAnalysis, checkTranslations, readingGroups, requireObjects, type SeedOverride, type VerseError } from './validate.js';
@@ -943,6 +945,38 @@ export async function upsertGlossary(deps: Deps, rawEntries: unknown[]) {
   return {
     written: await deps.store.upsertGlossary(entries),
     next: '已译的经文不会自动按新术语表复查：用 review_report(书卷) 列出需要改译的节',
+  };
+}
+
+/** 按词查（consistency_report 给了 tokenId、strong 或 senseKey）：只返回这个词在 range 所在书卷里的各处译法与术语偏好。 */
+export async function wordConsistency(deps: Deps, range: ScriptureRange | null, word: { tokenId?: string; strong?: string; senseKey?: string }) {
+  let query: WordQuery;
+  let label: string;
+  if (word.tokenId) {
+    const token = deps.db.tokensByIds([word.tokenId]).get(word.tokenId);
+    if (!token) throw new Error(`找不到词 ${word.tokenId}`);
+    query = { usageKey: usageKey(token) };
+    label = `${token.lemma}（${word.tokenId}）`;
+  } else if (word.senseKey) {
+    query = { senseKey: word.senseKey };
+    label = word.senseKey;
+  } else {
+    query = { strong: word.strong };
+    label = word.strong!;
+  }
+  const books = range ? new Set([range.bookName]) : undefined;
+  const memory = await deps.memory.build({ books });
+  const preferences = await deps.store.readTermPreferences();
+  const senses = wordRenderings(memory, query).map((sense) => {
+    const preference = preferenceFor(memory.get(sense.stem ? `${sense.senseKey}@${sense.stem}` : sense.senseKey)!, preferences);
+    return { ...sense, ...(preference ? { preferred: preference.zh, avoid: preference.avoid } : {}) };
+  });
+  return {
+    scope: range ? bookById(range.bookId).name : '全部',
+    word: label,
+    senses,
+    note: senses.length === 0 ? '已译经文里还没有这个词的译法' : undefined,
+    guidance: '同一义项内的非同义分叉才需统一；sharedWith 是同一中文词还译了哪些别的原文词（多词一译）。要统一时：replace_rendering 先预览再 apply，或 submit_translation 逐节改；定下的译法用 upsert_glossary 固化。',
   };
 }
 

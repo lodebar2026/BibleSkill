@@ -14,6 +14,8 @@ const sample = `↻ 接着模型会话「διανοίγων改得更直译一点
 
 ⚙ 读工具输出：第 7 步
 
+⚙ 查工具说明：写术语表（bibleskill_b4acc8ea）
+
 ⚙ 查词典：G1272
 
 ⚙ 查词典（bibletranslation） detail=definition wordId=n44017003001
@@ -48,7 +50,10 @@ test('parseTurnOutput：丢掉 ↻ 行，连续工具行合成一段，后面的
 test('toolsSummary：准备步骤不列，同一动作合并计数并标出错', () => {
   const segments = parseTurnOutput(sample);
   assert.ok(segments[0].kind === 'tools');
-  assert.equal(toolsSummary(segments[0].items), '取翻译资料 · 查词典 · 查词典（bibletranslation） · 提交译文 ×3（2 次出错）');
+  assert.equal(toolsSummary(segments[0].items), '取翻译资料 · 查词典 ×2 · 提交译文 ×3（2 次出错）');
+  // 旧输出里工具名后面的服务器名，展开逐项列出时也去掉
+  assert.ok(segments[0].items.some((item) => item.line === '查工具说明：写术语表'));
+  assert.ok(segments[0].items.every((item) => !/（bible/.test(item.line)));
   const prepOnly = parseTurnOutput('⚙ 读 skill bible-analyze：SKILL.md\n\n⚙ 查工具说明：取分析资料\n');
   assert.ok(prepOnly[0].kind === 'tools');
   assert.equal(toolsSummary(prepOnly[0].items), '准备 2 步');

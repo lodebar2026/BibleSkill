@@ -7,7 +7,7 @@
  */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { BibleDb, HISTORY_ORIGINS, WorkFileStore, findBookByName, parseComparisonResult, resolveConfig, type HistoryOrigin, type RuntimeConfig, type ScriptureRange } from '@bs/core';
+import { BibleDb, HISTORY_ORIGINS, WorkFileStore, bookById, findBookByName, parseComparisonResult, resolveConfig, type HistoryOrigin, type RuntimeConfig, type ScriptureRange } from '@bs/core';
 import { normalizeQuestions } from '@bs/core/ask-user';
 import { z } from 'zod';
 import { optionalBoolean, optionalString, resolveArray, resolveRange } from './args.js';
@@ -20,6 +20,7 @@ import {
   buildAnalysisBriefing,
   buildTranslationBriefing,
   consistencyReport,
+  wordConsistency,
   createDeps,
   getPassage,
   lookupLexicon,
@@ -163,6 +164,14 @@ const server = new McpServer(
   },
 );
 
+/**
+ * agy 默认懒加载 MCP 工具：上下文里只有工具名，第一次用某个工具前要先读一次它的定义文件，多一轮请求（每轮都重发整段上下文）。
+ * 常用的几个声明 antigravity/alwaysLoad（agy 认 tools/list 里每个工具的这个 _meta），开会话时就把定义放进上下文。
+ * 只在 studio 经 ACP 开会话时传来的这一份上声明（BS_EAGER_TOOLS=1）：工作目录 .agents/mcp_config.json 里还有一份同样的服务器，
+ * 两份都声明的话这几个工具的定义会进上下文两次。
+ */
+const EAGER: Record<string, unknown> = process.env.BS_EAGER_TOOLS === '1' ? { 'antigravity/alwaysLoad': true } : {};
+
 server.registerTool('get_passage', {
   description: '取经文逐词数据（TSV：id、原文、词条、扩展 Strong、词法、英文语境译词、Macula 中文简义、是否实词）与词法说明。',
   inputSchema: loose({ range }),
@@ -176,6 +185,7 @@ server.registerTool('lookup_lexicon', {
     tokenId: z.string().optional().describe('词 id，如 o010010010012'),
   }),
   annotations: { readOnlyHint: true },
+  _meta: EAGER,
 }, async (args) => json(lookupLexicon(getDeps(), {
   strong: optionalString(args, ['strong', 'strongs', 'strongNumber']),
   tokenId: optionalString(args, ['tokenId', 'wordId', 'id']),
@@ -191,7 +201,7 @@ server.registerTool('build_analysis_briefing', {
   description: `子句切分任务简报：逐词数据、Macula 子句种子（第二意见，不是标准答案）、已有分析与规则。${DISPUTES_HINT}`,
   inputSchema: loose({ range, disputes }),
   annotations: { readOnlyHint: true },
-  _meta: LARGE_RESULT,
+  _meta: { ...LARGE_RESULT, ...EAGER },
 }, async (args) => sections(await buildAnalysisBriefing(getDeps(), resolveRange(args), { disputes: optionalBoolean(args, 'disputes') })));
 
 server.registerTool('submit_clause_analysis', {
@@ -202,6 +212,7 @@ server.registerTool('submit_clause_analysis', {
     + '可选 poetry（JSON 对象）：{spans, breaks, strophes, stanzas, devices, chiasms, quotes}，诗的范围、诗行断点与修辞结构，给了就整体替换本 range 内原有的；只改 poetry 时 clauses 可给空数组。'
     + '直接提交完整内容，不要用空数组或占位值试探格式。',
   inputSchema: loose({ range, clauses: z.any().optional(), poetry: z.any().optional() }),
+  _meta: EAGER,
 }, async (args) => json(await submitClauseAnalysis(getDeps(), resolveRange(args), resolveArray(args, ['clauses', 'clauseEntities', 'items']), {
   poetry: (args as Record<string, unknown>).poetry ?? undefined,
 })));
@@ -210,7 +221,7 @@ server.registerTool('build_translation_briefing', {
   description: `翻译任务简报：翻译档位（approach）、子句与实词、每个实词义项的术语表条目与既有译法、前文译文。${DISPUTES_HINT}`,
   inputSchema: loose({ range, disputes }),
   annotations: { readOnlyHint: true },
-  _meta: LARGE_RESULT,
+  _meta: { ...LARGE_RESULT, ...EAGER },
 }, async (args) => sections(await buildTranslationBriefing(getDeps(), resolveRange(args), { disputes: optionalBoolean(args, 'disputes') })));
 
 server.registerTool('submit_translation', {
@@ -221,6 +232,7 @@ server.registerTool('submit_translation', {
     + 'disputes 与取 briefing 时传的一致（开启时才检查争议是否处理）。'
     + '直接提交完整内容，不要用占位值试探格式；range 是一段连续经文。',
   inputSchema: loose({ range, translations: z.any().optional(), disputes }),
+  _meta: EAGER,
 }, async (args) => json(await submitTranslation(getDeps(), resolveRange(args), resolveArray(args, ['translations', 'clauses', 'items']), { disputes: optionalBoolean(args, 'disputes') })));
 
 server.registerTool('upsert_glossary', {
@@ -232,19 +244,43 @@ server.registerTool('upsert_glossary', {
     + 'frame 是搭配：动词在本子句里带的介词原形或 obj（宾语）、obj2（第二宾语），几项用 + 连，如 "obj2+לְ"、"עַל"；'
     + '动词带这几项时搭配条目优先于同一词的普通条目，同一个词不同搭配各写一条。zh 可用「…」表示分开的译法（"算…为"），几个词合译的短语里依次出现即可。',
   inputSchema: loose({ entries: z.any().optional() }),
+  _meta: EAGER,
 }, async (args) => json(await upsertGlossary(getDeps(), resolveArray(args, ['entries', 'terms', 'glossary']))));
 
+/** 词 id（n44017010008：字母 + 8 位书章节 + 词序）所在的整卷。 */
+function tokenBook(tokenId: string): ScriptureRange | null {
+  const bookId = Math.floor(Number(tokenId.slice(1, 9)) / 1_000_000);
+  const book = Number.isInteger(bookId) && bookId >= 1 && bookId <= 66 ? bookById(bookId) : undefined;
+  return book ? resolveRange({ range: `${book.name} 1` }) : null;
+}
+
 server.registerTool('consistency_report', {
-  description: '用词统一报告：一词多译（同一义项多种译法）与多词一译（不同原文实词同一译法）。range 给出书卷即可；不给则统计全部。',
-  inputSchema: loose({ range }),
+  description: '用词统一报告。只关心一个词时给 tokenId（或 strong、senseKey）：只返回这个词各义项的全部译法、所在子句、术语偏好，以及同一中文词还译了哪些别的原文词，几百字。'
+    + '不给词时是整卷报告：一词多译（同一义项多种译法）与多词一译（不同原文实词同一译法），很长（可达几十万字），只在通查整卷时用。'
+    + 'range 给书卷名或经文范围都按所在整卷统计；不给则统计全部书卷。',
+  inputSchema: loose({
+    range,
+    tokenId: z.string().optional().describe('按词查：词 id，如 n44017010008（按它的义项、旧约动词按词干）'),
+    strong: z.string().optional().describe('按词查：Strong 号，如 G1599（含这个词的所有义项）'),
+    senseKey: z.string().optional().describe('按词查：义项键，如 G1599|15.68'),
+  }),
   annotations: { readOnlyHint: true },
+  _meta: EAGER,
 }, async (args) => {
   const raw = optionalString(args, ['range', 'book', 'passage', 'reference', 'ref']);
-  if (!raw) {
-    return json(await consistencyReport(getDeps(), null));
+  const book = raw ? findBookByName(raw) : undefined;
+  const scope = !raw ? null : book ? resolveRange({ range: `${book.name} 1` }) : resolveRange({ range: raw });
+  const word = {
+    tokenId: optionalString(args, ['tokenId', 'wordId', 'id']),
+    strong: optionalString(args, ['strong', 'strongs', 'strongNumber']),
+    senseKey: optionalString(args, ['senseKey', 'sense']),
+  };
+  if (word.tokenId || word.strong || word.senseKey) {
+    // 给了词但没给范围：按词所在的书卷统计
+    const own = scope ?? (word.tokenId ? tokenBook(word.tokenId) : null);
+    return json(await wordConsistency(getDeps(), own, word));
   }
-  const book = findBookByName(raw);
-  return json(await consistencyReport(getDeps(), book ? resolveRange({ range: `${book.name} 1` }) : resolveRange({ range: raw })));
+  return json(await consistencyReport(getDeps(), scope));
 });
 
 server.registerTool('review_report', {
@@ -369,6 +405,7 @@ server.registerTool('ask_user', {
     + '调用后编辑器弹窗让用户选，你立即结束本轮回复：不要替用户作答、不要接着改；用户的回答会作为下一句发来。不在编辑器里（命令行）时不要用。',
   inputSchema: loose({ questions: z.any().optional() }),
   annotations: { readOnlyHint: true },
+  _meta: EAGER,
 }, async (args) => {
   const questions = normalizeQuestions(args);
   return json({ shown: questions.length, next: '问题已显示给用户。现在结束本轮回复，等用户回答（会作为下一句发来）。' });

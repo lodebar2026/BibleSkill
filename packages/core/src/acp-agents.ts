@@ -90,7 +90,9 @@ export function sessionRequest(cli: AgentCli, workdir: string, spec: ModelSpec, 
   if (cli === 'agy') {
     // bibleskill 在开会话时直接交给 agy：工作目录 .agents/mcp_config.json 里的 MCP 是懒加载的，刚启动的进程第一次提问时常常还没挂上，
     // 模型就说「没有 bibleskill 工具」；经 ACP 传的在开会话时就连上。扩展服务器照旧走工作目录配置（那里的 disabledTools 经 ACP 带不过去）
-    const mcpServers = text ? [] : acpMcpServers(workdir, env).filter((server) => server.name === BIBLESKILL_SERVER);
+    // BS_EAGER_TOOLS：常用工具声明为预先载入（见 mcp-server 的 EAGER），省掉模型第一次用时先读工具定义的那一轮
+    const mcpServers = text ? [] : acpMcpServers(workdir, env).filter((server) => server.name === BIBLESKILL_SERVER)
+      .map((server) => ('command' in server ? { ...server, env: [...server.env, { name: 'BS_EAGER_TOOLS', value: '1' }] } : server));
     return { cwd: workdir, mcpServers, ...(systemPrompt ? { systemPrompt } : {}) };
   }
   const { allowed, hidden } = claudeToolRules(workdir);

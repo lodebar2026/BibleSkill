@@ -71,10 +71,16 @@ const PREP = /^(读 skill |查工具说明|读工具输出|问用户)/;
 
 const actionOf = (line: string) => (line.startsWith('读 skill ') ? '读 skill' : line.split(/[：\s]/)[0]);
 
+/** 旧输出里工具名后面带的服务器名（「查词典（bibletranslation）」）：现在只显示中文名，旧轮次显示时也去掉。 */
+const SERVER_TAG = /^([⚙⚠]\s*[^\s（：]+)（[A-Za-z][\w-]*）/;
+/** 「查工具说明：写术语表（bibleskill_b4acc8ea）」这类写在行中间的本项目与扩展服务器名。 */
+const KNOWN_SERVER_TAG = /（(?:bibleskill|bibletranslation)(?:_[0-9a-f]{8})?）/g;
+const dropServer = (line: string) => line.replace(SERVER_TAG, '$1').replace(KNOWN_SERVER_TAG, '');
+
 /** 一段工具行（⚙ / ⚠ 开头，已去掉空行）→ 各项。 */
 function toolItems(lines: string[]): ToolItem[] {
   const items: ToolItem[] = [];
-  for (const raw of mergeToolLines(lines)) {
+  for (const raw of mergeToolLines(lines.map(dropServer))) {
     const last = items.at(-1);
     if (raw.startsWith('⚠')) {
       last?.errors.push(raw.replace(/^⚠\s*/, ''));

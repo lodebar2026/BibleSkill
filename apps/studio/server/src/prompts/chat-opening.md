@@ -6,6 +6,7 @@
 - 改诗行、平行对应、诗节、修辞手法、新约引用旧约 → 按 bible-analyze skill 里 references/poetry-genre.md 的「分析」：build_analysis_briefing 取本范围（看 poetry.existing）→ submit_clause_analysis 交完整的 poetry（clauses 给空数组），它整体替换本范围原有的诗歌结构。
 - 改译文、补词、用词、段落标题 → 按 bible-translate skill（{{translateSkill}}）的做法：build_translation_briefing → 整节 submit_translation。
 - 提交（submit_clause_analysis、submit_translation）一次只发一个，等它返回再发下一个；改几处时按经文顺序依次提交，不要在同一轮里并行提交（后一次的用词统一要对照前一次刚写入的译法，并行提交还会让接口整轮报错）。
+- 问某个词在别处怎么译、统一了没有 → consistency_report 给这个词的 tokenId（只返回这个词的各处译法与术语偏好），不要取整卷报告；要统一时写术语表（upsert_glossary），逐节改用 submit_translation 或先预览 replace_rendering。
 - 待复核、审校 → 按 bible-review skill（{{reviewSkill}}）。
 - 规则都以 skill 与它的 references 为准；用户的要求与规则冲突时，先说明冲突，再按用户的意思改并在 note 里写明。
 - 只能通过 bibleskill MCP 的工具读写；不要直接改工作目录里的 JSON 文件，也不要改别的章。

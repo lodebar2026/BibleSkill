@@ -181,6 +181,37 @@ export function renderingDistribution(history: SenseHistory | undefined): Array<
     .sort((a, b) => b.count - a.count);
 }
 
+/** strong 去掉末尾的区分字母（H7225G → H7225），按词查时不同后缀算同一个词。 */
+const strongBase = (strong: string) => strong.replace(/(?<=\d)[A-Za-z]$/, '').toUpperCase();
+
+export type WordQuery = { senseKey?: string; strong?: string; usageKey?: string };
+
+/**
+ * 一个词的各处译法（consistency_report 按词查）：只列这个词各义项的全部译法与子句，
+ * 以及每种译法还被哪些别的原文词用着（多词一译），不拉整卷报告。
+ */
+export function wordRenderings(memory: RenderingMemory, query: WordQuery) {
+  const matches = [...memory].filter(([memoryKey, history]) => (query.usageKey ? memoryKey === query.usageKey
+    : query.senseKey ? history.key === query.senseKey
+      : query.strong ? strongBase(history.strong) === strongBase(query.strong) : false));
+  const mine = new Set(matches.map(([memoryKey]) => memoryKey));
+  return matches.map(([memoryKey, history]) => {
+    const groups = new Map<string, string[]>();
+    for (const use of history.uses) groups.set(use.zh, [...(groups.get(use.zh) ?? []), use.clauseKey]);
+    const renderings = [...groups].sort((a, b) => b[1].length - a[1].length).map(([zh, clauses]) => {
+      const others = zh === '∅' ? [] : [...memory]
+        .filter(([key, other]) => !mine.has(key) && other.uses.some((use) => use.zh === zh))
+        .map(([, other]) => ({ senseKey: other.key, stem: other.stem, lemma: other.lemma, glossEn: other.glossEn, count: other.uses.filter((use) => use.zh === zh).length }))
+        .sort((a, b) => b.count - a.count);
+      return {
+        zh, count: clauses.length, clauses: clauses.slice(0, 40),
+        ...(others.length > 0 ? { sharedWith: others.slice(0, 5), sharedTotal: others.length } : {}),
+      };
+    });
+    return { senseKey: history.key, stem: history.stem, strong: history.strong, lemma: history.lemma, glossEn: history.glossEn, total: history.uses.length, renderings };
+  });
+}
+
 /** 对某词生效的术语条目：搭配条目优先，其次词干条目、义项条目、书卷范围。 */
 export function glossaryFor(token: Token, bookName: string, glossary: GlossaryEntry[], frame?: readonly string[]): GlossaryEntry | undefined {
   const key = tokenSenseKey(token);

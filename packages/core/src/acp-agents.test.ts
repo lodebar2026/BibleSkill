@@ -16,6 +16,8 @@ test('agy 开会话时经 ACP 带上 bibleskill（工作目录配置是懒加载
     const spec = parseModelSpec('agy:gemini-helium-high');
     const request = sessionRequest('agy', dir, spec, {}, process.env);
     assert.deepEqual(request.mcpServers.map((server) => server.name), ['bibleskill']);
+    // 经 ACP 传的这份声明常用工具预先载入；工作目录配置里那份不声明，免得进上下文两次
+    assert.deepEqual((request.mcpServers[0] as { env: Array<{ name: string; value: string }> }).env, [{ name: 'BS_EAGER_TOOLS', value: '1' }]);
     assert.deepEqual(sessionRequest('agy', dir, spec, { purpose: 'text' }, process.env).mcpServers, []);
   } finally {
     rmSync(dir, { recursive: true, force: true });

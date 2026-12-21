@@ -4,13 +4,19 @@
  * 纯函数，前端也用（@bs/core/tool-call）。
  */
 
-/** 本项目自己的 MCP 服务器：显示时不标服务器名。 */
-const OWN_SERVER = 'bibleskill';
 
 type AgyMcpCall = { ServerName?: unknown; ToolName?: unknown; Arguments?: unknown };
 
-/** agy 的 call_mcp_tool → mcp__<服务器>__<工具> 与真正的参数；其他调用原样返回。 */
+/**
+ * agy 预先载入的 MCP 工具（antigravity/alwaysLoad）直接以 mcp_<服务器>_<工具> 调用；服务器名不带下划线，
+ * 经 ACP 传入的会带 _<8 位十六进制> 后缀（bibleskill_b4acc8ea）。
+ */
+const AGY_EAGER = /^mcp_([a-z0-9-]+(?:_[0-9a-f]{8})?)_([a-z][a-z0-9_]*)$/;
+
+/** agy 的 call_mcp_tool 与预先载入的 mcp_<服务器>_<工具> → mcp__<服务器>__<工具> 与真正的参数；其他调用原样返回。 */
 export function unwrapToolCall(name: string, input: unknown): { name: string; input: unknown } {
+  const eager = AGY_EAGER.exec(name);
+  if (eager) return { name: `mcp__${eager[1]}__${eager[2]}`, input };
   if (name !== 'call_mcp_tool' || !input || typeof input !== 'object') return { name, input };
   const call = input as AgyMcpCall;
   if (typeof call.ServerName !== 'string' || typeof call.ToolName !== 'string') return { name, input };
@@ -70,12 +76,10 @@ const TOOL_NAMES: Record<string, string> = {
   WebSearch: '搜网页',
 };
 
-/** 显示用的工具名：用中文名；扩展服务器的工具后面注明服务器，免得与本项目的同名工具分不清。 */
+/** 显示用的工具名：只写中文名，不带服务器名（原名悬停可见，见 toolRawName）。 */
 export function toolLabel(name: string): string {
-  const match = /^mcp__(.+?)__(.+)$/.exec(name);
-  const tool = match ? match[2] : name;
-  const label = TOOL_NAMES[tool] ?? tool;
-  return match && match[1] !== OWN_SERVER ? `${label}（${match[1]}）` : label;
+  const tool = /^mcp__(.+?)__(.+)$/.exec(name)?.[2] ?? name;
+  return TOOL_NAMES[tool] ?? tool;
 }
 
 /** 工具的原名（去掉 mcp__服务器__ 前缀），中文名旁边悬停显示。 */

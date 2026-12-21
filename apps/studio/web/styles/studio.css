@@ -4,6 +4,8 @@
   --ok: #2e7d4f; --warn: #b26a00; --err: #c0392b; --ins: #e3f4e8; --del: #fbe6e3;
   --pick-bg: #fff3d6; --pick-fg: #6b4a00; --pick-line: #f0d58a;
   --o-font: "SBL BibLit", "SBL Greek", "SBL Hebrew", "Times New Roman", serif;
+  /* 等宽字（代码、工具行、完整记录）：两希字符同样先用 SBL（BS Greek / BS Hebrew 只覆盖两希字符，拉丁字母仍是等宽） */
+  --mono-font: "BS Greek", "BS Hebrew", ui-monospace, Menlo, monospace;
   color-scheme: light;
 }
 /* 黑夜模式：顶栏按钮（theme.ts）给 <html> 设 data-theme；还没设上时（脚本未跑）跟随系统 */
@@ -26,7 +28,7 @@ button.ghost:where(:not(.bs-diagram *)) { border-color: transparent; background:
 button.link:where(:not(.bs-diagram *)) { border: none; background: none; padding: 0; color: var(--accent); }
 input:where(:not(.bs-diagram *)), select:where(:not(.bs-diagram *)), textarea:where(:not(.bs-diagram *)) { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
 textarea:where(:not(.bs-diagram *)) { width: 100%; resize: vertical; }
-code:where(:not(.bs-diagram *)) { font-size: 12px; background: var(--accent-bg); padding: 0 3px; border-radius: 3px; }
+code:where(:not(.bs-diagram *)) { font-family: var(--mono-font); font-size: 12px; background: var(--accent-bg); padding: 0 3px; border-radius: 3px; }
 .muted:where(:not(.bs-diagram *)) { color: var(--muted); }
 .small:where(:not(.bs-diagram *)) { font-size: 12px; }
 .error:where(:not(.bs-diagram *)) { color: var(--err); }
@@ -176,7 +178,7 @@ article.turn h4 { margin: 0 0 4px; }
 .chunks .skipped, .chunks .cancelled { color: var(--muted); }
 details.output summary { cursor: pointer; font-size: 12px; color: var(--muted); }
 details.output .md { max-height: 320px; overflow: auto; background: var(--bg); padding: 6px 8px; border-radius: 6px; margin: 4px 0; font-size: 13px; }
-details.output .tool-line { font: 11px/1.5 ui-monospace, Menlo, monospace; color: var(--muted); white-space: pre-wrap; word-break: break-word; }
+details.output .tool-line { font: 11px/1.5 var(--mono-font); color: var(--muted); white-space: pre-wrap; word-break: break-word; }
 details.changes summary { cursor: pointer; font-size: 13px; }
 details.changes ul { padding-left: 1em; margin: 4px 0; font-size: 13px; }
 .compose { border-top: 1px solid var(--line); padding-top: 6px; display: flex; flex-direction: column; gap: 6px; }
@@ -203,9 +205,9 @@ dialog .hint { font-size: 12px; color: var(--muted); margin: 0; }
 .log-view { position: absolute; inset: 0; z-index: 5; background: var(--bg); display: flex; flex-direction: column; }
 .log-view > header { display: flex; gap: 10px; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
 #logEntries { flex: 1; overflow: auto; padding: 10px 16px 40px; font-size: 13px; }
-#logEntries pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.5 ui-monospace, Menlo, monospace; margin: 2px 0; }
+#logEntries pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.5 var(--mono-font); margin: 2px 0; }
 .log-item { margin: 4px 0; }
-.log-item .at, .log-step .at { display: inline-block; min-width: 3.2em; color: var(--muted); font: 11px ui-monospace, Menlo, monospace; margin-right: 6px; }
+.log-item .at, .log-step .at { display: inline-block; min-width: 3.2em; color: var(--muted); font: 11px var(--mono-font); margin-right: 6px; }
 .log-step { font-size: 14px; margin: 14px 0 4px; padding-top: 8px; border-top: 1px solid var(--line); }
 .log-item > summary { cursor: pointer; }
 .log-item .body, .log-tool .body { margin: 4px 0 8px 3.8em; padding: 6px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
@@ -236,7 +238,7 @@ dialog .hint { font-size: 12px; color: var(--muted); margin: 0; }
 .md li > ul, .md li > ol { margin: 2px 0; }
 .md h3, .md h4, .md h5, .md h6 { font-size: 1em; margin: 8px 0 4px; }
 .md h3 { font-size: 1.1em; }
-.md code { font: 0.9em ui-monospace, Menlo, monospace; background: var(--panel); border: 1px solid var(--line); border-radius: 3px; padding: 0 3px; }
+.md code { font: 0.9em var(--mono-font); background: var(--panel); border: 1px solid var(--line); border-radius: 3px; padding: 0 3px; }
 .md pre { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; overflow: auto; }
 .md pre code { background: none; border: 0; padding: 0; white-space: pre; }
 .md blockquote { border-left: 3px solid var(--line); padding-left: 8px; color: var(--muted); }

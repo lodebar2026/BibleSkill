@@ -1,4 +1,4 @@
-/* 对照阅读里选中文字后浮出的工具条（quote.ts）与对话页的引用条（panels/chat.ts） */
+/* 对照阅读里选中文字后浮出的工具条（quote.ts）、对话记录里选中文字后的「引用」（chat-quote.ts）与对话页的引用条（panels/chat.ts） */
 .quote-bar { position: fixed; z-index: 11; display: flex; align-items: center; gap: 4px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgb(0 0 0 / .18); font-size: 13px; max-width: min(560px, calc(100vw - 16px)); }
 .quote-bar > button { border: none; padding: 3px 10px; border-radius: 4px; background: none; }
 .quote-bar > button:hover { background: var(--accent-bg); }

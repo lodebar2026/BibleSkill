@@ -28,6 +28,7 @@ import { setupTheme } from './theme.js';
 import { setupViewMode } from './view-mode.js';
 import { setupReadColumns } from './read-cols.js';
 import { setupQuote } from './quote.js';
+import { setupChatQuote } from './chat-quote.js';
 
 let chapterEvents: EventSource | null = null;
 
@@ -137,6 +138,7 @@ async function setup(): Promise<void> {
   setupTextLinks();
   addEventListener('bs:open-verse', (event) => void openVerse((event as CustomEvent<{ bcv: number }>).detail.bcv));
   setupChatPanel();
+  setupChatQuote();
   setupRefPicker((range) => void openRange(range));
   setupJobs((range, sessionId) => {
     void openRange(range).then(() => dispatchEvent(new CustomEvent('bs:session', { detail: { id: sessionId } })));

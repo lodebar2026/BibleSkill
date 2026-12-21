@@ -140,6 +140,23 @@ test('合并说明：几句合译时整句的 note 是合并理由，详情里�
   assert.equal(withAlt.clauses[0].records[0].tag, '译注');
 });
 
+test('主句与从句合译：译文显示在主句框头，首句（从句）框头留空；几句并列合译时照旧在首句', () => {
+  // 18a 改作挂在 18b 之下的从句（从句在前、主句在后）
+  const clauses = [{ ...CLAUSES[0], parentId: '44007018b' }, { ...CLAUSES[1], parentId: null }];
+  const merged: ClauseText[] = [
+    { ...TEXTS[0], translationSpan: 2, formatted: JSON.stringify([{ text: '另一个王不认识约瑟。', note: '合并理由' }]), renderings: [] },
+    { ...TEXTS[1], translationSpan: 0, formatted: '[]', renderings: [], alternatives: [] },
+  ];
+  const gists = (input: ClauseEntity[]) => buildDiagram({ title: '', isOT: false, clauses: input, texts: merged, tokens: TOKENS, morphExpansion: () => null })
+    .clauses.map((item) => item.gist.map((part) => part.text).join(''));
+  const data = buildDiagram({ title: '', isOT: false, clauses, texts: merged, tokens: TOKENS, morphExpansion: () => null });
+  assert.deepEqual(gists(clauses), ['', '另一个王不认识约瑟。（合译）']);
+  assert.deepEqual(data.clauses[0].records.filter((record) => record.tag === '合并说明'), []);
+  assert.deepEqual(data.clauses[1].records.filter((record) => record.tag === '合并说明'), [{ tag: '合并说明', text: '合并理由' }]);
+  assert.deepEqual(gists(CLAUSES), ['另一个王不认识约瑟。（合译）', '']);
+  assert.deepEqual(gists([CLAUSES[0], { ...CLAUSES[1], parentId: null }]), ['另一个王不认识约瑟。（合译）', '']);
+});
+
 test('合译跨节：后一节整节并进前一节（徒 15:17c–18a）时，前一节记下译到哪一节（through），阅读时标「17-18」；后一节另有译文时不记', () => {
   const next = (n: number) => `n44007019${String(n).padStart(3, '0')}`;
   const tokens = TOKENS.map((item, i) => (i < 7 ? item : { ...item, id: next(i + 1), bcv: 44007019 }));

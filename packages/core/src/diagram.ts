@@ -1020,9 +1020,28 @@ export function logicOf(clause: ClauseEntity, all: ClauseEntity[]): DiagramClaus
   };
 }
 
+/**
+ * 各子句框头显示的译文行。几句合译时译文存在首句上；组里只有一句不挂在组内别句之下（主句与它的从句合译，
+ * 如从句在前、主句在后）时改显示在这句主句上，首句框头留空。几句并列（不止一个顶层）的照旧显示在首句。
+ */
+export function shownTexts(texts: ClauseText[], clauses: Pick<ClauseEntity, 'id' | 'parentId'>[]): Map<string, ClauseText> {
+  const parentOf = new Map(clauses.map((clause) => [clause.id, clause.parentId]));
+  const shown = new Map<string, ClauseText>();
+  const ordered = orderTexts(texts);
+  ordered.forEach((head, index) => {
+    if (head.translationSpan === 0) return;
+    const ids = ordered.slice(index, index + head.translationSpan).map((text) => `${text.bcv}${text.sub}`);
+    const group = new Set(ids);
+    const roots = ids.filter((id) => !group.has(parentOf.get(id) ?? ''));
+    shown.set(roots.length === 1 ? roots[0] : ids[0], head);
+  });
+  return shown;
+}
+
 export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> {
   const { isOT, tokens } = input;
   const textByKey = new Map(input.texts.map((text) => [`${text.bcv}${text.sub}`, text]));
+  const shownByKey = shownTexts(input.texts, input.clauses);
   const tokenById = new Map(tokens.map((token) => [token.id, token]));
 
   // 常见的说明（见 transitionalHayah 上的注释）：全卷的由调用方给，本图范围的在这里数
@@ -1359,14 +1378,15 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     const gap = !isOT && input.syntax && covered ? gapSource(clause, input.clauses, wordsOf, input.syntax, covered) : null;
     const formWord = gap ? words[[...idsInRange(gap.verbRange, wordsOf.get(gap.id) ?? [])][0] ?? ''] : verbWord;
 
-    const text = textByKey.get(clause.id);
+    // 框头译文与译注跟着显示位置走（合译时多在主句上，见 shownTexts）；不显示译文的子句框头不写译文，也不另加说明。段落标题仍按本句
+    const ownText = textByKey.get(clause.id);
+    const text = shownByKey.get(clause.id);
     const segments = text ? parseFormatted(text.formatted) : [];
     let gist: DiagramText = [];
-    // 译文并进前句的子句（span 0）框头不写译文，也不另加说明
-    if (text && text.translationSpan > 0) {
+    if (text) {
       gist = [...diagramText(segments, coverOf(text)), ...(text.translationSpan > 1 ? [{ text: '（合译）', aside: true as const }] : [])];
     }
-    const paraTitle = text ? paraTitleText(text.paraTitle) : undefined;
+    const paraTitle = ownText ? paraTitleText(ownText.paraTitle) : undefined;
 
     const records: DiagramRecord[] = [];
     if (clause.note) {

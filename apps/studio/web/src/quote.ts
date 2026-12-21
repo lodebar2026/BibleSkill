@@ -1,14 +1,15 @@
 /**
  * 对照阅读里选中原文词、译文文字，或点节号选整节；结构图里选中原文词（双击选一个词）：在选区上方浮出「问 AI」「改译」「查词」。
- * 点一下原文词（对照阅读、结构图）就把「对话」页的引用换成这个词（diagram.ts 调 quoteWords，不切页签）；
- * 结构图上右键一个词还有「问 AI 这个词…」（menu.ts 调 askWords，切到「对话」页）。
+ * 「对话」页的引用跟着最后点的东西换（不切页签）：点原文词引用这个词（diagram.ts 调 quoteWords），点节号引用整节，
+ * 选中子句（点结构图的框、在别的页选中）引用这个子句（quoteClause）。词与整节作为选中的文字发出（只回答、不改），
+ * 子句作为针对的子句发出（照常可改）。结构图上右键一个词还有「问 AI 这个词…」（menu.ts 调 askWords，切到「对话」页）。
  * - 问 AI：把这段引用交给「对话」页（chat.ts 取 pendingQuote），模型带着它回答。
  * - 改译：就地写新译法，发 reviseWord 编辑，正文与用词对照一起改（@bs/core/revise）。整节只给「问 AI」。
  * - 查词（原文侧）：选区里的第一个词交给「词典」页（panels/lexicon.ts）。
  */
 import { clauseOfWord } from '@bs/core/clause-words';
 import { locateText, locateWords, type Revision } from '@bs/core/revise';
-import { $, $$, chapterOfBcv, esc, toast } from './dom.js';
+import { $, $$, chapterOfBcv, clauseLabel, esc, toast } from './dom.js';
 import { edit } from './edit.js';
 import { rowOf } from './panels/translation.js';
 import { state } from './state.js';
@@ -17,6 +18,8 @@ import { showTab } from './tabs.js';
 export type Quote = { side: 'source' | 'translation'; text: string; startBcv: number; endBcv: number; wordIds?: string[]; row?: string; at?: number };
 
 let pending: Quote | null = null;
+/** 没有选中的文字时引用选中的子句；点 × 后不引用，到下次点词、节号或选子句为止。 */
+let clauseOff = false;
 /** 工具条上的这段选区（整节时不给改译）。 */
 let shown: { quote: Quote; wholeVerse: boolean } | null = null;
 
@@ -24,12 +27,33 @@ const bar = () => $('#quoteBar');
 /** 对照阅读的原文译文（#textCard）与结构图（#canvas）都在 #diagram 里。 */
 const card = () => document.querySelector<HTMLElement>('#diagram');
 
-/** 「对话」页要带上的引用。 */
+/** 「对话」页要带上的引用（选中的文字）。 */
 export const pendingQuote = () => pending;
 
+/** 没有选中的文字时，「对话」页针对的子句。 */
+export const quotedClause = () => (pending || clauseOff ? null : state.selected);
+
+const changed = () => dispatchEvent(new CustomEvent('bs:quote'));
+
+/** 点引用条的 ×：什么都不引用，到下次点词、节号或选子句为止。 */
 export function clearQuote(): void {
   pending = null;
-  dispatchEvent(new CustomEvent('bs:quote'));
+  clauseOff = true;
+  changed();
+}
+
+/** 发出一轮后：选中的文字用过即清，回到针对选中的子句。 */
+export function consumeQuote(): void {
+  pending = null;
+  clauseOff = false;
+  changed();
+}
+
+/** 引用换成选中的子句（state.select 之后调；同一个子句再点一次也换回它）。 */
+export function quoteClause(): void {
+  pending = null;
+  clauseOff = false;
+  changed();
 }
 
 /** 引用的显示：「15:1 原文「κατελθόντες」」，跨节写「15:1–2」。 */
@@ -115,6 +139,14 @@ function readSelection(): Quote | null {
   };
 }
 
+/** 针对子句的显示：「17:1a「Διοδεύσαντες δὲ …」」。 */
+export function clauseQuoteLabel(clauseId: string, max = 40): string {
+  const clause = state.clause(clauseId);
+  const words = clause ? state.words(clause) : [];
+  const text = words.map((word, i) => `${word.text}${i < words.length - 1 ? word.after : ''}`).join('').trim();
+  return `${clauseLabel(clauseId)}${text ? `「${text.length > max ? `${text.slice(0, max)}…` : text}」` : ''}`;
+}
+
 /** 原文词的引用（按经文顺序，重复的只算一次）。 */
 function sourceQuote(ids: string[]): Quote | null {
   const words = (state.data?.words ?? []).filter((word) => ids.includes(word.id));
@@ -165,7 +197,7 @@ export function quoteWords(ids: string[]): boolean {
   const quote = sourceQuote(ids);
   if (!quote) return false;
   pending = quote;
-  dispatchEvent(new CustomEvent('bs:quote'));
+  changed();
   return true;
 }
 
@@ -178,7 +210,7 @@ function ask(): void {
   if (!shown) return;
   pending = shown.quote;
   hide();
-  dispatchEvent(new CustomEvent('bs:quote'));
+  changed();
   showTab('chat', 'focus');
 }
 
@@ -276,6 +308,11 @@ export function setupQuote(): void {
     // 等浏览器定好选区（双击选词、点在选区里取消选择）再读
     setTimeout(() => {
       const quote = readSelection();
+      // 点节号：引用直接换成整节（在 click 选中这节的子句之后）
+      if (quote && vn) {
+        pending = quote;
+        changed();
+      }
       if (quote) showButtons(quote, Boolean(vn)); else hide();
     });
   });
@@ -296,5 +333,7 @@ export function setupQuote(): void {
   addEventListener('mousedown', (event) => { if (!bar().contains(event.target as Node) && !(event.target as Element).closest?.('#diagram')) hide(); });
   addEventListener('keydown', (event) => { if (event.key === 'Escape') hide(); });
   addEventListener('bs:view', hide);
-  addEventListener('bs:range', () => { hide(); clearQuote(); });
+  addEventListener('bs:range', () => { hide(); consumeQuote(); });
+  // 别处选中子句（复核、对照、本轮改动的链接）：引用换成这个子句；结构图的点击另在 diagram.ts 里定
+  state.on('select', quoteClause);
 }

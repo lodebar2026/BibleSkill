@@ -14,7 +14,7 @@ import { closeLog, isLogOpen, openLog, pushLog, setLogStatus, usageText, type Lo
 import { modelOptions } from '../models.js';
 import { state } from '../state.js';
 import { showTab } from '../tabs.js';
-import { clearQuote, pendingQuote, quoteLabel, type Quote } from '../quote.js';
+import { clauseQuoteLabel, clearQuote, consumeQuote, pendingQuote, quoteLabel, quotedClause, type Quote } from '../quote.js';
 import { agentSessionChoice, refreshAgentSession, resetAgentSession } from './agent-session.js';
 
 type Change = { kind: 'clause' | 'text'; key: string; change: 'added' | 'removed' | 'changed'; before?: string; after?: string };
@@ -131,7 +131,6 @@ function render(): void {
       <div id="agentSession" class="agent-session small"></div>
       <textarea name="message" rows="3" placeholder="要怎么改？（回车发送，Shift+回车或 Alt+回车换行）"></textarea>
       <div class="row">
-        <label class="inline small" data-focus><input type="checkbox" name="focus"${state.selected ? ' checked' : ''}${state.selected ? '' : ' disabled'}> 针对 ${state.selected ? esc(clauseLabel(state.selected)) : '选中的子句'}</label>
         <span class="spacer"></span>
         <select name="model" class="model" title="这一轮用的模型（默认是 config.json 的 models.chat）">${modelOptions(state.server?.models?.chat, chatModel)}</select>
         <button type="submit" class="primary">发送</button>
@@ -153,7 +152,7 @@ function refreshAgent(): void {
   const range = session?.range ?? state.range;
   if (!form || !range) return;
   const quote = pendingQuote();
-  const focus = !quote && form.querySelector<HTMLInputElement>('[name="focus"]')?.checked ? state.selected ?? undefined : undefined;
+  const focus = quotedClause() ?? undefined;
   void refreshAgentSession({
     range, chapter: currentChapter(), focus,
     startBcv: quote?.startBcv, endBcv: quote?.endBcv,
@@ -161,15 +160,15 @@ function refreshAgent(): void {
   });
 }
 
-/** 对照阅读里「问 AI」带来的引用：显示在输入框上方，可去掉；有引用时不再勾「针对选中的子句」。 */
+/** 引用（quote.ts）：选中的文字（词、整节、「问 AI」的选区），没有时是选中的子句；显示在输入框上方，可去掉。 */
 function renderQuote(): void {
   const box = $('#quoteChip');
   if (!box) return;
   const quote = pendingQuote();
-  box.innerHTML = quote ? `<div class="quote-chip"><span>针对 ${esc(quoteLabel(quote, 80))}</span><button type="button" title="去掉引用">×</button></div>` : '';
+  const clause = quotedClause();
+  const label = quote ? quoteLabel(quote, 80) : clause ? clauseQuoteLabel(clause, 80) : '';
+  box.innerHTML = label ? `<div class="quote-chip"><span>针对 ${esc(label)}</span><button type="button" title="去掉引用">×</button></div>` : '';
   box.querySelector('button')?.addEventListener('click', clearQuote);
-  const focus = $('#chatForm [data-focus]');
-  if (focus) focus.hidden = Boolean(quote);
   refreshAgent();
   $<HTMLTextAreaElement>('#chatForm textarea').placeholder = quote ? '想问什么？（回车发送，Shift+回车或 Alt+回车换行）' : '要怎么改？（回车发送，Shift+回车或 Alt+回车换行）';
 }
@@ -185,7 +184,6 @@ function bind(): void {
     chatModel = (event.target as HTMLSelectElement).value;
     refreshAgent();
   });
-  form.querySelector('[name="focus"]')?.addEventListener('change', refreshAgent);
   // 回车发送；Shift+回车、Alt+回车换行。输入法正在选字时的回车只是上屏，不发送
   textarea.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
@@ -213,14 +211,14 @@ function bind(): void {
     void api<{ sessionId: string }>('/api/chat', {
       sessionId: session?.id, range: session?.range ?? state.range, message,
       quote: pendingQuote() ?? undefined,
-      focus: !pendingQuote() && data.get('focus') === 'on' ? state.selected ?? undefined : undefined,
+      focus: quotedClause() ?? undefined,
       model: String(data.get('model') ?? '') || undefined,
       chapter: currentChapter(),
       ...agentSessionChoice(),
     }).then(({ sessionId }) => {
       textarea.value = '';
       resetAgentSession();
-      clearQuote();
+      consumeQuote();
       if (sessionId !== session?.id) return openSession(sessionId);
       return undefined;
     }).catch((error: Error) => toast(error.message, 'error')).finally(() => { sending = false; });
@@ -373,14 +371,6 @@ export function setupChatPanel(): void {
   setInterval(tick, 1000);
   state.on('data', () => {
     if (!panel().querySelector('#chatForm')) render();
-  });
-  state.on('select', () => {
-    const box = $<HTMLInputElement>('#chatForm [name="focus"]');
-    if (box) {
-      box.disabled = !state.selected;
-      box.checked = Boolean(state.selected);
-      box.parentElement!.lastChild!.textContent = ` 针对 ${state.selected ? clauseLabel(state.selected) : '选中的子句'}`;
-    }
   });
   addEventListener('bs:tab', (event) => {
     const { tab, hint } = (event as CustomEvent).detail;

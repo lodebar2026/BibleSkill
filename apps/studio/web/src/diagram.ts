@@ -2,7 +2,7 @@
  * 结构图：取结构图数据，直接挂在中间区的 #diagram 里（与 pnpm view 生成的静态图同一份脚本、样式，@bs/diagram/client），
  * 这里给它加上选择、右键菜单、点选目标。数据变了就在原地重新挂图，保留滚动位置。
  * 原文与译文也在这张图里（对照阅读模式只显示它们，view-mode.ts）：点一个词选中它所在的子句，点一节选中这节的第一个子句。
- * 点原文词还把它设为「对话」页的引用（quote.ts）。
+ * 「对话」页的引用跟着换：点原文词引用这个词，点别处选中子句引用这个子句（quote.ts）。
  */
 import type { DiagramData } from '@bs/core';
 import { mountDiagram } from '@bs/diagram/client';
@@ -11,7 +11,7 @@ import { $, toast } from './dom.js';
 import { openMenu } from './menu.js';
 import { openPoemMenu, type PoemTarget } from './poem-menu.js';
 import { showReview } from './panels/review.js';
-import { quoteWords } from './quote.js';
+import { quoteClause, quoteWords } from './quote.js';
 import { adoptDiagramOptions, clearDiagramOptions } from './settings.js';
 import { state } from './state.js';
 import { setMode } from './view-mode.js';
@@ -191,16 +191,21 @@ export function setupDiagram(): void {
     const aligned = word ? null : (event.target as Element | null)?.closest?.<HTMLElement>('#canvas .zw, #textCard .zw');
     const dictId = word?.dataset.id ?? (aligned?.dataset.w ?? aligned?.dataset.g)?.split(' ')[0];
     if (dictId && !getSelection()?.toString()) state.setDictWord(dictId);
-    // 点到原文词：「对话」页的引用换成这个词（不切页签）
-    if (word && !getSelection()?.toString()) quoteWords([word.dataset.id!]);
+    // 选中子句，「对话」页的引用跟着换（不切页签）：点到原文词引用这个词，否则引用这个子句。
+    // 先选子句再定引用——选子句会把引用换成子句（quote.ts 听 select）
+    const quoteWord = word && !getSelection()?.toString() ? word.dataset.id! : null;
+    const choose = (clauseId: string) => {
+      state.select(clauseId);
+      if (!quoteWord || !quoteWords([quoteWord])) quoteClause();
+    };
     const poem = poemOf(event.target);
     if (poem?.clauseId) {
-      state.select(poem.clauseId);
+      choose(poem.clauseId);
       return;
     }
     const inText = clauseInText(event.target);
     if (inText) {
-      state.select(inText);
+      choose(inText);
       return;
     }
     // 框头「待复核」：打开复核页显示原因（确认要在复核页另点）
@@ -209,7 +214,7 @@ export function setupDiagram(): void {
       return;
     }
     if (box && !(event.target as Element).closest('button')) {
-      state.select(box.dataset.box!);
+      choose(box.dataset.box!);
     }
   }, true);
   el.addEventListener('contextmenu', (event) => {

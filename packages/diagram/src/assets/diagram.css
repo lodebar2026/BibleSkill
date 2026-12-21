@@ -213,6 +213,8 @@
   .vcm[data-stem]::after { color: var(--st); }
   .vcm.pass-stem::after { border: 1px solid var(--st); border-radius: 2px; padding: 0 1px; }
   #textCard.hide-case .vcm[data-voice], #textCard.hide-focus .vcm[data-stem] { display: none; }
+  /* 悬停加亮（词级对照，pop.ts）优先：加亮的词去掉语法字色和分词描边，只留黄底，一眼看得出是哪几个词 */
+  #textCard .tok:is(.hl, .hlg) { color: var(--ink) !important; box-shadow: none !important; }
   .case-legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 6px; align-items: baseline; }
   .case-legend .o { font-size: 15px; }
   .case-legend .vt { border: 1.5px solid var(--t); border-radius: 4px; padding: 0 4px; }

@@ -31,7 +31,8 @@ body.mode-read.read-cols .col-split { display: block; position: absolute; width:
 .col-split:hover::before, .col-split.dragging::before { border-left: 2px solid var(--accent); }
 
 /* 对照阅读里点一节、一个词选中子句：原文里标出这个子句的词 */
-#textCard .tok.bs-sel { background: var(--accent-bg) !important; }  /* 盖过动词的语气底色 */
+/* 盖过动词的语气底色；悬停加亮（.hl、.hlg）时让位给悬停 */
+#textCard .tok.bs-sel:not(.hl):not(.hlg) { background: var(--accent-bg) !important; }
 #rows .vrow, body.mode-read.read-cols #trans .para { cursor: pointer; }  /* 点译文选中这一节（「对照」页签跟着换） */
 
 /* 对照阅读的字号与行距：同样的字号下汉字看着比希腊文、希伯来文大一圈（拉丁字母只有 x 高那么高），

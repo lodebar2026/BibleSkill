@@ -736,7 +736,8 @@ function treeLayout(chipWords: Token[], syntax: Map<string, TokenSyntax>, isOT: 
  * 同位语成对标出（结构图留在原位，用双线连到所配的成分）：
  * - 一个成分块整个是 Macula 的同位结构（Np-Appos）时，按它的直属部分拆开：第一部分保留原成分，其后的是它的同位语
  *   （徒 8:28 宾语 Ἠσαΐαν ｜ 同位语 τὸν προφήτην）。带冠词的分词、关系从句这类部分是定语，不拆；重复冠词带属格、介词短语
- *   而没有自己的中心词（冠词之外没有与它同格的名词、代词、形容词）的部分也是定语，不拆（徒 11:23 τὴν χάριν [τὴν] τοῦ θεοῦ）。
+ *   而没有自己的中心词（冠词之外没有与它同格的名词、代词、形容词）的部分也是定语，不拆（徒 11:23 τὴν χάριν [τὴν] τοῦ θεοῦ）；
+ *   第一部分没有名词、代词，只是修饰后面名词的，也不拆（17:19e ἡ καινὴ αὕτη ｜ ἡ ὑπὸ σοῦ λαλουμένη διδαχή 是一个名词短语）。
  * - 与所配成分隔开的同位语（8:38c 主语 ἀμφότεροι … 同位语 ὅ τε Φίλιππος καὶ ὁ εὐνοῦχος）配给主语块。
  * - 同位结构第一部分的词有的已在前面的块里（16:1b 主语 μαθητής τις 被 ἦν ἐκεῖ 隔开，本块只剩 ὀνόματι Τιμόθεος ｜ υἱὸς …）：
  *   同位语配给前面那块。
@@ -752,6 +753,10 @@ function pairAppositives<T extends DiagramChip>(chips: T[], syntax: Map<string, 
     return morphOf(ids[0]).startsWith('T-') && article.gcase !== null
       && !ids.slice(1).some((id) => /^[NAPRDSFCKQX]-/.test(morphOf(id)) && greekMorph(morphOf(id)).gcase === article.gcase);
   };
+  // 第一部分以冠词开头、只有冠词、形容词、指示词、分词，没有名词、代词：它只是修饰后面那个名词的，整个是一个名词短语，不拆
+  // （徒 17:19e ἡ καινὴ αὕτη ἡ ὑπὸ σοῦ λαλουμένη διδαχή，Macula 标作同位结构，中心词 διδαχή 在后一部分）。
+  // 不以冠词开头的照拆：21:39b Ἰουδαῖος 修饰前一块的 ἄνθρωπος，Ταρσεύς 是同位语
+  const nounless = (ids: string[]) => !isOT && morphOf(ids[0]).startsWith('T-') && ids.every((id) => /^(T|A|D|V|ADV)-/.test(morphOf(id)));
   const out: T[] = [];
   const headOf = new Map<T, T>();
   for (const chip of chips) {
@@ -778,7 +783,8 @@ function pairAppositives<T extends DiagramChip>(chips: T[], syntax: Map<string, 
       });
     }
     const usable = parts.length > 1 && new Set(parts.map((part) => part.key)).size === parts.length
-      && !parts.some((part) => part.attributive) && !parts.slice(1).some((part) => headless(part.ids));
+      && !parts.some((part) => part.attributive) && !parts.slice(1).some((part) => headless(part.ids))
+      && !(nounless(parts[0].ids) && parts.slice(1).some((part) => part.ids.some((id) => morphOf(id).startsWith('N-'))));
     if (!usable) {
       out.push(chip);
       continue;

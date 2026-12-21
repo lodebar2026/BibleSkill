@@ -836,6 +836,21 @@ test('同位语：一个成分整个是 Macula 的同位结构（Np-Appos）时�
   assert.deepEqual(run(node(4, 'np', null, 'DetCL')).map((chip) => chip.role), ['v', 'o']);
 });
 
+test('同位语：第一部分以冠词开头、没有名词代词的不拆（徒 17:19e ἡ καινὴ αὕτη ἡ ὑπὸ σοῦ λαλουμένη διδαχή 是一个名词短语）', () => {
+  const surfaces: Array<[string, string]> = [['τίς', 'I-NSF'], ['ἡ', 'T-NSF'], ['καινὴ', 'A-NSF'], ['αὕτη', 'D-NSF'],
+    ['ἡ', 'T-NSF'], ['λαλουμένη', 'V-PPP-NSF'], ['διδαχή', 'N-NSF']];
+  const tokens = surfaces.map(([surface, morph], i) => token(i + 1, surface, morph));
+  const c = node(1, 'cl', null, 'P-S');
+  const appos = node(2, 'np', 's', 'Np-Appos');
+  const first = node(3, 'np', null, 'DetAdj');
+  const second = node(4, 'np', null, 'DetNP');
+  const syntax = syntaxOf([[1, 'p', [c]], [2, null, [c, appos, first]], [3, null, [c, appos, first]], [4, null, [c, appos, first]],
+    [5, null, [c, appos, second]], [6, null, [c, appos, second]], [7, null, [c, appos, second]]]);
+  const chips = buildDiagram({ title: '', isOT: false, tokens, morphExpansion: () => null, syntax, texts: [],
+    clauses: [clause('44007018a', 1, 7, { subjectRange: 'n44007018002-n44007018007' })] }).clauses[0].chips;
+  assert.ok(!chips.some((chip) => chip.role === 'appos'));
+});
+
 test('同位语：同位结构第一部分的中心词被谓语隔在前面的块里（徒 16:1b 主语 μαθητής τις ｜ ὀνόματι Τιμόθεος ＝ υἱὸς …），同位语配给主语块', () => {
   const surfaces: Array<[string, string]> = [['μαθητής', 'N-NSM'], ['τις', 'X-NSM'], ['ἦν', 'V-IAI-3S'], ['ἐκεῖ', 'ADV'],
     ['ὀνόματι', 'N-DSN'], ['Τιμόθεος', 'N-NSM-P'], ['υἱὸς', 'N-NSM'], ['γυναικὸς', 'N-GSF']];

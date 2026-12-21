@@ -94,6 +94,8 @@ export type LexiconSense = {
 
 /** 段首：段首词与段前的小标题（没有为 null）。 */
 export type ParagraphBreak = { tokenId: string; bcv: number; heading: string | null };
+/** 新约引诗的排法：line 为两行以上引诗的行首（level 缩进级），short 为一行的短诗句起点，end 为引诗结束、正文接回处。 */
+export type VerseLine = { tokenId: string; bcv: number; kind: 'line' | 'short' | 'end'; level: number | null };
 
 const TOKEN_COLUMNS = `id, ref, bcv, ord, surface, after, translit, lemma, strong, morph,
   gloss_en as glossEn, gloss_zh as glossZh, sense, editions, text_type as textType, variant_note as variantNote, significant,
@@ -284,6 +286,13 @@ export class BibleDb {
     return this.db
       .prepare('select token_id as tokenId, bcv, heading from paragraph where bcv between ? and ? order by token_id')
       .all(startBcv, endBcv) as ParagraphBreak[];
+  }
+
+  /** 范围内的引诗排法，按词序。 */
+  verseLinesInRange(startBcv: number, endBcv: number): VerseLine[] {
+    return this.db
+      .prepare('select token_id as tokenId, bcv, kind, level from verse_line where bcv between ? and ? order by token_id')
+      .all(startBcv, endBcv) as VerseLine[];
   }
 
   /** 范围内各节的首词与末词后的标点（旧约 פ / ס 段落记号就在这里），按节序。 */

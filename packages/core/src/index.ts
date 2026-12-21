@@ -31,6 +31,7 @@ export * from './poetry-pattern.js';
 export * from './diagram-poetry.js';
 export * from './poetry-edit.js';
 export * from './diagram-align.js';
+export * from './diagram-cite.js';
 export * from './alignment-store.js';
 export * from './align-morph.js';
 export * from './acp-updates.js';

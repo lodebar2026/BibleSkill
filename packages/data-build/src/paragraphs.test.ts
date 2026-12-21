@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { letterCount, locateParagraphs } from './paragraphs.js';
+import { letterCount, locateParagraphs, locateVerseLines } from './paragraphs.js';
 
 const tokens = [
   { id: 'n44008001001', bcv: 44008001, maculaBcv: 44008001, surface: 'Σαῦλος' },
@@ -60,4 +60,22 @@ test('旧约按原文节号定位，只落在词的首个语素上', () => {
     { tokenId: 'o010310550021', bcv: 1031055, heading: null },
   ]);
   assert.deepEqual(report, ['paragraph-unmatched 1:32:1+1 分段处落在词中间']);
+});
+
+test('引诗排法：行首落到词上；end 不盖掉同一词上的行首', () => {
+  const report: string[] = [];
+  const rows = locateVerseLines(tokens, [
+    { book: 44, chapter: 8, verse: 1, letters: 0, kind: 'line', level: 1 },
+    { book: 44, chapter: 8, verse: 1, letters: 8, kind: 'line', level: 2 },
+    { book: 44, chapter: 8, verse: 2, letters: 0, kind: 'end' },
+    { book: 44, chapter: 8, verse: 4, letters: 0, kind: 'short' },
+    { book: 44, chapter: 8, verse: 4, letters: 0, kind: 'end' },
+  ], (kind, ref, detail) => report.push(`${kind} ${ref} ${detail}`));
+  assert.deepEqual(rows, [
+    { tokenId: 'n44008001001', bcv: 44008001, kind: 'line', level: 1 },
+    { tokenId: 'n44008001003', bcv: 44008001, kind: 'line', level: 2 },
+    { tokenId: 'n44008002001', bcv: 44008002, kind: 'end', level: null },
+    { tokenId: 'n44008003001', bcv: 44008003, kind: 'short', level: null },
+  ]);
+  assert.deepEqual(report, []);
 });

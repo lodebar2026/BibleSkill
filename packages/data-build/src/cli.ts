@@ -23,7 +23,7 @@ import { readMorphCodes, readStepLexicon, readUbsLexicon } from './lexicon.js';
 import { processMacula } from './macula.js';
 import { loadCriticalText, mergeCriticalTexts } from './critical-text.js';
 import { applyCriticalPunctuation, markSpeechStarts } from './critical-punctuation.js';
-import { loadParagraphs, locateParagraphs } from './paragraphs.js';
+import { loadParagraphs, locateParagraphs, locateVerseLines } from './paragraphs.js';
 import { fillMissingLemmas, parseTagnt, parseTahot, type Report, type TokenRow, type VariantRow } from './stepbible.js';
 import { parseTipnr, type TipnrEntity } from './tipnr.js';
 import { applyUxlc, loadUxlc, uxlcParagraphBreaks } from './uxlc.js';
@@ -116,13 +116,15 @@ if (uxlc) {
   const covered = new Set(paragraphSources.flatMap((item) => item.breaks.map((row) => row.book)));
   const breaks = uxlcParagraphBreaks(uxlc).filter((row) => !covered.has(row.book));
   if (breaks.length > 0) {
-    paragraphSources.push({ source: 'UXLC פ/ס', breaks });
+    paragraphSources.push({ source: 'UXLC פ/ס', breaks, lines: [] });
   }
 }
 const paragraphSource = paragraphSources.length > 0
   ? { source: paragraphSources.map((item) => item.source).join(' + '), breaks: paragraphSources.flatMap((item) => item.breaks) }
   : undefined;
 const paragraphs = paragraphSource ? locateParagraphs([...otTokens, ...ntTokens], paragraphSource.breaks, report) : [];
+const verseLineSource = paragraphSources.flatMap((item) => item.lines);
+const verseLines = locateVerseLines([...otTokens, ...ntTokens], verseLineSource, report);
 
 function assertUniqueIds(rows: TokenRow[]): void {
   const seen = new Set<string>();
@@ -222,6 +224,11 @@ for (const row of paragraphs) {
   insertParagraph.run(row.tokenId, row.bcv, row.heading);
 }
 
+const insertVerseLine = db.prepare('insert into verse_line (token_id, bcv, kind, level) values (?, ?, ?, ?)');
+for (const row of verseLines) {
+  insertVerseLine.run(row.tokenId, row.bcv, row.kind, row.level);
+}
+
 const insertLexicon = db.prepare('insert into lexicon (strong, source, lemma, translit, pos, gloss, definition, senses) values (?, ?, ?, ?, ?, ?, ?, ?)');
 for (const row of lexicon) {
   insertLexicon.run(row.strong, row.source, row.lemma, row.translit, row.pos, row.gloss, row.definition, row.senses);
@@ -265,6 +272,9 @@ log(`新约主干 ${ntTokens.length} 词（含 SBL ${nt.stats.baseTokens}），�
 log(`短语树结点 旧约 ${ot.syntaxNodes.length}、新约 ${nt.syntaxNodes.length}；挂上短语树的主干词 旧约 ${percent(ot.tokenSyntax.length, otTokens.length)}、新约 ${percent(nt.tokenSyntax.length, ntTokens.length)}`);
 if (paragraphSource) {
   log(`分段（${paragraphSource.source}）${paragraphs.length}/${paragraphSource.breaks.length}，带小标题 ${paragraphs.filter((row) => row.heading).length}`);
+}
+if (verseLineSource.length > 0) {
+  log(`引诗排法 ${verseLines.length}/${verseLineSource.length}：诗行 ${verseLines.filter((row) => row.kind === 'line').length}、短诗句 ${verseLines.filter((row) => row.kind === 'short').length}`);
 }
 if (punctuation) {
   log(`新约标点按 ${criticalSources.join(' + ')}：改了 ${punctuation.changed} 个词后的标点，标出引语开头 ${punctuation.speech} 处`);

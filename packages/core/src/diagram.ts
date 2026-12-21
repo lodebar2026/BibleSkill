@@ -10,7 +10,7 @@ import { clauseOfWord, clauseWords, containerOf, embedSlots } from './clause-wor
 import { isAppositive } from './appositive.js';
 import { cellFields, coverCuts, orderTexts, rowWords, wordCover, type WordCell } from './diagram-align.js';
 import { alignmentCells, ensureAlignment } from './alignment-store.js';
-import { type BibleDb, type SyntaxNode, type Token, type TokenSyntax } from './db.js';
+import { type BibleDb, type SyntaxNode, type Token, type TokenSyntax, type VerseLine } from './db.js';
 import { parseTokenRange, parseTokenRanges } from './ids.js';
 import { chapterFromBcv, parseClauseId, toBcv, type ScriptureRange } from './ref.js';
 import { LOGIC_LABELS } from './logic.js';
@@ -18,6 +18,7 @@ import { paraTitleText } from './paragraphs.js';
 import { LITERALNESS_LEVELS, type ClauseEntity, type ClauseText } from './schemas.js';
 import { ADDED_STYLE, clauseNote, parseFormatted, type Segment } from './segments.js';
 import type { WorkFileStore } from './store.js';
+import { placeVerseLines, type DiagramVerseLine } from './diagram-cite.js';
 import { buildPoetryView, type DiagramPoetry } from './diagram-poetry.js';
 import { emptyPoetry, type PoetryContent } from './poetry-schema.js';
 import { formattedMarkup } from './schemas.js';
@@ -295,6 +296,7 @@ export type DiagramText = Array<{
  * at 为译文从 translation 的第几段起属于新段。
  * through：合译跨到后面的节、那几节自己没有译文时（徒 15:17c–18a，18 节整节并进 17 节），译文译到的最后一节的 bcv；
  * 阅读时把这几节并成一组，标「17-18」。
+ * lines：新约引诗的排法（diagram-cite.ts），没有引诗时不给。
  */
 export type DiagramVerse = {
   bcv: number;
@@ -303,6 +305,7 @@ export type DiagramVerse = {
   translation: DiagramText;
   paragraphs: Array<DiagramParagraph & { wordId: string; at: number }>;
   through?: number;
+  lines?: DiagramVerseLine[];
 };
 
 /** 译文分段 → DiagramText：去掉换行，只留补词的说明（主译理由在详情的记录里）；按词级对照切开，各段带所译的原文词（w）。 */
@@ -478,6 +481,8 @@ export type DiagramInput = {
   commonNotes?: Set<string>;
   /** 存好的词级对照（alignment.json，行键 → 每字对照）；没有或与译文长度对不上的行现算。 */
   alignments?: Map<string, WordCell[]>;
+  /** 新约引诗的排法（db.verseLinesInRange）。 */
+  verseLines?: VerseLine[];
 };
 
 const KIND_ZH: Record<string, string> = { textual: '异文', punctuation: '断句', syntax: '句法', lexical: '词义', other: '其他' };
@@ -1448,6 +1453,13 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     }
     verse.wordIds.push(token.id);
   }
+  if (input.verseLines?.length) {
+    const order = new Map(tokens.map((token, index) => [token.id, index]));
+    for (const verse of verses) {
+      const lines = input.verseLines.filter((line) => line.bcv === verse.bcv);
+      if (lines.length > 0) verse.lines = placeVerseLines(verse.translation, lines, order);
+    }
+  }
   // 合译跨节：首句所在的节译到合并组末句所在的节；中间、后面的节自己没有译文的，并进首句那节
   const reach = new Map<number, number>();
   const ordered = orderTexts(input.texts);
@@ -1562,6 +1574,7 @@ export async function loadDiagram(db: BibleDb, store: WorkFileStore, range: Scri
     tokens,
     morphExpansion: (code) => db.morphExpansion(code),
     alignments,
+    verseLines: db.verseLinesInRange(range.startBcv, range.endBcv),
   });
   const quoteTranslations = new Map<string, string[]>();
   for (const quote of poetry.quotes) {

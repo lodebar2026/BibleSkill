@@ -2,7 +2,7 @@
  * data/bible.sqlite 的表结构。构建端（data-build）建表写入，读取端（core/db.ts）只读打开。
  * 改表结构要同时改 SCHEMA_VERSION，读取端会拒绝打开版本不符的库。
  */
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;
 
 export const SCHEMA_SQL = `
 create table meta (key text primary key, value text not null);
@@ -97,6 +97,16 @@ create table paragraph (
   heading text                  -- 没有小标题为 null
 );
 create index paragraph_bcv on paragraph(bcv);
+
+-- 新约引诗的排法（可选，随 --paragraphs 文件的 lines 给出，如 UBS5 的 q 行）：
+-- kind = line（两行以上引诗的行首，level 为缩进级 1–3）| short（一行的短诗句）| end（引诗结束、正文接回处）
+create table verse_line (
+  token_id text primary key,
+  bcv integer not null,
+  kind text not null,
+  level integer
+);
+create index verse_line_bcv on verse_line(bcv);
 
 create table lexicon (
   strong text not null,         -- TBESH/TBESG 用扩展 Strong；UBS 用基础号（H0430/A0002/G0976）

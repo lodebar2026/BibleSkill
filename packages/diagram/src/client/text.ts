@@ -2,6 +2,7 @@
  * 页首的原文与译文：按段落分成 <p>，段前有小标题时译文里加标题；段首可在节中。
  * 另画一份逐节上下对照（rows.ts），默认不显示，编辑器的对照阅读可切过去。
  */
+import { createFlow, linesByWord } from './cite.js';
 import { $, esc, qereMarks, zh } from './dom.js';
 import { D, words } from './model.js';
 import { renderRows } from './rows.js';
@@ -97,23 +98,32 @@ export function renderText(): void {
   const trans = $('#trans');
   const source = paragraphs(text);
   const target = paragraphs(trans);
+  // 新约引诗（cite.ts）：写进当前段，开了引诗行就写进那一行
+  const sourceFlow = createFlow(() => source.el);
+  const targetFlow = createFlow(() => target.el);
   // 诗：原文每个诗行另起一行（节内后几行缩进），译文按诗行的中文分行
   const { colons, lineStarts } = poetryLines();
   for (const verse of D.verses) {
     const breaks = verse.paragraphs ?? [];
     const breakAt = new Map(breaks.map((item) => [item.wordId, item]));
+    const citeAt = linesByWord(verse);
     verse.wordIds.forEach((id, index) => {
       if (breakAt.has(id)) {
         source.start(null);
+      }
+      const cite = citeAt.get(id);
+      if (cite) {
+        sourceFlow.mark(cite);
       }
       if (lineStarts.has(id) && source.el.childNodes.length > 0) {
         source.el.insertAdjacentHTML('beforeend', `<br><span class="cl${index > 0 ? ' later' : ''}"></span>`);
       }
       if (index === 0) {
-        source.el.insertAdjacentHTML('beforeend', `<span class="vn" data-bcv="${verse.bcv}">${verse.verse}</span>`);
+        sourceFlow.el.insertAdjacentHTML('beforeend', `<span class="vn" data-bcv="${verse.bcv}">${verse.verse}</span>`);
       }
-      appendWord(source.el, id);
+      appendWord(sourceFlow.el, id);
     });
+    sourceFlow.endVerse();
     if (verse.translation.length === 0) {
       continue;
     }
@@ -128,16 +138,19 @@ export function renderText(): void {
       target.el.insertAdjacentHTML('beforeend', `<span class="vn" data-bcv="${verse.bcv}">${verseLabel(verse)}</span>${poem}`);
       continue;
     }
-    // 译文按段首切开：节首的段首在节号之前，节中的段首另起一段、不再标节号
-    const cuts = [...new Set([0, ...breaks.map((item) => item.at), verse.translation.length])].sort((a, b) => a - b);
+    // 译文按段首、引诗切点切开：节首的段首在节号之前，节中的段首另起一段、不再标节号
+    const cites = (verse.lines ?? []).filter((line) => line.at !== null);
+    const cuts = [...new Set([0, ...breaks.map((item) => item.at), ...cites.map((line) => line.at!), verse.translation.length])].sort((a, b) => a - b);
     for (let i = 0; i + 1 < cuts.length; i += 1) {
       const paragraph = breaks.find((item) => item.at === cuts[i]);
       if (paragraph) {
         target.start(paragraph.title);
       }
+      cites.filter((line) => line.at === cuts[i]).forEach((line) => targetFlow.mark(line));
       const number = i === 0 ? `<span class="vn" data-bcv="${verse.bcv}">${verseLabel(verse)}</span>` : '';
-      target.el.insertAdjacentHTML('beforeend', `${number}${zh(verse.translation.slice(cuts[i], cuts[i + 1]))}`);
+      targetFlow.el.insertAdjacentHTML('beforeend', `${number}${zh(verse.translation.slice(cuts[i], cuts[i + 1]))}`);
     }
+    targetFlow.endVerse();
   }
   renderRows();
   if (!trans.textContent) {

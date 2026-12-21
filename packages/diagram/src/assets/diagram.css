@@ -64,6 +64,10 @@
   .ptitle { font-weight: 600; font-size: 15px; color: var(--ink); margin: 10px 0 2px; font-family: sans-serif; direction: ltr; text-align: left; }
   .text-line > .ptitle:first-child, .trans > .ptitle:first-child { margin-top: 0; }
   .forest > .ptitle { margin: 6px 0 -14px; }
+  /* 新约引诗（client/cite.ts）：两行以上的每行单占一行、按级缩进，之后的正文另起一行；一行的短诗句接在正文里，只留类名 */
+  .cite-line { display: block; text-indent: 0; padding-inline-start: 2em; }
+  .cite-line.cite-q2 { padding-inline-start: 3em; }
+  .cite-line.cite-q3 { padding-inline-start: 4em; }
   /* 逐节上下对照（rows.ts）：静态页不显示，编辑器的对照阅读切过去 */
   .rows { display: none; }
   .rows .vrow { padding: 6px 0 8px; border-bottom: 1px dashed var(--line); }

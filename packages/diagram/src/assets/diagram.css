@@ -198,14 +198,16 @@
   :is(.w, .tok)[data-mood="ind"] { --m: var(--m-ind); } :is(.w, .tok)[data-mood="impv"] { --m: var(--m-impv); } :is(.w, .tok)[data-mood="subj"] { --m: var(--m-subj); }
   :is(.w, .tok)[data-mood="opt"] { --m: var(--m-opt); } :is(.w, .tok)[data-mood="inf"] { --m: var(--m-inf); }
   /* 对照阅读的原文（页首原文、逐节对照，text.ts）与结构图同一套语法着色，随同样的开关（toolbar.ts 把 hide-* 同时加在 #textCard 上）：
-     名词性的词字色 = 格；限定动词、不定式字色 = 时态（旧约动词形式）、底色 = 语气；分词描边 = 时态（描边用内阴影，不改行内宽度）；
+     名词性的词字色 = 格；限定动词、不定式字色 = 时态（旧约动词形式）、底色 = 语气；分词描边 = 时态（描边用内阴影；字面区贴着字，上下另加内边距让框离开重音、气符和下伸笔画，行内元素的上下内边距不改行高）；
      语态、词干角标画在词后的 .vcm 上（不压分词框线；字由 data-vc 用 ::after 画，复制原文不带角标） */
   #textCard:not(.hide-case) .tok[data-case="acc"] { color: var(--c-acc); } #textCard:not(.hide-case) .tok[data-case="gen"] { color: var(--c-gen); }
   #textCard:not(.hide-case) .tok[data-case="dat"] { color: var(--c-dat); } #textCard:not(.hide-case) .tok[data-case="voc"] { color: var(--c-voc); }
   &:not(.ot) #textCard:not(.hide-case) .tok[data-tense]:not([data-mood="ptcp"]), &.ot #textCard:not(.hide-forms) .tok[data-tense]:not([data-mood="ptcp"]) {
     color: var(--t); background: var(--m, transparent);
   }
-  &:not(.ot) #textCard:not(.hide-case) .tok[data-mood="ptcp"], &.ot #textCard:not(.hide-forms) .tok[data-mood="ptcp"] { box-shadow: inset 0 0 0 1.5px var(--t); padding-inline: 2px; }
+  &:not(.ot) #textCard:not(.hide-case) .tok[data-mood="ptcp"], &.ot #textCard:not(.hide-forms) .tok[data-mood="ptcp"] {
+    box-shadow: inset 0 0 0 1.5px var(--t); padding: 0.14em 3px; border-radius: 5px; -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  }
   .vcm::after { content: attr(data-vc); font: 600 0.5em/1 -apple-system, "PingFang SC", sans-serif; vertical-align: super; margin-inline-start: 1px; }
   .vcm[data-voice="mid"]::after, .vcm[data-voice="midpass"]::after { color: var(--t-perf); } .vcm[data-voice="pass"]::after { color: var(--t-pres); }
   .vcm[data-stem]::after { color: var(--st); }

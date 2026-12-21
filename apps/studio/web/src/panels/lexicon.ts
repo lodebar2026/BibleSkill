@@ -23,7 +23,7 @@ import { Translations, mostlyChinese } from '../translate.js';
 
 type Sense = { id: string; code: string; gloss: string; def: string; domains: string[]; subDomains: string[]; coreDomains: string[]; refs: string[]; here: boolean; places: Array<{ bcv: number }>; verses: number };
 type Local = {
-  id: string; bcv: number; surface: string; lemma: string; translit: string; strong: string; morph: string; morphExpansion: string | null;
+  id: string; bcv: number; surface: string; lemma: string; translit: string; strong: string; morph: string; morphExpansion: string | null; morphZh?: string | null;
   glossZh: string | null; glossEn: string; sense: string | null;
   ubs: { lemma: string; pos: string | null; senses: Sense[] } | null;
   step: Array<{ strong: string; lemma: string; gloss: string; definition: string }>;
@@ -101,7 +101,7 @@ function header(word: Local): string {
     <div><span class="o lx-lemma"${dir}>${esc(word.lemma)}</span> <span class="muted">${esc(word.translit)} · ${esc(word.strong)}</span></div>
     <dl class="lx-meta">
       <dt>本处</dt><dd><span class="o"${dir}>${esc(word.surface)}</span> <span class="muted small">${esc(verseLabel(word.bcv))}</span></dd>
-      <dt>词法</dt><dd>${esc(word.morph)} <span class="muted small">${esc((word.morphExpansion ?? '').replace(/\b[A-Za-z]+=/g, ''))}</span></dd>
+      <dt>词法</dt><dd>${esc(word.morph)} <span class="muted small">${esc(word.morphZh ?? (word.morphExpansion ?? '').replace(/\b[A-Za-z]+=/g, ''))}</span></dd>
       <dt>词义</dt><dd>${esc(word.glossZh ?? '—')} · ${esc(word.glossEn)}</dd>
     </dl>
   </header>`;

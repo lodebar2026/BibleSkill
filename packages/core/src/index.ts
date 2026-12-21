@@ -17,6 +17,7 @@ export * from './clause-words.js';
 export * from './appositive.js';
 export * from './diagram.js';
 export * from './morph-overrides.js';
+export * from './morph-zh.js';
 export * from './paragraphs.js';
 export * from './edit-ops.js';
 export * from './revise.js';

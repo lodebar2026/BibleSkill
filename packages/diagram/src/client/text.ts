@@ -4,7 +4,7 @@
  */
 import { createFlow, linesByWord } from './cite.js';
 import { $, esc, qereMarks, zh } from './dom.js';
-import { D, words } from './model.js';
+import { D, STEM_TAG, VOICE_MARK, words } from './model.js';
 import { renderRows } from './rows.js';
 
 /** 往容器里依次加段落：没有段首数据（旧图、没有分段）时整个是一段。 */
@@ -42,7 +42,25 @@ export function verseLabel(verse: Verse): string {
 type Colons = Map<number, NonNullable<typeof D.poetry>['colons']>;
 const plain = (parts: ZhText) => parts.map((part) => part.text).join('');
 
-/** 一个原文词（带 data-id，读型、写型标记）和它后面的标点、空格。 */
+/**
+ * 对照阅读的原文与结构图同一套语法着色（diagram.css）：格、时态（旧约动词形式）、语气写成 data 属性；
+ * 语态、词干的角标写进 data-vc，由样式用 ::after 画出（不进 textContent，复制、引用原文时不带角标）。
+ */
+function grammarMarks(span: HTMLElement, word: (typeof words)[string]): void {
+  if (word.gcase) span.dataset.case = word.gcase;
+  if (word.tense) span.dataset.tense = word.tense;
+  if (word.mood) span.dataset.mood = word.mood;
+  if (word.voice) {
+    span.dataset.voice = word.voice;
+    span.dataset.vc = VOICE_MARK[word.voice];
+  } else if (word.stem) {
+    span.dataset.stem = word.stem.family;
+    span.dataset.vc = STEM_TAG[word.stem.name] ?? word.stem.name.slice(0, 3);
+    if (word.stem.passive) span.classList.add('pass-stem');
+  }
+}
+
+/** 一个原文词（带 data-id，读型、写型标记、语法着色）和它后面的标点、空格。 */
 export function appendWord(el: HTMLElement, id: string): void {
   const word = words[id];
   const span = document.createElement('span');
@@ -51,6 +69,7 @@ export function appendWord(el: HTMLElement, id: string): void {
   const joined = prev instanceof Text && prev.data === '' && prev.previousSibling instanceof HTMLElement && prev.previousSibling.classList.contains('tok');
   span.className = `tok${word.qere ? ' qr' : ''}${joined ? ' js' : ''}${word.after === '' ? ' je' : ''}`;
   span.dataset.id = id;
+  grammarMarks(span, word);
   span.textContent = word.text;
   el.append(span);
   if (word.qere || word.ketiv) {

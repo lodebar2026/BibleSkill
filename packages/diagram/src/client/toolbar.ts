@@ -22,7 +22,8 @@ export function setupToolbar(): void {
   $$<HTMLButtonElement>('[data-toggle]').forEach((button) => button.addEventListener('click', () => {
     const on = button.getAttribute('aria-pressed') !== 'true';
     button.setAttribute('aria-pressed', String(on));
-    $('#canvas').classList.toggle(`hide-${button.dataset.toggle}`, !on);
+    // 页首原文（对照阅读）的语法着色随同样的开关：格与时态、句型与主线、词干与前置
+    for (const el of [$('#canvas'), $('#textCard')]) el.classList.toggle(`hide-${button.dataset.toggle}`, !on);
     layoutChips();
     redraw();
   }));

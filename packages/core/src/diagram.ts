@@ -14,6 +14,7 @@ import { type BibleDb, type SyntaxNode, type Token, type TokenSyntax, type Verse
 import { parseTokenRange, parseTokenRanges } from './ids.js';
 import { chapterFromBcv, parseClauseId, toBcv, type ScriptureRange } from './ref.js';
 import { LOGIC_LABELS } from './logic.js';
+import { morphZh } from './morph-zh.js';
 import { paraTitleText } from './paragraphs.js';
 import { LITERALNESS_LEVELS, type ClauseEntity, type ClauseText } from './schemas.js';
 import { ADDED_STYLE, clauseNote, parseFormatted, type Segment } from './segments.js';
@@ -33,6 +34,7 @@ export type DiagramWord = {
   translit: string;
   strong: string;
   morph: string;
+  /** 词法说明（中文，morph-zh.ts）；旧图的数据里是英文展开。 */
   morphExp: string | null;
   /** 工作目录覆盖了词法时：原标注与理由（词卡里列出）。 */
   morphOriginal?: string;
@@ -1081,7 +1083,7 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     const qereEnd = token.qere && (token.after !== '' || !next?.qere || next.bcv !== token.bcv);
     words[token.id] = {
       id: token.id, bcv: token.bcv, text: token.surface, after: token.after, lemma: token.lemma, translit: token.translit,
-      strong: token.strong, morph: token.morph, morphExp: input.morphExpansion(token.morph), glossEn: token.glossEn,
+      strong: token.strong, morph: token.morph, morphExp: morphZh(input.morphExpansion(token.morph)), glossEn: token.glossEn,
       ...(token.morphOriginal ? { morphOriginal: token.morphOriginal, morphNote: token.morphNote ?? '' } : {}),
       glossZh: token.glossZh, sense: token.sense, rendering: renderings.get(token.id) ?? null,
       ...(token.qere ? { qere: qereEnd ? 'end' as const : true as const } : {}), ...(token.ketiv ? { ketiv: token.ketiv } : {}),

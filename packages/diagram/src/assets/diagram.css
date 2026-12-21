@@ -182,11 +182,11 @@
     color: var(--t); background: var(--m, transparent); border-radius: 4px; padding: 0 3px;
   }
   &:not(.ot) .canvas:not(.hide-case) .w[data-mood="ptcp"] .g, &.ot .canvas:not(.hide-forms) .w[data-mood="ptcp"] .g { border: 1.5px solid var(--t); border-radius: 4px; padding: 0 3px; }
-  .w[data-tense="pres"] { --t: var(--t-pres); } .w[data-tense="impf"] { --t: var(--t-impf); } .w[data-tense="fut"] { --t: var(--t-fut); }
-  .w[data-tense="aor"] { --t: var(--t-aor); } .w[data-tense="perf"] { --t: var(--t-perf); } .w[data-tense="plpf"] { --t: var(--t-plpf); }
+  :is(.w, .tok)[data-tense="pres"] { --t: var(--t-pres); } :is(.w, .tok)[data-tense="impf"] { --t: var(--t-impf); } :is(.w, .tok)[data-tense="fut"] { --t: var(--t-fut); }
+  :is(.w, .tok)[data-tense="aor"] { --t: var(--t-aor); } :is(.w, .tok)[data-tense="perf"] { --t: var(--t-perf); } :is(.w, .tok)[data-tense="plpf"] { --t: var(--t-plpf); }
   /* 旧约动词形式按「体」与新约对齐：wayyiqtol = 不定过去（墨），qatal = 完成（红），yiqtol = 将来（绿），weqatal = 现在（蓝），分词棕框，不定式灰 */
-  .w[data-tense="wayyiqtol"] { --t: var(--t-aor); } .w[data-tense="qatal"] { --t: var(--t-perf); } .w[data-tense="yiqtol"] { --t: var(--t-fut); }
-  .w[data-tense="weqatal"] { --t: var(--t-pres); } .w[data-tense="ptcp"] { --t: var(--t-ptcp); } .w[data-tense="inf"] { --t: var(--t-inf); }
+  :is(.w, .tok)[data-tense="wayyiqtol"] { --t: var(--t-aor); } :is(.w, .tok)[data-tense="qatal"] { --t: var(--t-perf); } :is(.w, .tok)[data-tense="yiqtol"] { --t: var(--t-fut); }
+  :is(.w, .tok)[data-tense="weqatal"] { --t: var(--t-pres); } :is(.w, .tok)[data-tense="ptcp"] { --t: var(--t-ptcp); } :is(.w, .tok)[data-tense="inf"] { --t: var(--t-inf); }
   /* 语态：右上角小字，中间红、被动蓝（同 BibleCenter）；关掉格与时态着色时一起隐去 */
   .vc { font: 600 0.55em/1 -apple-system, "PingFang SC", sans-serif; vertical-align: super; margin-inline-start: 1px; }
   .vc.mid, .vc.midpass { color: var(--t-perf); } .vc.pass { color: var(--t-pres); }
@@ -195,7 +195,22 @@
   .vc.stem { color: var(--st); font-family: sans-serif; }
   .vc.pass-stem { border: 1px solid var(--st); border-radius: 2px; padding: 0 1px; }
   .hide-focus .vc.stem { display: none; }
-  .w[data-mood="ind"] { --m: var(--m-ind); } .w[data-mood="impv"] { --m: var(--m-impv); } .w[data-mood="subj"] { --m: var(--m-subj); } .w[data-mood="opt"] { --m: var(--m-opt); } .w[data-mood="inf"] { --m: var(--m-inf); }
+  :is(.w, .tok)[data-mood="ind"] { --m: var(--m-ind); } :is(.w, .tok)[data-mood="impv"] { --m: var(--m-impv); } :is(.w, .tok)[data-mood="subj"] { --m: var(--m-subj); }
+  :is(.w, .tok)[data-mood="opt"] { --m: var(--m-opt); } :is(.w, .tok)[data-mood="inf"] { --m: var(--m-inf); }
+  /* 对照阅读的原文（页首原文、逐节对照，text.ts）与结构图同一套语法着色，随同样的开关（toolbar.ts 把 hide-* 同时加在 #textCard 上）：
+     名词性的词字色 = 格；限定动词、不定式字色 = 时态（旧约动词形式）、底色 = 语气；分词描边 = 时态（描边用内阴影，不改行内宽度）；
+     语态、词干角标由 data-vc 用 ::after 画（不进文字，复制原文不带角标） */
+  #textCard:not(.hide-case) .tok[data-case="acc"] { color: var(--c-acc); } #textCard:not(.hide-case) .tok[data-case="gen"] { color: var(--c-gen); }
+  #textCard:not(.hide-case) .tok[data-case="dat"] { color: var(--c-dat); } #textCard:not(.hide-case) .tok[data-case="voc"] { color: var(--c-voc); }
+  &:not(.ot) #textCard:not(.hide-case) .tok[data-tense]:not([data-mood="ptcp"]), &.ot #textCard:not(.hide-forms) .tok[data-tense]:not([data-mood="ptcp"]) {
+    color: var(--t); background: var(--m, transparent);
+  }
+  &:not(.ot) #textCard:not(.hide-case) .tok[data-mood="ptcp"], &.ot #textCard:not(.hide-forms) .tok[data-mood="ptcp"] { box-shadow: inset 0 0 0 1.5px var(--t); padding-inline: 2px; }
+  .tok[data-vc]::after { content: attr(data-vc); font: 600 0.5em/1 -apple-system, "PingFang SC", sans-serif; vertical-align: super; margin-inline-start: 1px; }
+  .tok[data-voice="mid"]::after, .tok[data-voice="midpass"]::after { color: var(--t-perf); } .tok[data-voice="pass"]::after { color: var(--t-pres); }
+  .tok[data-stem]::after { color: var(--st); }
+  .tok.pass-stem::after { border: 1px solid var(--st); border-radius: 2px; padding: 0 1px; }
+  #textCard.hide-case .tok[data-voice]::after, #textCard.hide-focus .tok[data-stem]::after { display: none; }
   .case-legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 6px; align-items: baseline; }
   .case-legend .o { font-size: 15px; }
   .case-legend .vt { border: 1.5px solid var(--t); border-radius: 4px; padding: 0 4px; }
@@ -288,7 +303,7 @@
      译文的语法字一个字一个标签会挤在一起，只在原文词上标，语法字悬停另有 title */
   .tok, .w { position: relative; }
   .tok.hlg:not(.hl), .w.hlg:not(.hl) .g { background: color-mix(in srgb, var(--hl) 40%, transparent) !important; outline: 1.5px dashed var(--muted); outline-offset: -1px; border-radius: 4px; }
-  .tok[data-gk]::after, .w[data-gk]::before {
+  .tok[data-gk]::before, .w[data-gk]::before {
     content: attr(data-gk); position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); margin-bottom: 1px; z-index: 5; pointer-events: none;
     font-size: 10px; line-height: 1.4; font-weight: 500; white-space: nowrap; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; direction: ltr; text-indent: 0;
   }

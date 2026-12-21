@@ -2,7 +2,7 @@
 import { $, $$, esc, orig, punct, qereMarks, zh } from './dom.js';
 import { toggleKids } from './folds.js';
 import {
-  type Clause, D, FORM_ZH, chapterOf, MOOD_ZH, ROLE_ZH, STEM_TAG, TENSE_ZH, byId, clauseNo, depthOf, formOf, hasParent, kids, offline, offlineTitle, targets, words,
+  type Clause, D, FORM_ZH, chapterOf, MOOD_ZH, ROLE_ZH, STEM_TAG, TENSE_ZH, VOICE_MARK, byId, clauseNo, depthOf, formOf, hasParent, kids, offline, offlineTitle, targets, words,
 } from './model.js';
 import { setOpen } from './toolbar.js';
 
@@ -39,9 +39,6 @@ function reviewTitle(clause: Clause): string {
     `复核通过后：pnpm clause-review ${D.title.split(' ')[0]} ${chapterOf(clause.id)}:${Number(clause.id.match(/^\d+/)![0]) % 1000}${clause.id.replace(/^\d+/, '')}`,
   ].filter(Boolean).join('\n');
 }
-
-// 语态右上角小字（同 BibleCenter）：主动不标，中间「中」，被动「被」，中被同形「中?」；异态动词照形式标
-const VOICE_MARK: Record<string, string> = { mid: '中', pass: '被', midpass: '中?' };
 
 // 旧约词干：右上角小字，与新约语态同一位置；qal 主动不标，被动词干（pual、hophal…）加空心框
 function stemMark(stem: (typeof words)[string]['stem']): string {

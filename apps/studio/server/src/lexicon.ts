@@ -4,7 +4,7 @@
  * - 扩展：config.json 的 lexicon 指向的扩展 MCP 工具（ext.json 里登记）。本仓库不含任何学术词典，
  *   只把词换成 Macula 词 id 传过去，并把返回的 `{ lexicons: [{ resource, title, glosses, definition? }] }` 原样转给页面。
  */
-import { hereSense, maculaVersePrefix, parseSenses, type BibleDb, type LexiconSense } from '@bs/core';
+import { hereSense, maculaVersePrefix, morphZh, parseSenses, type BibleDb, type LexiconSense } from '@bs/core';
 import { parseExtResult, type ExtLexiconEntry, type ExtResult } from '@bs/mcp-server/ext-lexicon';
 import type { ExtServers } from './ext-servers.js';
 import type { Workspace } from './workspace.js';
@@ -24,6 +24,8 @@ export type LocalLexicon = {
   strong: string;
   morph: string;
   morphExpansion: string | null;
+  /** 词法说明的中文（词卡显示）。 */
+  morphZh: string | null;
   glossZh: string | null;
   glossEn: string;
   sense: string | null;
@@ -72,6 +74,7 @@ export function localLexicon(db: BibleDb, tokenId: string): LocalLexicon {
     strong: token.strong,
     morph: token.morph,
     morphExpansion: db.morphExpansion(token.morph),
+    morphZh: morphZh(db.morphExpansion(token.morph)),
     glossZh: token.glossZh,
     glossEn: token.glossEn,
     sense: token.sense,

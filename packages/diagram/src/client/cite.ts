@@ -1,6 +1,6 @@
 /**
  * 新约引诗的排法（D.verses[].lines，core/diagram-cite.ts）：页首段落与逐节对照共用。
- * 两行以上的引诗每行包成 span.cite-line.cite-q1/2/3（块级、按级缩进），引诗之后正文另起一行接回；
+ * 两行以上的引诗每行包成 span.cite-line.cite-q1/2/3（块级、按级缩进），引诗之后正文包成 span.cite-resume 另起一行接回（不缩进）；
  * 一行的短诗句包成 span.cite-short，接在正文里（类名留给以后改样式）。
  */
 import { zh } from './dom.js';
@@ -29,8 +29,10 @@ export function createFlow(base: () => HTMLElement) {
     },
     /** 按行首（line、short）开一行，end 收住。 */
     mark(line: Line): void {
+      // 长引诗之后接回的正文另包一层 cite-resume：块级另起一行，但不带段首缩进（不是新段）；短诗句之后照旧接在段里
+      const afterLines = open?.classList.contains('cite-line') && open.parentElement === base();
       open = null;
-      const cls = citeClass(line);
+      const cls = citeClass(line) ?? (afterLines ? 'cite-resume' : null);
       if (!cls) return;
       const span = document.createElement('span');
       span.className = cls;

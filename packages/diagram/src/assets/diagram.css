@@ -68,6 +68,7 @@
   .cite-line { display: block; text-indent: 0; padding-inline-start: 2em; }
   .cite-line.cite-q2 { padding-inline-start: 3em; }
   .cite-line.cite-q3 { padding-inline-start: 4em; }
+  .cite-resume { display: block; text-indent: 0; }
   /* 逐节上下对照（rows.ts）：静态页不显示，编辑器的对照阅读切过去 */
   .rows { display: none; }
   .rows .vrow { padding: 6px 0 8px; border-bottom: 1px dashed var(--line); }

@@ -1,5 +1,6 @@
 /**
- * 对照阅读里选中原文词、译文文字，或点节号选整节：在选区上方浮出「问 AI」「改译」「查词」。
+ * 对照阅读里选中原文词、译文文字，或点节号选整节；结构图里选中原文词（双击选一个词）：在选区上方浮出「问 AI」「改译」「查词」。
+ * 结构图上右键一个词也有「问 AI 这个词…」（menu.ts 调 askWords）。
  * - 问 AI：把这段引用交给「对话」页（chat.ts 取 pendingQuote），模型带着它回答。
  * - 改译：就地写新译法，发 reviseWord 编辑，正文与用词对照一起改（@bs/core/revise）。整节只给「问 AI」。
  * - 查词（原文侧）：选区里的第一个词交给「词典」页（panels/lexicon.ts）。
@@ -19,8 +20,8 @@ let pending: Quote | null = null;
 let shown: { quote: Quote; wholeVerse: boolean } | null = null;
 
 const bar = () => $('#quoteBar');
-const card = () => document.querySelector<HTMLElement>('#diagram #textCard');
-const active = () => document.body.classList.contains('mode-read');
+/** 对照阅读的原文译文（#textCard）与结构图（#canvas）都在 #diagram 里。 */
+const card = () => document.querySelector<HTMLElement>('#diagram');
 
 /** 「对话」页要带上的引用。 */
 export const pendingQuote = () => pending;
@@ -40,7 +41,9 @@ export function quoteLabel(quote: Pick<Quote, 'side' | 'text' | 'startBcv' | 'en
 }
 
 const elementOf = (node: Node) => (node instanceof Element ? node : node.parentElement);
-const sourceSide = (el: Element | null) => el?.closest('#text, .vsrc');
+const sourceSide = (el: Element | null) => el?.closest('#text, .vsrc, #canvas');
+/** 原文词：对照阅读是 .tok，结构图是 .w。 */
+const TOKENS = '#textCard .tok[data-id], #canvas .w[data-id]';
 const transSide = (el: Element | null) => el?.closest('#trans, .vzh');
 
 /** 选区边界落在元素上（container + 子节点下标）时，换成边界处的那个子节点。 */
@@ -92,14 +95,10 @@ function readSelection(): Quote | null {
   const start = elementOf(range.startContainer);
   if (!start || !box.contains(start)) return null;
   if (sourceSide(start)) {
-    const scope = start.closest('#rows') ?? start.closest('#text');
-    const ids = $$<HTMLElement>('.tok[data-id]', box).filter((tok) => (tok.closest('#rows') ?? tok.closest('#text')) === scope && range.intersectsNode(tok)).map((tok) => tok.dataset.id!);
-    const words = (state.data?.words ?? []).filter((word) => ids.includes(word.id));
-    if (words.length === 0) return null;
-    return {
-      side: 'source', wordIds: words.map((word) => word.id), startBcv: words[0].bcv, endBcv: words.at(-1)!.bcv,
-      text: words.map((word, i) => `${word.text}${i < words.length - 1 ? word.after : ''}`).join('').trim(),
-    };
+    const scopeOf = (el: Element) => el.closest('#rows') ?? el.closest('#text') ?? el.closest('#canvas');
+    const scope = scopeOf(start);
+    const ids = $$<HTMLElement>(TOKENS, box).filter((tok) => scopeOf(tok) === scope && range.intersectsNode(tok)).map((tok) => tok.dataset.id!);
+    return sourceQuote(ids);
   }
   if (!transSide(start)) return null;
   const text = translationText(range);
@@ -112,6 +111,16 @@ function readSelection(): Quote | null {
   return {
     side: 'translation', text, startBcv, endBcv,
     ...(piece && sameRow ? { row: piece.getAttribute('data-row')!, at: Number(piece.getAttribute('data-at')) + offsetIn(piece, range) } : {}),
+  };
+}
+
+/** 原文词的引用（按经文顺序，重复的只算一次）。 */
+function sourceQuote(ids: string[]): Quote | null {
+  const words = (state.data?.words ?? []).filter((word) => ids.includes(word.id));
+  if (words.length === 0) return null;
+  return {
+    side: 'source', wordIds: words.map((word) => word.id), startBcv: words[0].bcv, endBcv: words.at(-1)!.bcv,
+    text: words.map((word, i) => `${word.text}${i < words.length - 1 ? word.after : ''}`).join('').trim(),
   };
 }
 
@@ -148,6 +157,15 @@ function showButtons(quote: Quote, wholeVerse: boolean): void {
   el.innerHTML = `<button type="button" data-act="ask">问 AI</button>${wholeVerse ? '' : '<button type="button" data-act="revise">改译</button>'}${lookup}`;
   el.hidden = false;
   place();
+}
+
+/** 把这几个原文词作为引用交给「对话」页（结构图右键「问 AI 这个词」）。 */
+export function askWords(ids: string[]): void {
+  const quote = sourceQuote(ids);
+  if (!quote) return;
+  pending = quote;
+  dispatchEvent(new CustomEvent('bs:quote'));
+  showTab('chat', 'focus');
 }
 
 function ask(): void {
@@ -245,7 +263,8 @@ function selectVerse(vn: HTMLElement): void {
 export function setupQuote(): void {
   const diagram = $('#diagram');
   diagram.addEventListener('mouseup', (event) => {
-    if (!active()) return;
+    // 右键（macOS 会顺手选中光标下的词）只出右键菜单，不浮出工具条
+    if (event.button !== 0) return;
     const vn = (event.target as Element).closest?.<HTMLElement>('#textCard .vn[data-bcv]');
     if (vn) selectVerse(vn);
     // 等浏览器定好选区（双击选词、点在选区里取消选择）再读

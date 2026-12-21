@@ -1,7 +1,8 @@
-/** 结构图上的右键菜单：词上（切分、换行、主语 / 谓语范围）与框上（合并、改挂、逻辑关系、复核、问 AI）。 */
+/** 结构图上的右键菜单：词上（切分、换行、主语 / 谓语范围、问 AI 这个词）与框上（合并、改挂、逻辑关系、复核、问 AI）。 */
 import { $, esc, toast } from './dom.js';
 import { edit } from './edit.js';
 import { pick } from './diagram.js';
+import { askWords } from './quote.js';
 import { showReview } from './panels/review.js';
 import { state } from './state.js';
 import { showTab } from './tabs.js';
@@ -20,6 +21,8 @@ function items(clauseId: string, wordId?: string): Item[] {
       { label: '主语从这个词起…', run: () => rangeFrom(clauseId, 'subjectRange', wordId) },
       { label: '谓语从这个词起…', run: () => rangeFrom(clauseId, 'verbRange', wordId) },
       ...(clause.verbRange ? [{ label: '再加一段谓语从这个词起…', run: () => rangeFrom(clauseId, 'verbRange', wordId, true), hint: '两个动词共用一个主语时（创 30:7 又怀孕、生了）' }] : []),
+      'sep',
+      { label: '问 AI 这个词…', run: () => askWords([wordId]), hint: '引用这个词到「对话」页；选中几个词再点浮出的「问 AI」可一起引用' },
       'sep',
     );
   }

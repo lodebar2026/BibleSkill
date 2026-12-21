@@ -713,6 +713,10 @@ test('引语：徒 17:18d οἱ δέ 下，指 οἱ 的 18e 是引语；指 ο�
   const wire = (id: string) => data.clauses.find((item) => item.id === id)!.wireLabel;
   assert.equal(wire('44007018b'), '引语');
   assert.notEqual(wire('44007018c'), '引语');
+  // 18f 修饰 18d 全部的词：修饰全句，连线指到母句框
+  const f = data.clauses.find((item) => item.id === '44007018c')!;
+  assert.equal(f.wholeClause, true);
+  assert.equal(f.link, '修饰全句');
 });
 
 test('引语：徒 15:15b καθὼς γέγραπται 后是逗号，指向 γέγραπται 的经文 16a、16b 也标「引语」', () => {

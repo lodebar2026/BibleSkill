@@ -1170,7 +1170,7 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
 
   // 连线指向：给整句定框架的状语修饰整个母句，连线指到母句框，不指某个词——
   // 独立属格（属格分词作状语，徒 9:38a ἐγγὺς δὲ οὔσης Λύδδας）、时间从句（12:6a Ὅτε δὲ ἤμελλεν…）、条件从句（11:17a εἰ οὖν…）。
-  // 作母句论元的（8:30b αὐτοῦ ἀναγινώσκοντος 是 ἤκουσεν 的宾语）不算。其余指到 modifies 的词，没有时指到母句动词
+  // 分析明写修饰母句全部的词的也算（17:18f）。作母句论元的（8:30b αὐτοῦ ἀναγινώσκοντος 是 ἤκουσεν 的宾语）不算。其余指到 modifies 的词，没有时指到母句动词
   const targetOf = (clause: ClauseEntity): { wholeClause: boolean; targetWordIds: string[] } => {
     const parent = clause.parentId && clauseIds.has(clause.parentId) ? input.clauses.find((item) => item.id === clause.parentId) : undefined;
     if (!parent) {
@@ -1179,8 +1179,14 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     const own = wordsOf.get(clause.id) ?? [];
     const parentWords = wordsOf.get(parent.id) ?? [];
     const verbMorph = greekMorph(tokenById.get([...idsInRange(clause.verbRange, own)][0] ?? '')?.morph ?? '');
-    const wholeClause = !isOT && !argumentOf(clause, parent) && modifiesVerb(clause.id, parent)
-      && ((verbMorph.mood === 'ptcp' && verbMorph.gcase === 'gen') || isFrameClause(own, clause.verbRange));
+    // 分析明写修饰母句全部的词、母句又不只是谓语的，也是修饰全句（徒 17:18f ὅτι… 解释省去动词的 18d οἱ δέ 为何这样说）；
+    // 只指谓语的不算（17:3b–c 两个 ὅτι 从句指 διανοίγων καὶ παρατιθέμενος，是它们的宾语）
+    const modified = new Set(idsInRange(clause.modifies, parentWords));
+    const verbOnly = new Set(idsInRange(parent.verbRange, parentWords));
+    const spansParent = parentWords.length > 1 && parentWords.every((word) => modified.has(word.id))
+      && !parentWords.every((word) => verbOnly.has(word.id) || isConjunction(word, isOT));
+    const wholeClause = !isOT && !argumentOf(clause, parent) && (spansParent || modifiesVerb(clause.id, parent)
+      && ((verbMorph.mood === 'ptcp' && verbMorph.gcase === 'gen') || isFrameClause(own, clause.verbRange)));
     if (wholeClause) {
       return { wholeClause, targetWordIds: [] };
     }

@@ -81,8 +81,13 @@ export class AgentSessionIndex {
     return this.load().find((entry) => entry.sessionId === sessionId);
   }
 
+  /** 提示词缓存到期的时刻（毫秒）。 */
+  expiresAt(entry: AgentSessionEntry): number {
+    return Date.parse(entry.lastUsedAt) + this.minutes(entry.cli) * 60_000;
+  }
+
   expired(entry: AgentSessionEntry, now = Date.now()): boolean {
-    return now - Date.parse(entry.lastUsedAt) > this.minutes(entry.cli) * 60_000;
+    return now > this.expiresAt(entry);
   }
 
   /** 与目标节有交集的 session，最近用过的在前；给了 cli 只列这一家的。 */

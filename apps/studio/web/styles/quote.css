@@ -7,6 +7,8 @@
 .quote-bar .quote-revise input { font-size: 13px; padding: 2px 6px; }
 .quote-bar .quote-error { padding: 2px 8px; color: var(--muted); }
 
-.quote-chip { display: flex; align-items: flex-start; gap: 6px; padding: 4px 8px; border-left: 3px solid var(--accent); background: var(--accent-bg); border-radius: 4px; font-size: 12px; }
-.quote-chip span { flex: 1; overflow-wrap: anywhere; }
+/* 对话发送行左边的引用小标签：一行写不下就省略，悬停看全文 */
+.quote-chip { display: flex; align-items: center; gap: 2px; min-width: 0; flex: 0 1 auto; font-size: 12px; }
+.quote-chip:empty { display: none; }
+.quote-chip .label { padding: 1px 6px; border-radius: 4px; background: var(--accent-bg); color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .quote-chip button { border: none; background: none; padding: 0 2px; color: var(--muted); line-height: 1; }

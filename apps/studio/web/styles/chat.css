@@ -1,0 +1,121 @@
+/* 「对话」页（panels/chat.ts、chat-turn.ts）：一轮里突出用户的话、模型的回答、改了什么，过程压成一行，元信息收在脚注 */
+[data-panel="chat"]:not([hidden]) { display: flex; flex-direction: column; gap: 6px; }
+#sessionSelect { flex: 1; min-width: 0; }
+.session-row .new-chat { flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; }
+
+.turns-wrap { position: relative; flex: 1; min-height: 120px; display: flex; flex-direction: column; }
+#turns { flex: 1; overflow: auto; }
+.to-latest { position: absolute; right: 10px; bottom: 8px; padding: 2px 10px; border-radius: 12px; font-size: 12px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 2px 8px rgb(0 0 0 / .15); }
+
+article.turn { padding: 10px 0 14px; font-size: 13px; }
+article.turn + article.turn { border-top: 1px dashed var(--line); }
+article.turn h4 { margin: 0 0 4px; }
+.bubble.user { background: var(--accent-bg); padding: 6px 10px; border-radius: 10px; white-space: pre-wrap; font-size: 14px; }
+.turn .ref { margin: 2px 0 0 10px; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.turn .answer { margin-top: 6px; }
+.turn .answer > * + * { margin-top: 6px; }
+.turn .answer .notice { margin: 4px 0; font-size: 12px; color: var(--err); }
+.turn .answer .section { margin: 10px 0 2px; font-size: 12px; color: var(--muted); }
+
+/* 一段工具调用：一行摘要，点开逐项 */
+details.tools > summary { cursor: pointer; font: 11px/1.6 var(--mono-font); color: var(--muted); list-style: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+details.tools > summary::-webkit-details-marker { display: none; }
+details.tools > summary::before { content: '▸ '; }
+details.tools[open] > summary::before { content: '▾ '; }
+details.tools > summary:hover { color: var(--text); }
+details.tools.has-error > summary { color: var(--err); }
+details.tools ul { list-style: none; margin: 2px 0 0; padding: 0 0 0 1em; border-left: 2px solid var(--line); font: 11px/1.6 var(--mono-font); }
+details.tools li { white-space: pre-wrap; word-break: break-word; }
+details.tools li.prep { color: var(--muted); opacity: .7; }
+details.tools li .n { color: var(--muted); }
+details.tools li .err { color: var(--err); }
+
+/* 模型的思考：收起时一行「思考」加预览，展开后淡色、左边一道竖线；整个会话一起展开 / 收起 */
+details.thinking { margin: 4px 0; }
+details.thinking > summary { cursor: pointer; list-style: none; display: flex; gap: 6px; min-width: 0; font-size: 12px; color: var(--muted); }
+details.thinking > summary::-webkit-details-marker { display: none; }
+details.thinking > summary::before { content: '▸'; flex-shrink: 0; }
+details.thinking[open] > summary::before { content: '▾'; }
+details.thinking > summary .label { flex-shrink: 0; font-style: italic; }
+details.thinking > summary .preview { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; opacity: .75; }
+details.thinking[open] > summary .preview { display: none; }
+details.thinking > summary:hover { color: var(--text); }
+details.thinking > .md { margin: 2px 0 0; padding-left: 1em; border-left: 2px solid var(--line); color: var(--muted); font-size: 12px; }
+
+/* 跑着时末尾一行：转圈 + 在做什么 + 等了几秒 */
+.turn .activity { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; font-size: 12px; color: var(--warn); }
+.turn .activity .what { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.turn .activity .secs { margin-left: 6px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.spin { flex-shrink: 0; display: inline-block; width: 10px; height: 10px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: chat-spin .8s linear infinite; vertical-align: -1px; }
+@keyframes chat-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; border-right-color: currentColor; opacity: .6; } }
+
+/* 改动卡片 */
+.turn .changes { margin-top: 8px; padding: 4px 8px; border-left: 3px solid var(--ok); background: var(--panel); border-radius: 4px; }
+.turn .changes.undone { border-left-color: var(--line); opacity: .7; }
+.turn .changes header { display: flex; align-items: baseline; gap: 6px; }
+.turn .changes header [data-act="undo"] { margin-left: auto; font-size: 12px; visibility: hidden; }
+/* 「撤销本轮」只在鼠标移到这一轮上、或键盘聚焦到它、或已点了一下等确认时显示 */
+article.turn:hover .changes header [data-act="undo"], .turns-wrap .changes header [data-act="undo"]:focus-visible, .changes header [data-act="undo"][data-armed] { visibility: visible; }
+.turn .changes ul { padding-left: 1em; margin: 4px 0; }
+.turn .changes details summary { cursor: pointer; color: var(--muted); }
+
+/* 一轮末尾的状态（失败、取消…） */
+.turn-state { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 11px; }
+.turn-state:empty { display: none; }
+
+/* 会话信息栏（输入框上方，整个会话只有这一行）：模型会话与缓存倒计时、模型、思考级别；右边是最后一轮的进度、用时、用量 */
+.chat-status { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chat-status .ico { flex-shrink: 0; vertical-align: -1px; }
+.chat-status .chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; font-size: 12px; color: var(--muted); background: transparent; border: 1px solid transparent; border-radius: 10px; white-space: nowrap; }
+.chat-status .chip:not(:disabled):hover, .chat-status .chip:focus-visible { color: var(--text); border-color: var(--line); background: var(--panel); }
+.chat-status .chip:disabled { cursor: default; opacity: 1; }
+.chat-status .caret { font-size: 9px; opacity: .6; }
+.chat-status .pick-wrap, .chat-status .agent-session { position: relative; }
+.chat-status .model-pick { display: inline-flex; gap: 2px; }
+/* 选单往上弹，盖在对话记录上 */
+.chat-status .pop { position: absolute; left: 0; bottom: calc(100% + 4px); z-index: 4; min-width: 120px; max-width: min(360px, 80vw); max-height: 240px; overflow-y: auto; list-style: none; margin: 0; padding: 4px 0; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 24px rgb(0 0 0 / .18); font-size: 12px; }
+.chat-status .pop li button { display: flex; align-items: center; gap: 6px; width: 100%; padding: 3px 10px; text-align: left; color: var(--text); text-decoration: none; white-space: nowrap; }
+.chat-status .pop li button:hover { background: var(--accent-bg); }
+.chat-status .pop li button.on { color: var(--accent); font-weight: 600; }
+.chat-status .agent-session .pop { width: min(360px, 80vw); }
+.chat-status .agent-session .pop li button { white-space: normal; }
+/* 缓存：还在（绿）、最后一分钟（黄）、已过期（红图标）、新开（灰） */
+.cache-state { display: inline-flex; align-items: center; gap: 4px; }
+.cache-state.live { color: var(--ok); }
+.cache-state.low { color: var(--warn); }
+.cache-state.fresh { color: var(--muted); }
+/* 已过期：图标用红色，与新开（灰）、还在（绿）一眼分开 */
+.cache-state.expired { color: var(--muted); }
+.cache-state.expired .ico { color: var(--err); }
+#turnState { display: inline-flex; }
+.turn-progress { display: inline-flex; align-items: center; gap: 8px; }
+.turn-progress.running { color: var(--warn); }
+.turn-progress .spin { width: 8px; height: 8px; }
+.turn-progress .stat { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); }
+.turn-progress button.link { font-size: 12px; color: var(--muted); }
+.turn-progress button.link:hover { color: var(--err); }
+
+/* 译读：步骤小标签、分块进度条、收起的模型输出 */
+.turn .steps { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+.turn .step { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); font-size: 12px; }
+.turn .step.running { color: var(--warn); border-color: currentColor; }
+.turn .step.done .icon { color: var(--ok); }
+.turn .step.failed { color: var(--err); border-color: currentColor; }
+.turn .step.skipped, .turn .step.cancelled, .turn .step.queued { color: var(--muted); }
+.chunks { margin: 2px 0 6px; }
+.chunks > summary { cursor: pointer; display: flex; align-items: center; gap: 6px; }
+.chunks .bar { flex: 0 0 90px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.chunks .bar i { display: block; height: 100%; background: var(--accent); transition: width .4s; }
+.chunks ol { margin: 4px 0; padding-left: 2em; max-height: 240px; overflow: auto; }
+.chunks .running { color: var(--warn); }
+.chunks .done { color: var(--ok); }
+.chunks .failed { color: var(--err); }
+.chunks .skipped, .chunks .cancelled { color: var(--muted); }
+details.output > summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+details.output .answer { max-height: 320px; overflow: auto; background: var(--bg); padding: 6px 8px; border-radius: 6px; margin: 4px 0; }
+
+/* 输入框：上方信息栏，下方发送行（引用小标签、发送） */
+.compose { border-top: 1px solid var(--line); padding-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+.compose .send-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.compose button[type="submit"] { flex-shrink: 0; }

@@ -256,7 +256,7 @@ export function createStudio(options: StudioOptions): { server: Server; close():
         const mode = query('mode');
         const agentQuery: AgentSessionQuery = {
           range: query('range') ?? '', chapter: number('chapter'), focus: query('focus') ?? undefined,
-          startBcv: number('startBcv'), endBcv: number('endBcv'), model: query('model') ?? undefined,
+          startBcv: number('startBcv'), endBcv: number('endBcv'), model: query('model') ?? undefined, last: query('last') ?? undefined,
           mode: mode === 'new' || mode === 'continue' ? mode : 'auto',
         };
         if (!agentQuery.range) return sendJson(response, 400, { error: '缺少 range' });

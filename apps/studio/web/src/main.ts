@@ -6,7 +6,6 @@ import { api, events } from './api.js';
 import { $, toast, verseOfKey } from './dom.js';
 import { reloadDiagram, setupDiagram, showRange } from './diagram.js';
 import { setupJobs } from './jobs.js';
-import { setupLogView } from './log-view.js';
 import { setupMenu } from './menu.js';
 import { setupPanes } from './panes.js';
 import { loadPrefs } from './prefs.js';
@@ -125,7 +124,6 @@ async function setup(): Promise<void> {
   setupTabs();
   setupMenu();
   setupDiagram();
-  setupLogView();
   setupClausePanel();
   setupTranslationPanel();
   setupReviewPanel();

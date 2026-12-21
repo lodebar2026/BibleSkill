@@ -4,7 +4,7 @@
   --ok: #2e7d4f; --warn: #b26a00; --err: #c0392b; --ins: #e3f4e8; --del: #fbe6e3;
   --pick-bg: #fff3d6; --pick-fg: #6b4a00; --pick-line: #f0d58a;
   --o-font: "SBL BibLit", "SBL Greek", "SBL Hebrew", "Times New Roman", serif;
-  /* 等宽字（代码、工具行、完整记录）：两希字符同样先用 SBL（BS Greek / BS Hebrew 只覆盖两希字符，拉丁字母仍是等宽） */
+  /* 等宽字（代码、工具行）：两希字符同样先用 SBL（BS Greek / BS Hebrew 只覆盖两希字符，拉丁字母仍是等宽） */
   --mono-font: "BS Greek", "BS Hebrew", ui-monospace, Menlo, monospace;
   color-scheme: light;
 }
@@ -160,29 +160,7 @@ article.grammar-item.unowned { opacity: 0.6; }
 .grammar-body .plain { white-space: pre-wrap; word-break: break-word; margin: 4px 0; }
 .grammar-body p { margin: 4px 0; }
 
-[data-panel="chat"]:not([hidden]) { display: flex; flex-direction: column; gap: 6px; }
-#sessionSelect { width: 100%; }
-#turns { flex: 1; overflow: auto; min-height: 120px; }
-article.turn { border-bottom: 1px solid var(--line); padding: 8px 0; }
-article.turn h4 { margin: 0 0 4px; }
-.bubble.user { background: var(--accent-bg); padding: 6px 10px; border-radius: 10px; white-space: pre-wrap; }
-.steps { margin: 4px 0; padding-left: 1.2em; font-size: 13px; }
-.steps li.running { color: var(--warn); }
-.steps li.done { color: var(--ok); }
-.steps li.failed { color: var(--err); }
-.chunks { margin: 2px 0 6px; }
-.chunks ol { margin: 4px 0; padding-left: 2em; max-height: 240px; overflow: auto; }
-.chunks .running { color: var(--warn); }
-.chunks .done { color: var(--ok); }
-.chunks .failed { color: var(--err); }
-.chunks .skipped, .chunks .cancelled { color: var(--muted); }
-details.output summary { cursor: pointer; font-size: 12px; color: var(--muted); }
-details.output .md { max-height: 320px; overflow: auto; background: var(--bg); padding: 6px 8px; border-radius: 6px; margin: 4px 0; font-size: 13px; }
-details.output .tool-line { font: 11px/1.5 var(--mono-font); color: var(--muted); white-space: pre-wrap; word-break: break-word; }
-details.changes summary { cursor: pointer; font-size: 13px; }
-details.changes ul { padding-left: 1em; margin: 4px 0; font-size: 13px; }
-.compose { border-top: 1px solid var(--line); padding-top: 6px; display: flex; flex-direction: column; gap: 6px; }
-.compose .model { width: 150px; font-size: 12px; }
+/* 对话页见 chat.css */
 
 .menu { position: fixed; z-index: 10; min-width: 190px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgb(0 0 0 / .18); padding: 4px; display: flex; flex-direction: column; }
 .menu button { border: none; text-align: left; padding: 5px 10px; border-radius: 4px; background: none; }
@@ -201,33 +179,6 @@ dialog .hint { font-size: 12px; color: var(--muted); margin: 0; }
 #toast.show { opacity: 1; pointer-events: auto; }
 #toast.error { background: var(--err); }
 
-/* 完整记录（盖在结构图上） */
-.log-view { position: absolute; inset: 0; z-index: 5; background: var(--bg); display: flex; flex-direction: column; }
-.log-view > header { display: flex; gap: 10px; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
-#logEntries { flex: 1; overflow: auto; padding: 10px 16px 40px; font-size: 13px; }
-#logEntries pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.5 var(--mono-font); margin: 2px 0; }
-.log-item { margin: 4px 0; }
-.log-item .at, .log-step .at { display: inline-block; min-width: 3.2em; color: var(--muted); font: 11px var(--mono-font); margin-right: 6px; }
-.log-step { font-size: 14px; margin: 14px 0 4px; padding-top: 8px; border-top: 1px solid var(--line); }
-.log-item > summary { cursor: pointer; }
-.log-item .body, .log-tool .body { margin: 4px 0 8px 3.8em; padding: 6px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
-.log-prompt > summary b { color: var(--accent); }
-.log-text { display: flex; }
-.log-text .md { flex: 1; }
-.log-thinking { display: flex; color: var(--muted); }
-.log-thinking .md { flex: 1; font-style: italic; max-height: 240px; overflow: auto; }
-.log-thinking .label { margin-right: 6px; }
-.log-raw { display: flex; color: var(--muted); }
-.log-raw pre { flex: 1; }
-.log-tool code { color: var(--muted); font-size: 11px; }
-.log-tool .state { font-size: 11px; margin-left: 4px; }
-.log-tool .state.ok { color: var(--ok); }
-.log-tool .state.error, #logEntries pre.error { color: var(--err); }
-.log-tool .state.running { color: var(--warn); }
-.log-tool .label { font-size: 11px; color: var(--muted); margin-top: 4px; }
-.log-tool .body pre { max-height: 50vh; overflow: auto; }
-.log-usage { color: var(--muted); }
-.turn .activity { margin: 2px 0; font-size: 12px; color: var(--warn); }
 
 /* 模型文字的 Markdown（markdown.ts） */
 .md { line-height: 1.6; word-break: break-word; }

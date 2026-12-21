@@ -259,13 +259,13 @@ test('同一节接着聊：用同一个模型会话，第二轮不再发开场�
   const { json: first } = await call('/api/chat', { range: '创 1:1', message: '第一句', model: 'claude:sonnet', chapter: 1, sessionMode: 'new' });
   const one = await waitTurn(first.sessionId, 0);
   assert.equal(one.status, 'done', one.error);
-  assert.match(one.output, /新开模型会话/);
+  assert.match(one.agentNote ?? "", /新开模型会话/);
   const { json: second } = await call('/api/chat', { sessionId: first.sessionId, range: '创 1:1', message: '第二句', model: 'claude:opus', chapter: 1 });
   const two = await waitTurn(first.sessionId, 1);
   assert.equal(two.status, 'done', two.error);
   assert.equal(second.sessionId, first.sessionId);
   assert.equal(two.agentSessionId, one.agentSessionId);
-  assert.match(two.output, /接着模型会话「标题 /);
+  assert.match(two.agentNote ?? "", /接着模型会话「标题 /);
   const sent = prompts().filter((item) => item.sessionId === one.agentSessionId);
   assert.match(sent.at(-2)!.text, /结构图编辑器里和用户对话[\s\S]*## 用户这次说\n\n第一句/);
   assert.equal(sent.at(-1)!.text, '## 用户这次说\n\n第二句\n');
@@ -293,17 +293,20 @@ test('过了缓存期默认新开；指定会话时照样接着用', { skip }, a
   writeFileSync(index, JSON.stringify(entries));
   // 索引在内存里有一份：换个工作目录再打开才读到改过的文件
   assert.equal((await call('/api/workdir', { path: path.join(dir, 'wd') })).status, 200);
-  const view = (await call(`/api/agent-sessions?range=${encodeURIComponent('创 1:1')}&model=claude:sonnet`)).json;
+  const view = (await call(`/api/agent-sessions?range=${encodeURIComponent('创 1:1')}&model=claude:sonnet&last=${one.agentSessionId}`)).json;
   assert.equal(view.reason, 'expired');
+  // 历史对话上次用的模型会话：照样给出缓存状态（界面上写「已过期」）
+  assert.equal(view.last.sessionId, one.agentSessionId);
+  assert.equal(view.last.expired, true);
   await call('/api/chat', { sessionId: first.sessionId, range: '创 1:1', message: '乙', model: 'claude:sonnet' });
   const two = await waitTurn(first.sessionId, 1);
   assert.notEqual(two.agentSessionId, one.agentSessionId);
-  assert.match(two.output, /已过缓存期/);
+  assert.match(two.agentNote ?? "", /已过缓存期/);
   // 指定刚才那个（换了工作目录，agent 进程重启过：resume 不认识，新开）
   await call('/api/chat', { sessionId: first.sessionId, range: '创 1:1', message: '丙', model: 'claude:sonnet', agentSessionId: two.agentSessionId });
   const three = await waitTurn(first.sessionId, 2);
   assert.equal(three.agentSessionId, two.agentSessionId);
-  assert.match(three.output, /接着模型会话/);
+  assert.match(three.agentNote ?? "", /接着模型会话/);
 });
 
 test('先译读再对话：对话接着译读那一块的会话，补发开场说明', { skip }, async () => {

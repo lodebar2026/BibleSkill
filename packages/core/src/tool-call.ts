@@ -46,6 +46,7 @@ const TOOL_NAMES: Record<string, string> = {
   comparison_report: '对照差异清单',
   set_comparison_status: '标对照差异',
   lookup_web_translations: '查译本对照',
+  ask_user: '问用户',
   // agy 自带
   read_file: '读文件',
   view_file: '读文件',

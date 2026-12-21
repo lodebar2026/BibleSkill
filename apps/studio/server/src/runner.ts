@@ -44,6 +44,9 @@ import {
   type SkillTask,
   type Token,
 } from '@bs/core';
+import { normalizeQuestions } from '@bs/core/ask-user';
+import { stripThinking, thinkingChunk } from '@bs/core/chat-output';
+import { toolRawName } from '@bs/core/tool-call';
 import { DIAGRAM_ASSETS, renderDiagramPage } from '@bs/diagram';
 import {
   SessionStore,
@@ -188,10 +191,10 @@ export type ChatRequest = {
   chapter?: number; sessionMode?: SessionMode; agentSessionId?: string;
 };
 
-/** /api/agent-sessions 的查询：会话范围、当前打开的章、选中的子句或文字、模型。 */
-export type AgentSessionQuery = { range: string; chapter?: number; focus?: string; startBcv?: number; endBcv?: number; model?: string; mode?: SessionMode };
+/** /api/agent-sessions 的查询：会话范围、当前打开的章、选中的子句或文字、模型；last 是打开的对话上次用的模型会话（返回它的缓存状态）。 */
+export type AgentSessionQuery = { range: string; chapter?: number; focus?: string; startBcv?: number; endBcv?: number; model?: string; mode?: SessionMode; last?: string };
 
-export type AgentSessionView = { sessionId: string; title: string; model: string; range: string; lastUsedAt: string; expired: boolean };
+export type AgentSessionView = { sessionId: string; title: string; model: string; range: string; lastUsedAt: string; expired: boolean; /** 提示词缓存到期的时刻（ISO），界面上倒计时。 */ expiresAt: string };
 
 export class Runner {
   private readonly store: SessionStore;
@@ -432,7 +435,7 @@ export class Runner {
     }
   }
 
-  /** 模型的每条输出：全部记进完整记录；文字与工具名另外接到 turn.output（会话里显示的摘要）。 */
+  /** 模型的每条输出：全部记进运行记录；文字、思考（加标记，界面上可收起）与工具名另外接到 turn.output（会话里显示的内容）。 */
   private onOutput(turn: Turn, append: (text: string) => void, log: Log, step?: JobStep) {
     const names = new Map<string, string>();
     /** 各次工具调用的显示行：agy、claude 把长输出按调用 id 落盘（steps/<id>/output.txt、tool-results/<id>.json），读它时写出是哪次调用的结果。 */
@@ -441,6 +444,14 @@ export class Runner {
       const entry = output.kind === 'text' || output.kind === 'log' || output.kind === 'thinking' ? { ...output, text: plain(output.text) } : output;
       log({ ...entry, step: step?.task });
       if (output.kind === 'tool') {
+        // 模型请用户确认（bibleskill 的 ask_user）：参数合格就记在这一轮，结束后界面弹窗；不合格时工具会报错、模型重发
+        if (toolRawName(output.name) === 'ask_user') {
+          try {
+            turn.questions = normalizeQuestions(output.input);
+          } catch {
+            // 等模型改好重发
+          }
+        }
         names.set(output.id, toolLabel(output.name));
         turn.tools.push(output.name);
         const line = toolCallLine(output.name, output.input, this.ws.workdir, (id) => lines.get(id));
@@ -450,6 +461,8 @@ export class Runner {
         append(`⚠ ${names.get(output.id) ?? '工具'} 出错：${output.output.slice(0, 300)}\n`);
       } else if (output.kind === 'text' || output.kind === 'log') {
         append(plain(output.text));
+      } else if (output.kind === 'thinking') {
+        append(thinkingChunk(plain(output.text)));
       } else if (output.kind === 'usage') {
         turn.usage = addUsage(turn.usage, output.usage);
         if (step) step.usage = addUsage(step.usage, output.usage);
@@ -567,7 +580,7 @@ export class Runner {
           fail(step, chunk, error as Error);
           return false;
         } finally {
-          step.output = tail(turn.output.slice(start));
+          step.output = tail(stripThinking(turn.output.slice(start)));
           this.finishTurn(session, turn);
         }
       }
@@ -698,7 +711,8 @@ export class Runner {
         : choice.reason === 'expired' && choice.previous
           ? `新开模型会话（「${entryTitle(choice.previous)}」已过缓存期）`
           : '新开模型会话';
-    append(`↻ ${note}\n`);
+    turn.agentNote = note;
+    this.finishTurn(session, turn);
     log({ kind: 'log', text: `${note}（${opened.sessionId}）\n` });
     const text = await this.chatPrompt(session, turn, entry);
     log({ kind: 'prompt', text, model: turn.model! });
@@ -728,7 +742,7 @@ export class Runner {
   }
 
   /** 对话这一轮会接着用哪个模型会话，以及与目标节有交集的其他会话（界面上显示、可以改选）。 */
-  async agentSessions(query: AgentSessionQuery): Promise<{ pick?: AgentSessionView; reason: string; previous?: AgentSessionView; others: AgentSessionView[] }> {
+  async agentSessions(query: AgentSessionQuery): Promise<{ pick?: AgentSessionView; reason: string; previous?: AgentSessionView; last?: AgentSessionView; others: AgentSessionView[] }> {
     const range = resolveRangeText(this.ws.deps.db, query.range);
     const parsed = parseScriptureRange(range);
     const spec = parseModelSpec(query.model || this.ws.config.models.chat);
@@ -738,12 +752,13 @@ export class Runner {
     const choice = this.index.pick(target, spec, query.mode);
     const view = (entry: AgentSessionEntry): AgentSessionView => ({
       sessionId: entry.sessionId, title: entryTitle(entry), model: entry.model, range: rangeLabel(entry.startBcv, entry.endBcv),
-      lastUsedAt: entry.lastUsedAt, expired: this.index.expired(entry),
+      lastUsedAt: entry.lastUsedAt, expired: this.index.expired(entry), expiresAt: new Date(this.index.expiresAt(entry)).toISOString(),
     });
     return {
       ...(choice.entry ? { pick: view(choice.entry) } : {}),
       reason: choice.reason,
       ...(choice.previous ? { previous: view(choice.previous) } : {}),
+      ...(query.last && this.index.get(query.last) ? { last: view(this.index.get(query.last)!) } : {}),
       others: this.index.overlapping(target).filter((entry) => entry.sessionId !== choice.entry?.sessionId).slice(0, 20).map(view),
     };
   }
@@ -796,7 +811,7 @@ export class Runner {
         const changes = item.changes.length > 0 ? `\n  改动：${item.changes.slice(0, 20).map((change) => `${clauseLabel(change.key)}${change.kind === 'text' ? '译文' : '分析'}`).join('、')}${item.undone ? '（已撤销）' : ''}` : '';
         const said = item.kind === 'job'
           ? (item.steps ?? []).filter((step) => step.output).map((step) => `\n  ${step.task} 结束时的输出：${tail(step.output!, 800).replace(/\n+/g, ' ')}`).join('')
-          : `\n  答：${tail(item.output, 800).replace(/\n+/g, ' ')}`;
+          : `\n  答：${tail(stripThinking(item.output), 800).replace(/\n+/g, ' ')}`;
         return `${head}${changes}${said}`;
       }), '');
     }

@@ -15,6 +15,7 @@ import {
   type AgentUsage,
   type ClauseText,
 } from '@bs/core';
+import type { AskQuestion } from '@bs/core/ask-user';
 import type { Workspace } from './workspace.js';
 
 export type StepTask = 'analyze' | 'translate' | 'compare' | 'diagram';
@@ -59,6 +60,10 @@ export type Turn = {
   pickSession?: string;
   /** 对话这一轮跑在哪个模型会话里。 */
   agentSessionId?: string;
+  /** 接着哪个模型会话还是新开（悬停看）。 */
+  agentNote?: string;
+  /** 模型请用户确认的问题（ask_user）；本轮结束后界面弹窗，回答作为下一轮发回同一个模型会话。 */
+  questions?: AskQuestion[];
   steps?: JobStep[];
   /** 译读时标出解经争议。 */
   disputes?: boolean;

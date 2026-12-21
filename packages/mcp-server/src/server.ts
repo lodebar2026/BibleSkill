@@ -8,6 +8,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { BibleDb, HISTORY_ORIGINS, WorkFileStore, findBookByName, parseComparisonResult, resolveConfig, type HistoryOrigin, type RuntimeConfig, type ScriptureRange } from '@bs/core';
+import { normalizeQuestions } from '@bs/core/ask-user';
 import { z } from 'zod';
 import { optionalBoolean, optionalString, resolveArray, resolveRange } from './args.js';
 import { connectExt, workdirServer, type ExtClient } from './ext-client.js';
@@ -359,5 +360,18 @@ server.registerTool('set_comparison_status', {
   description: '标对照差异的状态：ids 为 comparison_report 里的 id 数组，status: accepted（已按它改）| dismissed（不改）| open；note 可写理由。',
   inputSchema: loose({ ids: z.any().optional(), status: z.string().optional(), note: z.string().optional() }),
 }, async (args) => json(await setComparisonStatus(getDeps(), listArg((args as Record<string, unknown>).ids) ?? [], optionalString(args, ['status']) ?? '', optionalString(args, ['note']))));
+
+server.registerTool('ask_user', {
+  description:
+    '在「原文读经」编辑器的对话里请用户确认：几种做法都说得通、要用户拿主意时用（规则已能决定的不要问）。'
+    + 'questions 为 JSON 数组（1–4 个），每项 {question, header?（12 字以内的小标题）, type: single（单选）| multi（多选）| yesno（是 / 否）, '
+    + 'options?: [{label, description?}]（单选、多选 2–6 个，把推荐的放第一个并在 label 后写「（推荐）」；用户总可以另填「其他」）}。'
+    + '调用后编辑器弹窗让用户选，你立即结束本轮回复：不要替用户作答、不要接着改；用户的回答会作为下一句发来。不在编辑器里（命令行）时不要用。',
+  inputSchema: loose({ questions: z.any().optional() }),
+  annotations: { readOnlyHint: true },
+}, async (args) => {
+  const questions = normalizeQuestions(args);
+  return json({ shown: questions.length, next: '问题已显示给用户。现在结束本轮回复，等用户回答（会作为下一句发来）。' });
+});
 
 await server.connect(new StdioServerTransport());

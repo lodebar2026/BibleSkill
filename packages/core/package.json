@@ -34,6 +34,14 @@
       "types": "./dist/clause-words.d.ts",
       "import": "./dist/clause-words.js"
     },
+    "./ask-user": {
+      "types": "./dist/ask-user.d.ts",
+      "import": "./dist/ask-user.js"
+    },
+    "./chat-output": {
+      "types": "./dist/chat-output.d.ts",
+      "import": "./dist/chat-output.js"
+    },
     "./tool-call": {
       "types": "./dist/tool-call.d.ts",
       "import": "./dist/tool-call.js"

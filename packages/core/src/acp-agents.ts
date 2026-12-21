@@ -5,6 +5,10 @@
  *   登录与版本都跟本机一致。session 的配置经 _meta.claudeCode.options 交给 Claude Code，与 claudeArgs 相同：只带 Read 与工作目录
  *   .mcp.json 的 MCP，不加载用户级设置、MCP 与 skill；hideTools 列出的工具不放进上下文。
  * - agy：agy acp --dangerously-skip-permissions；MCP 与 skill 由 agy 按工作目录自己的配置加载。
+ *   工作目录装了 .agents/agents/bibleskill/agent.md（install.sh）时加 --agent bibleskill：不要 agy 自带的系统提示与内置工具
+ *   （excludeDefaultComponents，只留 read_file），每次请求的底量从约 15–18k 降到约 5.5k；这样 agy 也不列 skill，
+ *   译读把 skill 经系统提示交给模型（agent.ts 的 skillMessages），对话的开场说明写了 skill 的路径。
+ *   agy 不认 ACP 的 systemPrompt 字段，追加的系统提示放 _meta.antigravity.systemPrompt.append。
  *
  * 用途 text（语法书、词典的翻译）只要文字：claude 不带任何工具与 MCP，系统提示整个换成给定的（override）；agy 只能追加（append）。
  * 测试用 BS_ACP_CLAUDE / BS_ACP_AGY 换成假的 agent 命令（整行，空格分隔）。
@@ -34,13 +38,18 @@ function claudeAdapterBin(): string {
   return path.join(path.dirname(require.resolve('@agentclientprotocol/claude-agent-acp/package.json')), 'dist/index.js');
 }
 
-export function agentLaunch(cli: AgentCli, env: NodeJS.ProcessEnv): AgentLaunch {
+/** agy 用的精简 agent 名（apps/studio/server/src/prompts/agy-agent.md，install.sh 装进工作目录）。 */
+export const AGY_AGENT = 'bibleskill';
+export const agyAgentFile = (workdir: string, name: string) => path.join(workdir, '.agents', 'agents', name, 'agent.md');
+
+/** agent：agy 用哪个自定义 agent（--agent）；claude 不用。 */
+export function agentLaunch(cli: AgentCli, env: NodeJS.ProcessEnv, agent?: string): AgentLaunch {
   const override = cli === 'claude' ? env.BS_ACP_CLAUDE : env.BS_ACP_AGY;
   if (override) {
     const [command, ...args] = override.split(/\s+/).filter(Boolean);
-    return { command, args, env };
+    return { command, args: cli === 'agy' && agent ? [...args, '--agent', agent] : args, env };
   }
-  if (cli === 'agy') return { command: 'agy', args: ['acp', '--dangerously-skip-permissions'], env };
+  if (cli === 'agy') return { command: 'agy', args: ['acp', '--dangerously-skip-permissions', ...(agent ? ['--agent', agent] : [])], env };
   const claude = env.CLAUDE_CODE_EXECUTABLE ?? which('claude', env);
   return {
     command: process.execPath,
@@ -93,7 +102,7 @@ export function sessionRequest(cli: AgentCli, workdir: string, spec: ModelSpec, 
     // BS_EAGER_TOOLS：常用工具声明为预先载入（见 mcp-server 的 EAGER），省掉模型第一次用时先读工具定义的那一轮
     const mcpServers = text ? [] : acpMcpServers(workdir, env).filter((server) => server.name === BIBLESKILL_SERVER)
       .map((server) => ('command' in server ? { ...server, env: [...server.env, { name: 'BS_EAGER_TOOLS', value: '1' }] } : server));
-    return { cwd: workdir, mcpServers, ...(systemPrompt ? { systemPrompt } : {}) };
+    return { cwd: workdir, mcpServers, ...(options.systemPrompt ? { _meta: { antigravity: { systemPrompt: { append: options.systemPrompt } } } } : {}) };
   }
   const { allowed, hidden } = claudeToolRules(workdir);
   const claudeOptions = text

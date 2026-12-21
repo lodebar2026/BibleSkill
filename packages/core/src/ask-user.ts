@@ -70,14 +70,18 @@ export function normalizeQuestions(input: unknown): AskQuestion[] {
 /** 一个问题的回答：选中的选项（是 / 否题为「是」或「否」），另填的文字。 */
 export type AskAnswer = { selected: string[]; other?: string };
 
-/** 用户的回答整理成发回模型的一段话。 */
+/**
+ * 用户的回答整理成发回模型的一段话：只写回答本身，不抄问题——回答发回提问的那个模型会话，问了什么它知道。
+ * 一个问题时就是选的内容；几个问题时按题号列；补充说明接在后面。
+ */
 export function answerText(questions: AskQuestion[], answers: AskAnswer[], note?: string): string {
-  const lines = ['回答你刚才的问题：'];
-  questions.forEach((question, index) => {
+  const picks = questions.map((_, index) => {
     const answer = answers[index] ?? { selected: [] };
-    const picked = [...answer.selected, ...(answer.other?.trim() ? [`其他：${answer.other.trim()}`] : [])];
-    lines.push(`${index + 1}. ${question.question}`, `   → ${picked.length ? picked.join('；') : '（没有回答）'}`);
+    return [...answer.selected, ...(answer.other?.trim() ? [answer.other.trim()] : [])].join('；');
   });
-  if (note?.trim()) lines.push('', `补充：${note.trim()}`);
+  const lines = picks.length === 1
+    ? (picks[0] ? [picks[0]] : [])
+    : picks.map((pick, index) => `${index + 1}. ${pick || '不答'}`);
+  if (note?.trim()) lines.push(...(lines.length > 0 ? [''] : []), note.trim());
   return lines.join('\n');
 }

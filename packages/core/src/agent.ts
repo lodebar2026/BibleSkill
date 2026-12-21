@@ -43,18 +43,19 @@ export function taskReferences(task: SkillTask, isOT: boolean): string[] {
 }
 
 /**
- * claude 跑一步的提示词：SKILL.md 与必读的 references 全文放进系统提示（追加在 Claude Code 的系统提示后面），用户消息只写这一块的请求。
+ * 跑一步的提示词：SKILL.md 与必读的 references 全文放进系统提示（追加在 Claude Code / agy 精简 agent 的系统提示后面），用户消息只写这一块的请求。
+ * skillsRoot：claude 用 .claude/skills，agy 用 .agents/skills（内容相同，模型要读别的 references 时按这个目录找）。
  * 系统提示在缓存前缀里、与范围无关：同一本书连着做几块时，后面几块直接读缓存（约 0.1 倍），
  * 不像让模型自己 Read 那样每个会话重新写入缓存（1.25 倍），也省掉读文件那一轮。
  */
-export function skillMessages(workdir: string, task: SkillTask, ask: string, isOT: boolean): { system: string; prompt: string } {
-  const dir = path.join(workdir, '.claude/skills', TASK_SKILLS[task]);
+export function skillMessages(workdir: string, task: SkillTask, ask: string, isOT: boolean, skillsRoot = '.claude/skills'): { system: string; prompt: string } {
+  const dir = path.join(workdir, skillsRoot, TASK_SKILLS[task]);
   const files = taskReferences(task, isOT).filter((file) => existsSync(path.join(dir, 'references', file)));
   const attached = files.map((file) => `<reference path="references/${file}">\n${readFileSync(path.join(dir, 'references', file), 'utf8').trim()}\n</reference>`);
   const system = [
     skillBody(dir),
     `（skill 目录：${dir}；文中 references/ 等相对路径都相对这个目录。下面已附上 ${files.map((file) => `references/${file}`).join('、')} 的全文，`
-      + '不要再用 Read 读这几个文件；其他 references（如诗歌、争议）按上文说的，需要时再读。）',
+      + '不要再读这几个文件；其他 references（如诗歌、争议）按上文说的，需要时再读。）',
     ...attached,
   ].join('\n\n');
   return { system, prompt: ask };

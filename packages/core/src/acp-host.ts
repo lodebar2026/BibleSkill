@@ -1,5 +1,6 @@
 /**
  * ACP 客户端：每个工作目录、每家（claude / agy）一个常驻 agent 进程，用到时再启动，一个进程里开多个 session。
+ * agy 用工作目录里装的精简 agent（acp-agents.ts 的 AGY_AGENT；没装时用 agy 默认的）。
  *
  * - open：给了 sessionId 时接着那个 session（本进程里没有就 session/resume），接不上就新开；返回实际用的 sessionId 与是否接上。
  * - prompt：发一轮，更新（文字、思考、工具调用、标题）经 acp-updates.ts 转成 AgentOutput 逐条给出，结束时给用量；signal 取消时发 session/cancel。
@@ -13,7 +14,8 @@ import { Readable, Writable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 import { client, ndJsonStream, type ClientConnection } from '@agentclientprotocol/sdk/unstable';
 import type { AgentOutput } from './agent.js';
-import { agentLaunch, isCacheTtl, sessionRequest, type AgentCli, type CacheTtl, type SessionOptions } from './acp-agents.js';
+import { existsSync } from 'node:fs';
+import { AGY_AGENT, agentLaunch, agyAgentFile, isCacheTtl, sessionRequest, type AgentCli, type CacheTtl, type SessionOptions } from './acp-agents.js';
 import { promptUsage, updateOutputs, UpdateState, type AcpUpdate } from './acp-updates.js';
 import type { ModelSpec } from './config.js';
 
@@ -97,7 +99,7 @@ export class AcpHost {
   }
 
   private async start(cli: AgentCli): Promise<Agent> {
-    const launch = agentLaunch(cli, this.env);
+    const launch = agentLaunch(cli, this.env, cli === 'agy' && existsSync(agyAgentFile(this.workdir, AGY_AGENT)) ? AGY_AGENT : undefined);
     const child = spawn(launch.command, launch.args, { cwd: this.workdir, env: launch.env, stdio: ['pipe', 'pipe', 'pipe'] });
     const sessions = new Map<string, LiveSession>();
     const app = client({ name: 'bibleskill-studio' })

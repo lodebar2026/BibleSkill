@@ -11,10 +11,12 @@
  *   选中的内容、这个会话没经历过的几轮（译读、换了模型时）的要点、用户这句话。
  * 每轮写入前给涉及的各章拍快照，结束后得出本轮改动，可撤销。每轮的提示词、模型输出、工具调用与结果都记下来（transcript.ts）。
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  AGY_AGENT,
+  agyAgentFile,
   grammarToolHint,
   TASK_SKILLS,
   bcvToLabel,
@@ -624,8 +626,11 @@ export class Runner {
     const task = step.task as SkillTask;
     const spec = parseModelSpec(step.model!);
     const ask = taskAsk(task, range, disputes) + (task === 'compare' ? compareSourcesAsk(turn.compare) : '');
-    // agy 自己会按名字加载工作目录里的 skill；claude 不加载 skill 列表，SKILL.md 与必读的 references 放进系统提示（跨块可缓存）
-    const messages = spec.cli === 'agy' ? undefined : skillMessages(this.ws.workdir, task, ask, parseScriptureRange(range).isOT);
+    // SKILL.md 与必读的 references 放进系统提示（跨块可缓存）：claude 与 agy 的精简 agent 都不列 skill；
+    // 工作目录没装 agy 精简 agent 时 agy 用默认 agent，按名字自己加载 skill
+    const leanAgy = existsSync(agyAgentFile(this.ws.workdir, AGY_AGENT));
+    const messages = spec.cli === 'agy' && !leanAgy ? undefined
+      : skillMessages(this.ws.workdir, task, ask, parseScriptureRange(range).isOT, spec.cli === 'agy' ? '.agents/skills' : '.claude/skills');
     const text = messages ? messages.prompt : `用 ${TASK_SKILLS[task]} skill ${ask}`;
     log({ kind: 'prompt', text, model: step.model!, step: task });
     const { sessionId } = await this.agents.open({ spec, ...(messages ? { systemPrompt: messages.system } : {}) });

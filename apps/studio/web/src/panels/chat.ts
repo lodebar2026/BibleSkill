@@ -12,7 +12,7 @@ import type { LogEntry } from '../usage.js';
 import { state } from '../state.js';
 import { showTab } from '../tabs.js';
 import { clearQuote, consumeQuote, pendingQuote, quotedClause } from '../quote.js';
-import { openAskDialog } from './ask-dialog.js';
+import { bindAskForm } from './ask-form.js';
 import { agentSessionChoice, refreshAgentSession, resetAgentSession, startFreshAgentSession } from './agent-session.js';
 import { activity, activityHtml, activityOf, awaitsAnswer, isLive, openState, outputHtml, shortQuote, thinkingView, turnHtml, turnStateHtml, lastAgentSession, type Turn } from './chat-turn.js';
 
@@ -74,6 +74,7 @@ function render(): void {
     </form>`;
   void renderList();
   bind();
+  bindAskForms();
   renderModel();
   renderQuote();
   renderStatus();
@@ -261,14 +262,14 @@ function sendChat(body: { message: string; quote?: unknown; focus?: string; mode
   }).finally(() => { sending = false; });
 }
 
-/** 回答模型的问题：发回提问的那个模型会话（过了缓存期也接着用，免得丢了上下文），模型与它相同。 */
-function answer(turn: Turn): void {
-  if (!turn.questions?.length) return;
-  openAskDialog(turn.questions, (text) => sendChat({ message: text, model: turn.model, ...(turn.agentSessionId ? { agentSessionId: turn.agentSessionId } : {}) }));
+/** 绑定各轮里的问题表单（ask-form.ts）：回答发回提问的那个模型会话（过了缓存期也接着用，免得丢了上下文），模型与它相同。 */
+function bindAskForms(): void {
+  for (const form of panel().querySelectorAll<HTMLFormElement>('form[data-ask]')) {
+    const turn = session?.turns.find((item) => item.id === form.dataset.ask);
+    if (!turn?.questions?.length) continue;
+    bindAskForm(form, turn.questions, (text) => sendChat({ message: text, model: turn.model, ...(turn.agentSessionId ? { agentSessionId: turn.agentSessionId } : {}) }));
+  }
 }
-
-/** 自动弹过窗的轮次（每轮只自动弹一次，关掉后点「回答…」再开）。 */
-const asked = new Set<string>();
 
 /** 各轮里的按钮与折叠块：委托在面板上，只绑一次（setupChatPanel）。 */
 function bindTurns(): void {
@@ -287,9 +288,7 @@ function bindTurns(): void {
     const turn = session.turns.find((item) => item.id === turnId);
     if (!turn) return;
     const act = button.dataset.act;
-    if (act === 'answer') {
-      answer(turn);
-    } else if (act === 'cancel') {
+    if (act === 'cancel') {
       void api(`/api/sessions/${session.id}/cancel`, { turnId });
     } else if (act === 'undo') {
       // 按两下才撤销（桌面外壳里 confirm() 不一定弹得出来）
@@ -330,7 +329,7 @@ function upsertTurn(turn: Turn): void {
     // 只换这一轮，输入框里写了一半的话不丢
     el.outerHTML = turnHtml(turn, latest);
   } else if (turnsBox() && session.turns.length > 1) {
-    // 新的一轮：原来的最后一轮不再是最后，它的「回答…」收起
+    // 新的一轮：原来的最后一轮不再是最后，它的问题表单收起
     const before = session.turns.at(-2)!;
     const old = $(`article.turn[data-turn="${before.id}"]`, panel());
     if (old) old.outerHTML = turnHtml(before, false);
@@ -338,17 +337,13 @@ function upsertTurn(turn: Turn): void {
   } else {
     render();
   }
+  bindAskForms();
   contentGrew();
   renderStatus();
   if (turn.status !== 'running') activity.delete(turn.id);
   const finished = previous && (previous.status === 'running') !== (turn.status === 'running');
   // 一轮开始用某个模型会话、一轮结束：缓存倒计时从这一刻重新算，重新问接哪个会话
   if (finished || turn.agentSessionId !== previous?.agentSessionId) refreshAgent();
-  // 模型问了问题、这一轮刚结束：弹窗请用户确认
-  if (finished && awaitsAnswer(turn, latest) && !asked.has(turn.id)) {
-    asked.add(turn.id);
-    answer(turn);
-  }
   if ((finished || turn.undone !== previous?.undone) && (turn.changes.length > 0 || turn.undone)) {
     void state.reload().then(reloadDiagram);
   }

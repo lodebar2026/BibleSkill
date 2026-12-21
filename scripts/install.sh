@@ -33,7 +33,7 @@
 #
 # 安装内容：
 #   Claude Code   .claude/skills/<skill>/、.mcp.json
-#   agy / Gemini  .agents/skills/<skill>/、.agents/mcp_config.json、.gemini/settings.json、.gemini/policies/
+#   agy / Gemini  .agents/skills/<skill>/、.agents/agents/bibleskill/（studio 对话）、.agents/mcp_config.json、.gemini/settings.json、.gemini/policies/
 #   Codex         .agents/skills/<skill>/（MCP 需写入 ~/.codex/config.toml，脚本打印片段）
 #   通用          AGENTS.md、config.json（dataDb、models）、style.md / terms.yaml（有个人设置时）
 #   结构图编辑器  ~/Applications/原文读经.app（macOS、装了 Rust 时；外壳没改过不重建，--no-app 跳过）
@@ -121,6 +121,11 @@ NODE
 
 install_skills "${WORKDIR}/.claude/skills"
 install_skills "${WORKDIR}/.agents/skills"
+
+# studio 用的 agy 精简 agent（不带 agy 自带的系统提示与内置工具，见 packages/core/src/acp-agents.ts）
+mkdir -p "${WORKDIR}/.agents/agents/bibleskill"
+cp "${REPO_ROOT}/apps/studio/server/src/prompts/agy-agent.md" "${WORKDIR}/.agents/agents/bibleskill/agent.md"
+echo "installed agy agent ${WORKDIR}/.agents/agents/bibleskill/agent.md"
 
 write_mcp_json "${WORKDIR}/.mcp.json" ""
 write_mcp_json "${WORKDIR}/.agents/mcp_config.json" "cwd"

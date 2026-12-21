@@ -17,6 +17,7 @@ import { clauseLabel, esc } from '../dom.js';
 import { ICON } from '../icons.js';
 import { sumUsage, usageBrief, usageText, type LogEntry, type Usage } from '../usage.js';
 import { clauseQuoteLabel, quoteLabel, type Quote } from '../quote.js';
+import { askFormHtml } from './ask-form.js';
 
 type Change = { kind: 'clause' | 'text'; key: string; change: 'added' | 'removed' | 'changed'; before?: string; after?: string };
 type Step = { task: 'analyze' | 'translate' | 'compare' | 'diagram'; model?: string; status: string; startedAt?: string; endedAt?: string; error?: string; usage?: Usage; agentSessionIds?: string[] };
@@ -197,14 +198,14 @@ const ASK_TYPE = { single: '单选', multi: '多选', yesno: '是 / 否' } as co
 /** 等用户回答：这一轮问了问题、已经结束、后面还没有别的轮次。 */
 export const awaitsAnswer = (turn: Turn, latest: boolean) => Boolean(turn.questions?.length) && latest && !isLive(turn);
 
-/** 模型的问题（ask_user）：等回答时是带「回答」按钮的卡片；之后收起，回答在下一轮的气泡里。 */
+/** 模型的问题（ask_user）：等回答时问题表单就在这一轮里（ask-form.ts）；之后收起，回答在下一轮的气泡里。 */
 function askHtml(turn: Turn, latest: boolean): string {
   const questions = turn.questions ?? [];
   if (questions.length === 0) return '';
-  const list = `<ol>${questions.map((question) => `<li>${esc(question.question)}<span class="muted small">（${ASK_TYPE[question.type]}）</span></li>`).join('')}</ol>`;
   if (awaitsAnswer(turn, latest)) {
-    return `<section class="ask-card"><header><b>等你确认 ${questions.length} 个问题</b><button type="button" class="primary" data-act="answer">回答…</button></header>${list}</section>`;
+    return `<section class="ask-card"><header><b>等你确认${questions.length > 1 ? ` ${questions.length} 个问题` : ''}</b></header>${askFormHtml(turn.id, questions)}</section>`;
   }
+  const list = `<ol>${questions.map((question) => `<li>${esc(question.question)}<span class="muted small">（${ASK_TYPE[question.type]}）</span></li>`).join('')}</ol>`;
   const key = `${turn.id}:ask`;
   return `<details class="ask-card done" data-key="${key}"${details(key, false)}><summary>问了你 ${questions.length} 个问题</summary>${list}</details>`;
 }

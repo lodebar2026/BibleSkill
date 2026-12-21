@@ -1,26 +1,24 @@
-/* 模型请用户确认（panels/ask-dialog.ts 的弹窗、chat-turn.ts 里的问题卡片） */
-#askDialog { width: min(560px, 92vw); max-height: 86vh; }
-#askDialog form.ask { gap: 12px; }
-#askDialog fieldset { padding: 8px 10px; gap: 4px; }
-#askDialog legend { font-size: 12px; color: var(--accent); padding: 0 4px; }
-#askDialog legend .type { margin-left: 6px; color: var(--muted); font-size: 11px; }
-#askDialog .q { margin: 0 0 4px; font-size: 14px; line-height: 1.5; }
-#askDialog label.opt { display: flex; flex-direction: row; align-items: flex-start; gap: 8px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; font-size: 13px; }
-#askDialog label.opt:hover { border-color: var(--accent); }
-#askDialog label.opt:has(input:checked) { border-color: var(--accent); background: var(--accent-bg); }
-#askDialog label.opt > input { margin-top: 3px; }
-#askDialog label.opt > span { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
-#askDialog label.opt small { color: var(--muted); font-size: 12px; }
-#askDialog label.opt.other input[type="text"] { font-size: 13px; padding: 2px 6px; }
-#askDialog .yn { display: flex; gap: 8px; }
-#askDialog .yn label.opt { flex: 1; justify-content: center; }
-#askDialog label.note { font-size: 12px; color: var(--muted); }
-#askDialog .actions { display: flex; justify-content: flex-end; gap: 8px; }
-#askDialog button[type="submit"]:disabled { opacity: .5; cursor: not-allowed; }
-
-.turn .ask-card { margin-top: 8px; padding: 6px 10px; border: 1px solid var(--accent); border-radius: 6px; background: var(--accent-bg); }
-.turn .ask-card header { display: flex; align-items: center; gap: 8px; }
-.turn .ask-card header button { margin-left: auto; font-size: 12px; padding: 2px 10px; }
+/* 模型请用户确认：chat-turn.ts 里的问题卡片，等回答时里面是 ask-form.ts 的表单 */
+.turn .ask-card { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--accent); border-radius: 6px; }
+.turn .ask-card header { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .turn .ask-card ol { margin: 4px 0 0; padding-left: 1.4em; }
-.turn .ask-card.done { border-color: var(--line); background: none; }
+.turn .ask-card.done { border-color: var(--line); }
 .turn .ask-card.done summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+
+.ask-card form.ask { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+.ask-card fieldset { display: flex; flex-direction: column; padding: 6px 8px; gap: 4px; border: 1px solid var(--line); border-radius: 6px; margin: 0; }
+.ask-card legend { font-size: 12px; color: var(--accent); padding: 0 4px; }
+.ask-card legend .type { margin-left: 6px; color: var(--muted); font-size: 11px; }
+.ask-card .q { margin: 0 0 4px; font-size: 14px; line-height: 1.5; }
+.ask-card label.opt { display: flex; flex-direction: row; align-items: flex-start; gap: 8px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; font-size: 13px; }
+.ask-card label.opt:hover { border-color: var(--accent); }
+.ask-card label.opt:has(input:checked) { border-color: var(--accent); background: var(--accent-bg); }
+.ask-card label.opt > input { margin-top: 3px; }
+.ask-card label.opt > span { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.ask-card label.opt small { color: var(--muted); font-size: 12px; }
+.ask-card label.opt.other input[type="text"] { font-size: 13px; padding: 2px 6px; }
+.ask-card .yn { display: flex; gap: 8px; }
+.ask-card .yn label.opt { flex: 1; justify-content: center; }
+.ask-card label.note { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.ask-card .actions { display: flex; justify-content: flex-end; gap: 8px; }
+.ask-card button[type="submit"]:disabled { opacity: .5; cursor: not-allowed; }

@@ -9,6 +9,7 @@
  *    完成体的「了」「过」、进行的「正」「正在」「着」、将来的「要」「将」「必」「会」、被动的「被」、意愿式的「吧」「让」「愿」，
  *    以及限定动词的人称带出、原文没有代词的主语（「我实在看见了」的「我」）。
  *    这些字在词的译法里（rendering 写「过了」「他们」）时也从词义里分出来。
+ * 3. 半截的合成词（w）：名词的 rendering 只写了「话」「名」、译文是「话语」「名称」，剩下的字并进来（completeCompounds）。
  */
 import { partRanges } from './align.js';
 import { morphInfo, type MorphInfo } from './align-morph.js';
@@ -130,6 +131,36 @@ const NUMERAL = /^[零一二三四五六七八九十百千万两几第半双]+$/
 const NUMERAL_END = /[一二三四五六七八九十百千万两几半双]$/;
 /** 词的译文旁边几个字内找它的虚词（冠词须紧挨着）。 */
 const NEAR = 3;
+
+/** 分词器会并进名词的词、但后一个字另有所译的（方位词、介词、动词、助词）：「地上」「约在」「各回」；「起名叫」的「叫」是 קָרָא 的。 */
+const NOT_NOUN_TAIL = /[上下里内外中前后旁边间在于到从向对和与是有为的之地得了着过们些都也就不所来去回要会能可时大叫]/;
+let segmenter: Intl.Segmenter | undefined;
+
+/**
+ * 名词的 rendering 只记了合成词的前一半（λόγος 记「话」，译文是「话语」）：同一个词里后面还空着的字并进来。
+ * 词的边界按 Intl.Segmenter；放在其余规则之后，只认没有别的来源的字。
+ */
+function completeCompounds(plain: string, w: Array<Set<string>>, free: (offset: number) => boolean, isNoun: (id: string) => boolean): void {
+  segmenter ??= new Intl.Segmenter('zh', { granularity: 'word' });
+  for (const { segment, index: from } of segmenter.segment(plain)) {
+    const end = from + segment.length;
+    const owners = [...w[from]];
+    if (segment.length < 2 || owners.length === 0 || !owners.every(isNoun)) continue;
+    let at = from;
+    while (at < end && w[at].size === owners.length && owners.every((id) => w[at].has(id))) at += 1;
+    const rest = Array.from({ length: end - at }, (_, k) => at + k);
+    // 数词后面的是另一个词（「十天」「万人」）
+    if (NUMERAL.test(plain.slice(from, at))) continue;
+    if (rest.length === 0 || !rest.every((k) => free(k) && CJK.test(plain[k]) && !NOT_NOUN_TAIL.test(plain[k]))) continue;
+    for (const k of rest) owners.forEach((id) => w[k].add(id));
+  }
+  // 名词译成重叠的量词：前面空着的「一」是同一个词（צְרֹרוֹת「一包包」）
+  for (let k = 0; k + 2 < plain.length; k += 1) {
+    if (plain[k] !== '一' || !free(k) || plain[k + 1] !== plain[k + 2]) continue;
+    const owners = [...w[k + 1]];
+    if (owners.length > 0 && owners.every((id) => isNoun(id) && w[k + 2].has(id))) owners.forEach((id) => w[k].add(id));
+  }
+}
 
 function strongKey(strong: string): string {
   const match = strong.match(/^([HG])0*(\d+)/);
@@ -610,5 +641,8 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
     markG(k, verb.word.id, '人称');
     if (plural) markG(k + 1, verb.word.id, '人称');
   }
+
+  // 4. 名词只对上半截的合成词
+  completeCompounds(plain, w, free, (id) => info.get(id)?.cls === 'noun');
   return { w, g, k: kinds, inferred };
 }

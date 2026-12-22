@@ -206,6 +206,19 @@ test('补全：连接未完成式前的「好让」记为意愿式（创 30:3）
   assert.equal(show(plain, wordCover({ renderings: [{ tokens: 'o2', zh: '生' }] }, plain, row, row)), '{好让<o2}{她<o2}[生=o2]在我膝上，');
 });
 
+test('补全：名词只记了半截的合成词，剩下的字并进来（徒 18:15「话语、名称」）；方位词不并', () => {
+  const row = [word('n1', 'N-GSM', 'G3056'), word('n2', 'CONJ', 'G2532'), word('n3', 'N-GPN', 'G3686')];
+  const plain = '关于话语、名称的问题，';
+  assert.equal(show(plain, wordCover({ renderings: [{ tokens: 'n1', zh: '话' }, { tokens: 'n3', zh: '名' }] }, plain, row, row)).slice(0, 26), '关于[话语=n1]、[名称=n3]的问题，');
+  const row2 = [word('n1', 'N-GSF', 'G1093')];
+  assert.equal(show('地上', wordCover({ renderings: [{ tokens: 'n1', zh: '地' }] }, '地上', row2, row2)), '[地=n1]上');
+  // 创 38:4「起名叫」的「叫」不归「名」；创 42:35「一包包」整个是 צְרֹרוֹת
+  const row3 = [word('o1', 'HNcmsc', 'H8034')];
+  assert.equal(show('名叫', wordCover({ renderings: [{ tokens: 'o1', zh: '名' }] }, '名叫', row3, row3)), '[名=o1]叫');
+  const row4 = [word('o1', 'HNcfpc', 'H6872A')];
+  assert.equal(show('看见一包包', wordCover({ renderings: [{ tokens: 'o1', zh: '包' }] }, '看见一包包', row4, row4)), '看见[一包包=o1]');
+});
+
 test('rowWords：合译可以延到下一节开头的子句（徒 15:17c–18a），首句一行含两节的词', () => {
   const words = [{ id: 'n44015017023' }, { id: 'n44015017025' }, { id: 'n44015018001' }];
   const clause = (id: string, first: string, last: string) => ({ id, firstWordId: first, lastWordId: last }) as ClauseEntity;

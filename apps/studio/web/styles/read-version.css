@@ -1,9 +1,9 @@
-/* 对照阅读里换译本（read-version.ts）：顶栏的「译本」按钮与菜单，只在对照阅读里显示 */
+/* 对照阅读里换译本（read-version.ts）：顶栏书卷名左侧的「译本」按钮与菜单，只在对照阅读里显示 */
 .version-pick { position: relative; }
 .version-pick[hidden], body.mode-diagram .version-pick { display: none; }
-#versionBtn { padding: 3px 9px; font-size: 12px; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#versionBtn { height: 32px; padding: 0 10px; border-radius: 8px; font-size: 13px; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .version-pop {
-  position: absolute; top: calc(100% + 8px); right: 0; z-index: 40; min-width: 200px; max-height: calc(100vh - 80px); overflow-y: auto;
+  position: absolute; top: calc(100% + 8px); left: 0; z-index: 40; min-width: 200px; max-height: calc(100vh - 80px); overflow-y: auto;
   padding: 6px; display: flex; flex-direction: column;
   background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, .18); font-size: 13px;
 }

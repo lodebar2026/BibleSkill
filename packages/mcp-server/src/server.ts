@@ -13,7 +13,7 @@ import { z } from 'zod';
 import { optionalBoolean, optionalString, resolveArray, resolveRange } from './args.js';
 import { connectExt, workdirServer, type ExtClient } from './ext-client.js';
 import { briefingText } from './briefing-text.js';
-import { briefingGlosses, fullArticle, ruleResources, type BriefingGlosses } from './ext-lexicon.js';
+import { briefingGlosses, fullArticle, lexiconDefinition, ruleResources, type BriefingGlosses } from './ext-lexicon.js';
 import { senseExcerpt, senseText } from './citation-sense.js';
 import { buildComparisonBriefing, comparisonReport, setComparisonStatus, submitComparison } from './compare.js';
 import {
@@ -35,6 +35,7 @@ import {
   upsertRules,
   type ComparisonLookup,
   type Deps,
+  type ExtDefinitionLookup,
   type ExtLexiconLookup,
 } from './service.js';
 
@@ -44,7 +45,7 @@ function getDeps(): Deps {
   if (!deps) {
     const config = resolveConfig();
     const db = new BibleDb(config.dataDb);
-    deps = createDeps(db, new WorkFileStore(config.workdir), { ...config, extLexicon: extLexiconLookup(config, db), comparisonLookup: extComparisonLookup(config) });
+    deps = createDeps(db, new WorkFileStore(config.workdir), { ...config, ...extLexiconLookup(config, db), comparisonLookup: extComparisonLookup(config) });
   }
   return deps;
 }
@@ -54,22 +55,31 @@ function getDeps(): Deps {
  * 每个词取简义，再按词类（lexicon.briefingBy，没有对上的照 briefing）取几部词典的整篇词条，找出列了本节出处的义项（citation-sense.ts）。
  * 简义按 Macula 词 id、词条按「词典 + Strong + 原形」缓存；出错的不缓存（扩展修好后下一次就能取到）。出错时 briefing 停下（见 service.ts）。
  */
-function extLexiconLookup(config: RuntimeConfig, db: BibleDb): ExtLexiconLookup | undefined {
+function extLexiconLookup(config: RuntimeConfig, db: BibleDb): { extLexicon?: ExtLexiconLookup; extDefinition?: ExtDefinitionLookup } {
   const lexicon = config.lexicon;
   const server = lexicon?.briefing?.length ? workdirServer(config.workdir, lexicon.server) : undefined;
-  if (!lexicon || !server) return undefined;
+  if (!lexicon || !server) return {};
   let client: Promise<ExtClient | null> | undefined;
   let startError = '';
   const glossCache = new Map<string, BriefingGlosses | undefined>();
   const articleCache = new Map<string, string | null>();
-  return async (token, bcvs) => {
-    const wordId = db.maculaIds(token.id)[0];
-    if (!wordId) return undefined;
+  const connect = () => {
     client ??= connectExt(server, { cwd: config.workdir, name: 'bibleskill-briefing' }).catch((error: unknown) => {
       startError = error instanceof Error ? error.message : String(error);
       return null;
     });
-    const connected = await client;
+    return client;
+  };
+  const extDefinition: ExtDefinitionLookup = async (token, resources) => {
+    const wordId = db.maculaIds(token.id)[0];
+    if (!wordId) return undefined;
+    const connected = await connect();
+    return connected ? lexiconDefinition(connected, lexicon, wordId, resources) : { error: `扩展服务器 ${lexicon.server} 起不来：${startError}` };
+  };
+  const extLexicon: ExtLexiconLookup = async (token, bcvs) => {
+    const wordId = db.maculaIds(token.id)[0];
+    if (!wordId) return undefined;
+    const connected = await connect();
     if (!connected) return { error: `扩展服务器 ${lexicon.server} 起不来：${startError}` };
     // 按词类分工（lexicon.briefingBy）：本处义项按这几部的顺序取，第一部是主力；没有规则对上的照 briefing
     const resources = ruleResources(lexicon, token) ?? lexicon.briefing ?? [];
@@ -99,6 +109,7 @@ function extLexiconLookup(config: RuntimeConfig, db: BibleDb): ExtLexiconLookup 
     }
     return { glosses: glosses.glosses, ...(Object.keys(sense).length > 0 ? { sense } : {}) };
   };
+  return { extLexicon, extDefinition };
 }
 
 /**
@@ -179,16 +190,18 @@ server.registerTool('get_passage', {
 }, async (args) => json(getPassage(getDeps(), resolveRange(args))));
 
 server.registerTool('lookup_lexicon', {
-  description: '查词典：UBS 中文词典 + STEPBible 简明词典（TBESH/TBESG）。给 strong（如 H7225G、G0976）或 tokenId。',
+  description: '查词典。工作目录配置了学术词典时给学术词典的释义（一次一部，resource 选哪一部，不给时查这类词的主力词典），否则给 UBS 中文词典 + STEPBible 简明词典（TBESH/TBESG）。给 tokenId 或 strong（如 H7225G、G0976）。',
   inputSchema: loose({
     strong: z.string().optional(),
     tokenId: z.string().optional().describe('词 id，如 o010010010012'),
+    resource: z.string().optional().describe('学术词典代号，如 briefing 的 lexiconTool 所列；没配置学术词典时不用'),
   }),
   annotations: { readOnlyHint: true },
   _meta: EAGER,
-}, async (args) => json(lookupLexicon(getDeps(), {
+}, async (args) => json(await lookupLexicon(getDeps(), {
   strong: optionalString(args, ['strong', 'strongs', 'strongNumber']),
   tokenId: optionalString(args, ['tokenId', 'wordId', 'id']),
+  resource: optionalString(args, ['resource', 'lexicon']),
 })));
 
 /**

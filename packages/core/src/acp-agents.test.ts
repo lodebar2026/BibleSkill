@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { agentLaunch, sessionRequest } from './acp-agents.js';
+import { fileURLToPath } from 'node:url';
+import { AGY_AGENT, agentLaunch, sessionRequest } from './acp-agents.js';
 import { parseModelSpec } from './config.js';
 
 test('agy 开会话时经 ACP 带上 bibleskill（工作目录配置是懒加载的），其他服务器不带；只要文字时什么都不带', () => {
@@ -34,4 +35,9 @@ test('agentLaunch：agy 用 --agent 选精简 agent，claude 不加', () => {
   assert.deepEqual(agentLaunch('agy', env, 'bibleskill').args, ['acp', '--dangerously-skip-permissions', '--agent', 'bibleskill']);
   assert.deepEqual(agentLaunch('agy', { ...env, BS_ACP_AGY: 'fake-agy acp' }, 'bibleskill').args, ['acp', '--agent', 'bibleskill']);
   assert.ok(!agentLaunch('claude', env, 'bibleskill').args.includes('--agent'));
+});
+
+test('agent.md 的 name 与 --agent 一致（agy 按 name 找，对不上时悄悄改用默认 agent）', () => {
+  const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../apps/studio/server/src/prompts/agy-agent.md');
+  assert.equal(readFileSync(file, 'utf8').match(/^name: (.+)$/m)?.[1], AGY_AGENT);
 });

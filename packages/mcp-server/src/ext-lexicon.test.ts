@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ExtClient } from './ext-client.js';
-import { briefingGlosses, fullArticle, ruleResources } from './ext-lexicon.js';
+import { briefingGlosses, fullArticle, lexiconDefinition, ruleResources } from './ext-lexicon.js';
 
 const client = (text: string | Error): ExtClient => ({
   async callText() {
@@ -83,4 +83,22 @@ test('briefingBy：按新旧约、语言与词类分工，取第一条对上的�
 test('简义里混着的义项小字母不算', async () => {
   const text = JSON.stringify({ lexicons: [{ resource: 'a', glosses: ['land', 'territory', 'a', 'to', 'a'] }] });
   assert.deepEqual(await briefingGlosses(client(text), { server: 'ext', tool: 'lookup', briefing: ['a'] }, 'o1'), { glosses: { a: 'land; territory' }, resource: 'a' });
+});
+
+test('释义：一次只要一部，按顺序给第一部有这个词的；都没有为 undefined，出错给原因', async () => {
+  const lexicon = { server: 's', tool: 't', args: { numbering: 'x' } };
+  const asked: Array<Record<string, unknown>> = [];
+  const byResource = (replies: Record<string, unknown>): ExtClient => ({
+    async callText(_tool, args) {
+      asked.push(args);
+      return JSON.stringify({ fooLexicons: replies[args.resource as string] ?? [] });
+    },
+    close: async () => {},
+  });
+  const found = await lexiconDefinition(byResource({ b: [{ resource: 'b', resourceTitle: 'B', glosses: ['g'], definition: 'd' }] }), lexicon, 'n1', ['a', 'b', 'c']);
+  assert.deepEqual(found, { resource: 'b', title: 'B', glosses: ['g'], definition: 'd' });
+  assert.deepEqual(asked, ['a', 'b'].map((resource) => ({ numbering: 'x', wordId: 'n1', detail: 'definition', resource, sources: [] })));
+  assert.equal(await lexiconDefinition(byResource({}), lexicon, 'n1', ['a']), undefined);
+  assert.deepEqual(await lexiconDefinition(byResource({ a: [{ resource: 'a', glosses: [], reason: 'broken' }] }), lexicon, 'n1', ['a']), { error: 'broken' });
+  assert.deepEqual(await lexiconDefinition(client(new Error('down')), lexicon, 'n1', ['a']), { error: 'down' });
 });

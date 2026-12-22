@@ -38,7 +38,7 @@ function claudeAdapterBin(): string {
   return path.join(path.dirname(require.resolve('@agentclientprotocol/claude-agent-acp/package.json')), 'dist/index.js');
 }
 
-/** agy 用的精简 agent 名（apps/studio/server/src/prompts/agy-agent.md，install.sh 装进工作目录）。 */
+/** agy 用的精简 agent 名；agy 按 agent.md 里的 name 找（不看目录名），两处要一致，对不上时只在日志里记一句就改用默认 agent（apps/studio/server/src/prompts/agy-agent.md，install.sh 装进工作目录）。 */
 export const AGY_AGENT = 'bibleskill';
 export const agyAgentFile = (workdir: string, name: string) => path.join(workdir, '.agents', 'agents', name, 'agent.md');
 

@@ -78,6 +78,34 @@ export async function briefingGlosses(client: ExtClient, lexicon: LexiconTool, w
   return broken && reason ? { error: reason } : undefined;
 }
 
+/** 一部词典的释义最多给几个字（一般约 2 KB）。 */
+const DEFINITION_CHARS = 6000;
+
+/**
+ * lookup_lexicon 用：按 resources 的顺序取一个词的释义（detail: definition），给第一部有这个词的。一次只向扩展要一部，不取整篇词条。
+ * 都没有这个词时为 undefined；扩展出错时给 error。
+ */
+export async function lexiconDefinition(client: ExtClient, lexicon: LexiconTool, wordId: string, resources: string[]): Promise<ExtLexiconEntry | { error: string } | undefined> {
+  let reason: string | undefined;
+  for (const resource of resources) {
+    let result: ExtResult;
+    try {
+      result = parseExtResult(await client.callText(lexicon.tool, { ...lexicon.args, wordId, detail: 'definition', resource, sources: [] }));
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : String(error) };
+    }
+    if (result.notFound) return undefined;
+    if (result.error) return { error: result.error };
+    const entry = result.lexicons.find((item) => item.resource === resource);
+    if (entry && (entry.definition || entry.glosses.length > 0)) {
+      const { definition } = entry;
+      return definition && definition.length > DEFINITION_CHARS ? { ...entry, definition: `${definition.slice(0, DEFINITION_CHARS)}…（已截断）` } : entry;
+    }
+    reason ??= entry?.reason;
+  }
+  return reason ? { error: reason } : undefined;
+}
+
 /**
  * 取一部词典里这个词的整篇词条（HTML），按出处找本处义项用。扩展返回 `{ html }`（或同类字段里的 html）。
  * 出错时给 error（同样让 briefing 停下）；词典里没有这个词时为 undefined。

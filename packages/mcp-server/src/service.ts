@@ -55,7 +55,7 @@ import {
   ubsSenseAt,
 } from '@bs/core';
 import { chaptersBetween } from './args.js';
-import { ruleResources } from './ext-lexicon.js';
+import { ruleResources, type ExtLexiconEntry } from './ext-lexicon.js';
 import {
   RenderingMemoryIndex,
   buildConsistencyReport,
@@ -101,23 +101,26 @@ export type { ReviewIssue } from './review.js';
 /** sense 按词典代号列，顺序即主次（lexicon.briefingBy 的 resources，第一部是主力）。 */
 export type ExtLexiconLookup = (token: Token, bcvs: number[]) => Promise<{ glosses: Record<string, string>; sense?: Record<string, string> } | { error: string } | undefined>;
 
+/** lookup_lexicon 查扩展学术词典的释义：按 resources 的顺序给第一部有这个词的（ext-lexicon.ts 的 lexiconDefinition）。 */
+export type ExtDefinitionLookup = (token: Token, resources: string[]) => Promise<ExtLexiconEntry | { error: string } | undefined>;
+
 /** 对照纠错按节取扩展里的各译本（config.json 的 comparison，由 server.ts 接上）。 */
 export type ComparisonLookup = (bcv: number) => Promise<ComparisonEntry[]>;
 
 export type Deps = {
   db: BibleDb; store: WorkFileStore; memory: RenderingMemoryIndex; criticalText?: CriticalTextTool; lxx?: CriticalTextTool; grammar?: GrammarTool; models?: TaskModels;
-  extLexicon?: ExtLexiconLookup; reference?: ReferenceConfig; comparisonLookup?: ComparisonLookup;
+  extLexicon?: ExtLexiconLookup; extDefinition?: ExtDefinitionLookup; reference?: ReferenceConfig; comparisonLookup?: ComparisonLookup;
   /** 扩展学术词典工具（ext.json 的 lexicon）：briefing 里告诉模型要查释义时怎么调、用哪一档。 */
   lexicon?: LexiconTool;
 };
 
 /** 工作目录 config.json 里声明的扩展工具与模型（resolveConfig 的结果），都可以没有。 */
-export type DepsOptions = Pick<Deps, 'criticalText' | 'lxx' | 'grammar' | 'models' | 'extLexicon' | 'reference' | 'comparisonLookup' | 'lexicon'>;
+export type DepsOptions = Pick<Deps, 'criticalText' | 'lxx' | 'grammar' | 'models' | 'extLexicon' | 'extDefinition' | 'reference' | 'comparisonLookup' | 'lexicon'>;
 
 export function createDeps(db: BibleDb, store: WorkFileStore, options: DepsOptions = {}): Deps {
   db.setMorphOverrides(() => store.morphOverrides.current());
-  const { criticalText, lxx, grammar, models, extLexicon, reference, comparisonLookup, lexicon } = options;
-  return { db, store, memory: new RenderingMemoryIndex(store, db), criticalText, lxx, grammar, models, extLexicon, reference, comparisonLookup, lexicon };
+  const { criticalText, lxx, grammar, models, extLexicon, extDefinition, reference, comparisonLookup, lexicon } = options;
+  return { db, store, memory: new RenderingMemoryIndex(store, db), criticalText, lxx, grammar, models, extLexicon, extDefinition, reference, comparisonLookup, lexicon };
 }
 
 export function groupByVerse(tokens: Token[]): Map<number, Token[]> {
@@ -350,24 +353,27 @@ function lexiconError(lemma: string, error: string): Error {
     + '停下，把这个错误告诉用户，等扩展修好再译。确实要在没有学术词典的情况下翻译，由用户在 ext.json 的 lexicon 去掉 briefing 后重跑 install.sh。');
 }
 
+/** 学术词典里可查的几部：briefing 的、briefingBy 另查的、guide 写了用处的。 */
+function lexiconResources(lexicon: LexiconTool): string[] {
+  return [...new Set([...(lexicon.briefing ?? []), ...(lexicon.briefingBy ?? []).flatMap((rule) => rule.resources), ...Object.keys(lexicon.guide ?? {})])];
+}
+
 /**
- * 要查学术词典释义时怎么调扩展工具：只取一部词典的释义（detail: definition，约 2 KB），不附带开放数据（sources: []）。
- * 不用整篇词条（detail: full，BDAG 一条可达 10 万字节）；所有词典一起取释义也有 10 KB。briefing 已给本处义项时一般不必再查。
+ * 要查学术词典释义时怎么调：由本服务器的 lookup_lexicon 转查扩展，不让模型自己调扩展工具
+ * （agy 按需加载工作目录的 MCP，刚启动的第一个会话里没有扩展服务器，模型会说「没有接入学术词典」）。briefing 已给本处义项时一般不必再查。
  */
 function lexiconToolHint(deps: Pick<Deps, 'lexicon'>): string | undefined {
   const lexicon = deps.lexicon;
   if (!lexicon?.briefing?.length) return undefined;
-  const args = JSON.stringify({ ...lexicon.args, wordId: '<terms 里这个词的 wordId>', detail: 'definition', resource: lexicon.briefing[0], sources: [] });
-  // 可查的词典：briefing 的、briefingBy 另查的、guide 写了用处的；有用处说明的括注，模型按要解决的问题挑一部
   const guide = lexicon.guide ?? {};
-  const resources = [...new Set([...lexicon.briefing, ...(lexicon.briefingBy ?? []).flatMap((rule) => rule.resources), ...Object.keys(guide)])];
-  const listed = resources.map((resource) => (guide[resource] ? `${resource}（${guide[resource]}）` : resource)).join(' / ');
-  return `要看学术词典的释义时调 ${lexicon.server} 的 ${lexicon.tool}，参数 ${args}（resource 换成要查的那一部：${listed}）；`
+  // 有用处说明的括注，模型按要解决的问题挑一部
+  const listed = lexiconResources(lexicon).map((resource) => (guide[resource] ? `${resource}（${guide[resource]}）` : resource)).join(' / ');
+  return `要看学术词典的释义时调 lookup_lexicon，参数 {"tokenId":"<词 id>","resource":"<词典代号>"}（可查：${listed}）；`
     + (Object.keys(guide).length > 0 ? '按要解决的问题挑词典，括号里是各部的用处；' : '')
-    + 'wordId 用 terms 给的（与 tokens 的词 id 不一定相同）。一次只查一部，不要 detail: "full"（整篇词条可达十万字），也不要不带 resource 一次取所有词典。terms 已给 lexiconSense 的词一般不必再查。';
+    + '一次查一部，不给 resource 时查这类词的主力词典。terms 已给 lexiconSense 的词一般不必再查。';
 }
 
-export function lookupLexicon(deps: Deps, input: { strong?: string; tokenId?: string }) {
+export async function lookupLexicon(deps: Deps, input: { strong?: string; tokenId?: string; resource?: string }) {
   let strong = input.strong;
   let token: Token | undefined;
   if (input.tokenId) {
@@ -380,15 +386,40 @@ export function lookupLexicon(deps: Deps, input: { strong?: string; tokenId?: st
   if (!strong) {
     throw new Error('请给 strong（如 H7225G、G0976）或 tokenId');
   }
+  const info = token ? { id: token.id, surface: token.surface, morph: token.morph, morphExpansion: deps.db.morphExpansion(token.morph), senseKey: tokenSenseKey(token) } : undefined;
   // 配置了学术词典时不给开放数据的词典：UBS 中文词典（Louw-Nida 体系，按意义对等编写）、STEPBible 简明词典
-  // （TBESG 取自 Abbott-Smith 1922、TBESH 取自节本 BDB），都比学术词典简略、旧，模型容易直接拿来当译词。只留词法信息
-  const academic = deps.extLexicon !== undefined;
-  const entries = academic ? [] : deps.db.lookupLexicon(strong);
+  // （TBESG 取自 Abbott-Smith 1922、TBESH 取自节本 BDB），都比学术词典简略、旧，模型容易直接拿来当译词
+  if (deps.extLexicon !== undefined) {
+    return { strong, token: info, ...(await academicEntry(deps, strong, token, input.resource)) };
+  }
   return {
     strong,
-    note: academic ? `本工作目录配置了学术词典，这里不给 UBS 中文词典与 STEPBible 简明词典。${lexiconToolHint(deps) ?? ''}` : undefined,
-    token: token ? { id: token.id, surface: token.surface, morph: token.morph, morphExpansion: deps.db.morphExpansion(token.morph), senseKey: tokenSenseKey(token) } : undefined,
-    entries: entries.map((entry) => ({ ...entry, definition: entry.definition.length > 3000 ? `${entry.definition.slice(0, 3000)}…（已截断）` : entry.definition })),
+    token: info,
+    entries: deps.db.lookupLexicon(strong).map((entry) => ({ ...entry, definition: entry.definition.length > 3000 ? `${entry.definition.slice(0, 3000)}…（已截断）` : entry.definition })),
+  };
+}
+
+/** 学术词典的一条释义；没有这个词、出错时给 note（不改给开放词典，免得模型当成学术词典引用）。others 是另外可查的几部。 */
+async function academicEntry(deps: Deps, strong: string, given: Token | undefined, resource?: string) {
+  const lexicon = deps.lexicon;
+  const known = lexicon ? lexiconResources(lexicon) : [];
+  if (!lexicon || !deps.extDefinition) return { entries: [], note: '学术词典没有接上，查不了释义。' };
+  if (resource && !known.includes(resource)) {
+    throw new Error(`没有词典 ${resource}；可查：${known.join('、')}`);
+  }
+  // 只给了 Strong 号时，用这个号的第一个词去查（词典按词条查，哪一处都一样）
+  const id = given ? undefined : deps.db.firstTokenOfStrong(strong);
+  const token = given ?? (id ? deps.db.tokensByIds([id]).get(id) : undefined);
+  if (!token) return { entries: [], note: `没有 Strong 号为 ${strong} 的词（要带后缀，如 H7225G）；可改给 tokenId。` };
+  const wanted = resource ? [resource] : ruleResources(lexicon, token) ?? lexicon.briefing ?? [];
+  const found = await deps.extDefinition(token, wanted);
+  if (found && 'error' in found) return { entries: [], note: `学术词典查询出错：${found.error.slice(0, 300)}。把这个错误告诉用户，不要凭记忆引用词典。` };
+  const guide = lexicon.guide ?? {};
+  const others = Object.fromEntries(known.filter((item) => item !== found?.resource && !(!found && wanted.includes(item))).map((item) => [item, guide[item] ?? '']));
+  return {
+    entries: found ? [found] : [],
+    ...(found ? {} : { note: `${wanted.join('、')} 里没有这个词。` }),
+    ...(Object.keys(others).length > 0 ? { others } : {}),
   };
 }
 
@@ -684,7 +715,7 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
         throw lexiconError(token.lemma, looked.error);
       }
       if (looked?.sense) {
-        terms.push({ senseKey: tokenSenseKey(token), wordId: deps.db.maculaIds(token.id)[0], lemma: token.lemma, lexiconSense: looked.sense });
+        terms.push({ senseKey: tokenSenseKey(token), tokenId: token.id, lemma: token.lemma, lexiconSense: looked.sense });
       }
       continue;
     }
@@ -719,8 +750,8 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
     terms.push({
       senseKey: tokenSenseKey(token),
       stem,
-      // 查扩展学术词典用的词 id（Macula 的，与 tokens 里的 id 不一定相同）；只给要查的词
-      wordId: deps.extLexicon && !settled ? deps.db.maculaIds(token.id)[0] : undefined,
+      // 用 lookup_lexicon 查学术词典时给的词 id；只给要查的词
+      tokenId: deps.extLexicon && !settled ? token.id : undefined,
       lemma: token.lemma,
       gloss: token.glossEn,
       ...ubs,

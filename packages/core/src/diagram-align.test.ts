@@ -219,6 +219,12 @@ test('补全：名词只记了半截的合成词，剩下的字并进来（徒 1
   assert.equal(show('看见一包包', wordCover({ renderings: [{ tokens: 'o1', zh: '包' }] }, '看见一包包', row4, row4)), '看见[一包包=o1]');
 });
 
+test('补全：第二人称将来时表命令的「吧」（徒 18:15 ὄψεσθε）', () => {
+  const row = [word('n1', 'V-FDI-2P', 'G3700G'), word('n2', 'P-NPM', 'G0846')];
+  const plain = '你们自己看着办吧；';
+  assert.equal(show(plain, wordCover({ renderings: [{ tokens: 'n1', zh: '看着办' }] }, plain, row, row)), '{你们<n1}[自己=n2][看着办=n1]{吧<n1}；');
+});
+
 test('rowWords：合译可以延到下一节开头的子句（徒 15:17c–18a），首句一行含两节的词', () => {
   const words = [{ id: 'n44015017023' }, { id: 'n44015017025' }, { id: 'n44015018001' }];
   const clause = (id: string, first: string, last: string) => ({ id, firstWordId: first, lastWordId: last }) as ClauseEntity;

@@ -261,6 +261,12 @@ export class BibleDb {
     return row?.id;
   }
 
+  /** 用这个 Strong 号（带后缀）的第一个词；没有为 undefined。 */
+  firstTokenOfStrong(strong: string): string | undefined {
+    const row = this.db.prepare('select id from token where strong = ? order by id limit 1').get(strong) as { id: string } | undefined;
+    return row?.id;
+  }
+
   hasToken(id: string): boolean {
     return this.db.prepare('select 1 from token where id = ?').get(id) !== undefined;
   }

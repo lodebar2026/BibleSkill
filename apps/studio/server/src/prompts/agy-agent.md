@@ -1,5 +1,5 @@
 ---
-name: bibleskill-chat
+name: bibleskill
 description: 原文读经 studio 用的 agy agent（精简：不带 agy 自带的系统提示与内置工具）
 mainAgent: true
 subagent: false

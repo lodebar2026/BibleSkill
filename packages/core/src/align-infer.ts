@@ -548,6 +548,9 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
         before(word.id, runs, morph.person === '2' ? ['要'] : ['让', '愿', '要'], '意愿式');
       }
       ahead(word.id, runs.at(-1)![1], '吧', '意愿式');
+    } else if (morph.aspect === 'future' && morph.person === '2') {
+      // 第二人称将来时表命令（徒 18:15 ὄψεσθε「你们自己看着办吧」）
+      ahead(word.id, runs.at(-1)![1], '吧', '将来');
     }
   });
 

@@ -225,6 +225,21 @@ test('补全：第二人称将来时表命令的「吧」（徒 18:15 ὄψεσ�
   assert.equal(show(plain, wordCover({ renderings: [{ tokens: 'n1', zh: '看着办' }] }, plain, row, row)), '{你们<n1}[自己=n2][看着办=n1]{吧<n1}；');
 });
 
+test('补全：副词没有 rendering，两个字以上的说法整行找；只剩一个副词、一段空字时两者对上（徒 18:2b προσφάτως「不久前」），补词与 גַּם 不算', () => {
+  const row = [word('n1', 'ADV', 'G4373', '新近'), word('n2', 'V-2RAP-ASM', 'G2064', '来'), word('n3', 'PREP', 'G0575', '从'), word('n4', 'N-GSF-L', 'G2482', '意大利')];
+  const renderings = [{ tokens: 'n2', zh: '来' }, { tokens: 'n4', zh: '意大利' }];
+  const plain = '不久前从意大利来，';
+  assert.equal(show(plain, wordCover({ renderings }, plain, row, row)), '[不久前=n1][从=n3][意大利=n4][来=n2]，');
+  const formatted = JSON.stringify([{ text: '不久前', styleName: 'added' }, { text: '从意大利来，' }]);
+  assert.equal(show(plain, wordCover({ renderings, formatted }, plain, row, row)), '不久前[从=n3][意大利=n4][来=n2]，');
+  // 创 3:22 的「果子」是补出来的，不是 גַּם
+  const row2 = [word('o1', 'HD', 'H1571', '又'), word('o2', 'HVqq3ms', 'H3947')];
+  assert.equal(show('摘下果子', wordCover({ renderings: [{ tokens: 'o2', zh: '摘下' }] }, '摘下果子', row2, row2)), '[摘下=o2]果子');
+  // 徒 9:18 εὐθέως「立刻」离动词远，字面相同，整行都找
+  const row3 = [word('n1', 'ADV', 'G2112', '立刻'), word('n2', 'V-2AAI-3P', 'G0634')];
+  assert.equal(show('立刻好像有鳞片掉下来', wordCover({ renderings: [{ tokens: 'n2', zh: '掉下来' }] }, '立刻好像有鳞片掉下来', row3, row3)), '[立刻=n1]好像有鳞片[掉下来=n2]');
+});
+
 test('rowWords：合译可以延到下一节开头的子句（徒 15:17c–18a），首句一行含两节的词', () => {
   const words = [{ id: 'n44015017023' }, { id: 'n44015017025' }, { id: 'n44015018001' }];
   const clause = (id: string, first: string, last: string) => ({ id, firstWordId: first, lastWordId: last }) as ClauseEntity;

@@ -9,7 +9,8 @@
  *    完成体的「了」「过」、进行的「正」「正在」「着」、将来的「要」「将」「必」「会」、被动的「被」、意愿式的「吧」「让」「愿」，
  *    以及限定动词的人称带出、原文没有代词的主语（「我实在看见了」的「我」）。
  *    这些字在词的译法里（rendering 写「过了」「他们」）时也从词义里分出来。
- * 3. 半截的合成词（w）：名词的 rendering 只写了「话」「名」、译文是「话语」「名称」，剩下的字并进来（completeCompounds）。
+ * 3. 剩下的一个副词（w）：副词不要求写 rendering；整行只剩一个副词没着落、又只剩一段空着的字，两者对上（loneAdverb）。
+ * 4. 半截的合成词（w）：名词的 rendering 只写了「话」「名」、译文是「话语」「名称」，剩下的字并进来（completeCompounds）。
  */
 import { partRanges } from './align.js';
 import { morphInfo, type MorphInfo } from './align-morph.js';
@@ -101,6 +102,28 @@ const FUNCTION_WORDS: Record<string, string[]> = {
   G2400: ['看哪', '看'],
   G3778: ['这些', '这', '此'],
   G1565: ['那些', '那'],
+  // 副词（没有 rendering，glossZh 只给一种说法）
+  H3651: ['因此', '所以', '这样', '那样', '如此', '照样', '果然'],
+  H6258: ['从今以后', '现在', '如今', '这时', '今'],
+  H8033: ['那里', '那儿', '其中'],
+  H0227: ['那时', '当时', '这时', '于是'],
+  H3541: ['这样', '如此'],
+  H3162: ['一同', '一起', '一齐', '一块儿'],
+  H7535: ['只是', '只有', '只', '仅'],
+  H0389: ['只是', '只有', '不过', '只', '但'],
+  G3568: ['现在', '如今', '这时', '今', '现'],
+  G3570: ['现在', '如今'],
+  G5119: ['那时', '当时', '这时', '于是', '然后', '就', '便'],
+  G3779: ['这样', '那样', '如此', '这么', '那么'],
+  G2112: ['立刻', '立即', '随即', '马上'],
+  G3916: ['立刻', '立即', '随即', '当场', '马上'],
+  G1824: ['立刻', '立即', '马上'],
+  G1563: ['那里', '那儿'],
+  G1564: ['从那里', '那里'],
+  G3661: ['同心合意', '齐心', '同心', '一齐', '一致'],
+  G3825: ['再次', '再', '又'],
+  G2089: ['仍然', '还', '仍', '再'],
+  G4594: ['今天', '今日'],
   G5100: ['有一个', '有一位', '有些', '有人', '有个', '一个', '一位', '一些', '几个', '某个', '某', '人'],
 };
 
@@ -135,6 +158,33 @@ const NEAR = 3;
 /** 分词器会并进名词的词、但后一个字另有所译的（方位词、介词、动词、助词）：「地上」「约在」「各回」；「起名叫」的「叫」是 קָרָא 的。 */
 const NOT_NOUN_TAIL = /[上下里内外中前后旁边间在于到从向对和与是有为的之地得了着过们些都也就不所来去回要会能可时大叫]/;
 let segmenter: Intl.Segmenter | undefined;
+
+/** 副词：新约 ADV，旧约 D。 */
+const isAdverb = (morph: string) => /^ADV/.test(morph) || /^[HA]D/.test(morph);
+const FOCUS = new Set(['H1571', 'H0637']);
+/** 剩下的一段字最多几个字才算一个副词的译文。 */
+const LONE_MAX = 4;
+
+/**
+ * 没有 rendering、候选也对不上的副词（προσφάτως：glossZh「新近」，译文「不久前」）：整行的词里只剩它没着落
+ * （冠词、连词、小品词等常不译，不计），译文也只剩一段空着的字（两到四个字），两者对上。
+ * 补词不算空着的字；גַּם、אַף（「也」「连」）常不译出，不按这条对。末尾的「是」不属副词（创 20:12「确实是」）。
+ */
+function loneAdverb(plain: string, row: AlignWord[], covered: (id: string) => boolean, free: (offset: number) => boolean, info: Map<string, MorphInfo>): { id: string; range: Range } | null {
+  const left = row.filter((word) => !covered(word.id) && !['article', 'conj', 'object', 'para'].includes(info.get(word.id)!.cls));
+  if (left.length !== 1 || !isAdverb(left[0].morph ?? '') || FOCUS.has(strongKey(left[0].strong ?? ''))) return null;
+  const runs: Range[] = [];
+  for (let k = 0; k < plain.length; k += 1) {
+    if (!free(k) || !CJK.test(plain[k])) continue;
+    const last = runs.at(-1);
+    if (last && last[1] === k) last[1] = k + 1;
+    else runs.push([k, k + 1]);
+  }
+  if (runs.length !== 1) return null;
+  const [from, end] = runs[0];
+  const to = end - from > 2 && plain[end - 1] === '是' ? end - 1 : end;
+  return to - from >= 2 && to - from <= LONE_MAX ? { id: left[0].id, range: [from, to] } : null;
+}
 
 /**
  * 名词的 rendering 只记了合成词的前一半（λόγος 记「话」，译文是「话语」）：同一个词里后面还空着的字并进来。
@@ -213,9 +263,9 @@ function runsOf(sets: Array<Set<string>>, id: string): Range[] {
 
 /**
  * 补全一行译文的对照。plain 是这一行的纯文本，lex 是 renderings 定出的词义覆盖（每个下标的原文词 id），
- * row 是这一行所译子句的词（原文顺序），skip 是有意不译（∅）的词。
+ * row 是这一行所译子句的词（原文顺序），skip 是有意不译（∅）的词，added 是补词所在的位置。
  */
-export function completeCover(plain: string, lex: Array<Set<string>>, row: AlignWord[], skip: Set<string>): CoverSets {
+export function completeCover(plain: string, lex: Array<Set<string>>, row: AlignWord[], skip: Set<string>, added: Set<number> = new Set()): CoverSets {
   const w = lex.map((set) => new Set(set));
   const g: Array<Set<string>> = plain.split('').map(() => new Set<string>());
   const kinds: Array<Set<string>> = plain.split('').map(() => new Set<string>());
@@ -301,7 +351,8 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
               || (morph.cls === 'interrog' && clauseEnds.has(end))
               || (morph.cls === 'rel' && (clauseEnds.has(end) || antecedent.some(([a]) => a === end)));
             const gap = anywhere || orphan ? 0 : gapTo(ranges, host);
-            if (gap <= limit) {
+            // 副词在中文里的位置常与原文不同（徒 10:9a τῇ ἐπαύριον「第二天」在句首）：两个字以上的说法整行都找
+            if (gap <= limit || (isAdverb(word.morph ?? '') && renderingKeyOf(candidate).length >= 2)) {
               // 叹词（הִנֵּה「看哪」）在小句开头的优先于 glossZh 给的语境义（「这里」）
               const first = morph.cls === 'interj' && clauseStarts.has(ranges[0][0]) ? -1 : tier;
               options.push({ id: word.id, ranges, tier: first, length: candidate.length, distance: gap, order: index, text: renderingKeyOf(candidate) });
@@ -645,7 +696,14 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
     if (plural) markG(k + 1, verb.word.id, '人称');
   }
 
-  // 4. 名词只对上半截的合成词
+  // 4. 剩下的一个副词对剩下的一段字
+  const lone = loneAdverb(plain, row, (id) => skip.has(id) || covered(id) || g.some((set) => set.has(id)), (k) => free(k) && !added.has(k), info);
+  if (lone) {
+    for (let k = lone.range[0]; k < lone.range[1]; k += 1) w[k].add(lone.id);
+    inferred.add(lone.id);
+  }
+
+  // 5. 名词只对上半截的合成词
   completeCompounds(plain, w, free, (id) => info.get(id)?.cls === 'noun');
   return { w, g, k: kinds, inferred };
 }

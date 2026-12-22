@@ -9,6 +9,10 @@ import { clauseWords } from './clause-words.js';
 import type { Token } from './db.js';
 import { parseTokenRange } from './ids.js';
 import type { ClauseEntity, ClauseText } from './schemas.js';
+import { addedRanges, parseFormatted } from './segments.js';
+
+/** 要对照的译文；给了 formatted 时，推断避开补词。 */
+type AlignText = Pick<ClauseText, 'renderings'> & Partial<Pick<ClauseText, 'formatted'>>;
 
 /** 一个位置的对照：w 词义、g 语法带出的，都是原文词 id（空格分隔，按 id 排序）；k 是语法的来源（复数、属格…，「、」分隔）；没有为 ''。 */
 export type WordCell = { w: string; g: string; k: string };
@@ -29,12 +33,12 @@ const joined = (set: Set<string>) => [...set].sort().join(' ');
  * 译文纯文本（补词不带括号）每个 UTF-16 下标上的对照。at 与译文对不上的 rendering 照 resolveAlignment 重新定位；译作 ∅ 的不占位置。
  * 给了 row（这一行译文所译子句的词，原文顺序）时补上没有 rendering 的词、分出语法带出的字。
  */
-export function wordCover(text: Pick<ClauseText, 'renderings'>, plain: string, tokens: Pick<Token, 'id'>[], row?: AlignWord[]): WordCell[] {
+export function wordCover(text: AlignText, plain: string, tokens: Pick<Token, 'id'>[], row?: AlignWord[]): WordCell[] {
   return alignRow(text, plain, tokens, row).cells;
 }
 
 /** 同 wordCover，另给出靠推断对上的词（没有 rendering 的虚词、代词等）。 */
-export function alignRow(text: Pick<ClauseText, 'renderings'>, plain: string, tokens: Pick<Token, 'id'>[], row?: AlignWord[]): { cells: WordCell[]; inferred: string[] } {
+export function alignRow(text: AlignText, plain: string, tokens: Pick<Token, 'id'>[], row?: AlignWord[]): { cells: WordCell[]; inferred: string[] } {
   const lex: Array<Set<string>> = Array.from({ length: plain.length }, () => new Set<string>());
   const positions = resolveAlignment(plain, text.renderings);
   const skip = new Set<string>();
@@ -56,7 +60,11 @@ export function alignRow(text: Pick<ClauseText, 'renderings'>, plain: string, to
   if (!row || row.length === 0) {
     return { cells: lex.map((set) => ({ w: joined(set), g: '', k: '' })), inferred: [] };
   }
-  const { w, g, k, inferred } = completeCover(plain, lex, row, skip);
+  const added = new Set<number>();
+  for (const { start, end } of text.formatted ? addedRanges(parseFormatted(text.formatted)) : []) {
+    for (let offset = start; offset < end; offset += 1) added.add(offset);
+  }
+  const { w, g, k, inferred } = completeCover(plain, lex, row, skip, added);
   return { cells: w.map((set, offset) => ({ w: joined(set), g: joined(g[offset]), k: [...k[offset]].join('、') })), inferred: [...inferred].sort() };
 }
 

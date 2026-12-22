@@ -152,7 +152,7 @@ export function reviewChapter(input: {
   // 段首词落在子句中间：子句分析没按段首切，先重做分析
   for (const [clauseId, start] of input.paragraphs ?? []) {
     if (!start.exact) {
-      issues.push({ kind: 'structure', bcv: parseClauseId(clauseId).bcv, message: `${start.tokenId} 是段首词${start.heading ? `（小标题「${start.heading}」）` : ''}，却落在子句中间：先重做这一节的子句分析，在段首开新子句，再重译` });
+      issues.push({ kind: 'structure', bcv: parseClauseId(clauseId).bcv, message: `${start.tokenId} 是段首词，却落在子句中间：先重做这一节的子句分析，在段首开新子句，再重译` });
     }
   }
 

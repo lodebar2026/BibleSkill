@@ -17,6 +17,7 @@ commandExecutionPolicy: "off"
 - 规则在工作目录的 skill 里；系统提示里没有附上全文的，要用时用 read_file 读（路径相对工作目录）：
   - .agents/skills/bible-analyze/SKILL.md：子句切分、挂接、诗歌结构
   - .agents/skills/bible-translate/SKILL.md：翻译、补词、用词
+  - .agents/skills/bible-outline/SKILL.md：全卷大纲与小标题
   - .agents/skills/bible-review/SKILL.md：审校、待复核
   - .agents/skills/bible-consistency/SKILL.md：用词统一、术语表
   - .agents/skills/bible-compare/SKILL.md：对照译本纠错

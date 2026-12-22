@@ -6,3 +6,4 @@ data/*.sqlite-*
 *.tmp
 data/critical-text*.json
 data/paragraphs*.json
+docs/公开译读网站方案.md

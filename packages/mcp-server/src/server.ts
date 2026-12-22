@@ -7,13 +7,14 @@
  */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { BibleDb, HISTORY_ORIGINS, WorkFileStore, bookById, findBookByName, parseComparisonResult, resolveConfig, type HistoryOrigin, type RuntimeConfig, type ScriptureRange } from '@bs/core';
+import { BibleDb, HISTORY_ORIGINS, WorkFileStore, bookById, findBookByName, parseComparisonResult, resolveConfig, resolveRangeText, type HistoryOrigin, type RuntimeConfig, type ScriptureRange } from '@bs/core';
 import { normalizeQuestions } from '@bs/core/ask-user';
 import { z } from 'zod';
 import { optionalBoolean, optionalString, resolveArray, resolveRange } from './args.js';
 import { connectExt, workdirServer, type ExtClient } from './ext-client.js';
 import { briefingText } from './briefing-text.js';
 import { briefingGlosses, fullArticle, lexiconDefinition, ruleResources, type BriefingGlosses } from './ext-lexicon.js';
+import { applyOutline, buildOutlineBriefing, submitOutline } from './outline.js';
 import { senseExcerpt, senseText } from './citation-sense.js';
 import { buildComparisonBriefing, comparisonReport, setComparisonStatus, submitComparison } from './compare.js';
 import {
@@ -170,7 +171,7 @@ const server = new McpServer(
   { name: 'bibleskill', version: '0.1.0' },
   {
     instructions:
-      '圣经原文中文翻译工作流：analyze（子句切分）→ translate（按工作目录设定的档位翻译，1 逐字…2 直译…5 意译，见 briefing 的 approach）。每步先调 build_*_briefing，再 submit_*。'
+      '圣经原文中文翻译工作流：outline（按原文列全卷大纲与小标题）→ analyze（子句切分）→ translate（按工作目录设定的档位翻译，1 逐字…2 直译…5 意译，见 briefing 的 approach）。每步先调 build_*_briefing，再 submit_*。'
       + '数据来自 STEPBible（TAHOT/TAGNT）与 Macula；词 id 只用 briefing 里给出的 id。',
   },
 );
@@ -247,6 +248,35 @@ server.registerTool('submit_translation', {
   inputSchema: loose({ range, translations: z.any().optional(), disputes }),
   _meta: EAGER,
 }, async (args) => json(await submitTranslation(getDeps(), resolveRange(args), resolveArray(args, ['translations', 'clauses', 'items']), { disputes: optionalBoolean(args, 'disputes') })));
+
+/** 大纲工具的 range：书卷名为整卷，也可以给经文范围。 */
+function outlineRange(args: Record<string, unknown>): ScriptureRange {
+  const raw = optionalString(args, ['range', 'book', 'passage', 'reference', 'ref']);
+  return resolveRange({ ...args, ...(raw ? { range: resolveRangeText(getDeps().db, raw) } : {}) });
+}
+
+server.registerTool('build_outline_briefing', {
+  description: '大纲任务简报：一段一行原文，用来在翻译之前定大单元和小标题。range 给书卷名（整卷）或经文范围；整卷太长时分成几部分（parts），逐部分取原文、逐部分提交，都列过后再给整卷，返回全部标题供统一。',
+  inputSchema: loose({ range }),
+  annotations: { readOnlyHint: true },
+  _meta: LARGE_RESULT,
+}, async (args) => sections(await buildOutlineBriefing(getDeps(), outlineRange(args))));
+
+server.registerTool('submit_outline', {
+  description: '提交大纲：theme 为本卷主线（一两句，第一次提交必须给；没有主线的写明没有），units 为大单元 [{at, title, summary}]，headings 为小标题 [{at, title}]，at 是 briefing 列出的段首位置，如 16:11、8:1b。patch: true 时只改给出的几条（title 为空串则删去）；不给时整体替换 range 内原有的大纲（用户改过的标题保留），写入 <书名>/outline.json。不改译文。',
+  inputSchema: loose({ range, theme: z.string().optional(), units: z.any().optional(), headings: z.any().optional(), patch: z.any().optional() }),
+}, async (args) => json(await submitOutline(
+  getDeps(), outlineRange(args),
+  (args as Record<string, unknown>).units === undefined ? [] : resolveArray(args, ['units']),
+  (args as Record<string, unknown>).headings === undefined && optionalBoolean(args, 'patch') ? [] : resolveArray(args, ['headings', 'titles']),
+  optionalBoolean(args, 'patch') ?? false,
+  optionalString(args, ['theme'])?.trim() ?? '',
+)));
+
+server.registerTool('apply_outline', {
+  description: '给已有译文换上大纲的小标题，只改标题、不动译文。默认只预览新旧标题，用户同意后传 apply: true 写入。range 给书卷名或经文范围。',
+  inputSchema: loose({ range, apply: z.any().optional() }),
+}, async (args) => json(await applyOutline(getDeps(), outlineRange(args), optionalBoolean(args, 'apply') ?? false)));
 
 server.registerTool('upsert_glossary', {
   description:

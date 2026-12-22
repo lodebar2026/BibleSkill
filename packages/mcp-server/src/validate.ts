@@ -746,7 +746,7 @@ const SENTENCE_END = /[。！？：…—][”’」』）〛\]]*$/;
 
 /**
  * 段首规则。rows 已按节、子句排好；paraTitle 此时是 toParaTitle 的结果（null、"[]" 或标题分段）。
- * 有分段数据时先按数据改写 paraTitle：有标题的段首要有中文标题，无标题的段首存 "[]"，非段首不能给。
+ * 有分段数据时先按数据改写 paraTitle：段首给不给标题由模型按译文的场景定，没给存 "[]"；非段首不能给。
  */
 function checkParagraphs(rowsByVerse: Map<number, ClauseText[]>, paragraphs: Map<string, ParagraphStart> | undefined, fail: (bcv: number, clauseId: string, message: string) => void): void {
   let previous: ClauseText | undefined;
@@ -759,15 +759,11 @@ function checkParagraphs(rowsByVerse: Map<number, ClauseText[]>, paragraphs: Map
       const clauseId = `${row.bcv}${row.sub}`;
       const title = paraTitleText(row.paraTitle);
       if (paragraphs) {
-        const start = paragraphs.get(clauseId);
+        const start = paragraphs.has(clauseId);
         if (!start && title !== undefined) {
           fail(bcv, clauseId, '这里不是段首（段首见 briefing 子句的 paragraph），不要给 paraTitle');
-        } else if (start?.heading && !title) {
-          fail(bcv, clauseId, `段首有小标题「${start.heading}」，paraTitle 给出它的中文译文（简短、不加句号，专名与术语照本段译文）`);
-        } else if (start && !start.heading && title) {
-          fail(bcv, clauseId, '这里分段但没有小标题，不要给 paraTitle');
         }
-        row.paraTitle = !start ? null : start.heading && title ? JSON.stringify([{ text: title }]) : '[]';
+        row.paraTitle = !start ? null : title ? JSON.stringify([{ text: title }]) : '[]';
       }
       if (row.paraTitle !== null) {
         if (row.translationSpan === 0) {
@@ -808,7 +804,7 @@ export type TranslationCheckOptions = { level?: number; itemLevels?: boolean; di
  * - 争议：子句分析为 ambiguous → 必须给 alternatives 并在 note 写主译理由；
  *   options.disputes=false 时不查这几项
  * - 段首（paraTitle 非 null）：不能是 span=0 的子句，前一子句的译文要收住句子；
- *   有分段数据时段首由数据定：有小标题的段首必须给中文 paraTitle，无标题的段首存 "[]"，其他子句不给
+ *   有分段数据时段首由数据定：段首可以给 paraTitle（模型自拟），没给存 "[]"，其他子句不能给
  */
 export function checkTranslations(
   raw: unknown[],

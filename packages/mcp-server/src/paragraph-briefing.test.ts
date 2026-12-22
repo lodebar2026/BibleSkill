@@ -25,7 +25,7 @@ test('分析 briefing：有分段数据时 paragraphStarts 列出节首与节中
     const genesis = await buildAnalysisBriefing(deps, parseScriptureRange('创 42:1-17'));
     assert.ok(Array.isArray(genesis.paragraphStarts));
     const starts = genesis.paragraphStarts as string[];
-    assert.ok(starts.some((line) => /^42:1 节首（新段，小标题「.+」）$/.test(line)), starts.join('\n'));
+    assert.ok(starts.some((line) => line === '42:1 节首（新段）'), starts.join('\n'));
     assert.ok(starts.includes('42:6 节首（新段）'), starts.join('\n'));
     assert.ok(starts.every((line) => line.includes('节首')));
     assert.doesNotMatch(genesis.submit, /标「节中」的段首词/);
@@ -38,7 +38,7 @@ test('分析 briefing：有分段数据时 paragraphStarts 列出节首与节中
     // 节中段首（徒 8:1b）带词 id，提交说明要求它开新子句
     const acts = await buildAnalysisBriefing(deps, parseScriptureRange('徒 8:1-3'));
     const actsStarts = acts.paragraphStarts as string[];
-    assert.ok(actsStarts.some((line) => /^8:1 n44008001008 \S+（节中，新段，小标题「Saul Persecutes the Church」）$/.test(line)), actsStarts.join('\n'));
+    assert.ok(actsStarts.some((line) => /^8:1 n44008001008 \S+（节中，新段）$/.test(line)), actsStarts.join('\n'));
     assert.match(acts.submit, /标「节中」的段首词必须是某个子句的首词/);
   } finally {
     db.close();

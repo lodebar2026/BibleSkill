@@ -859,6 +859,7 @@ export class Runner {
       workdir: this.ws.workdir,
       analyzeSkill: skill('bible-analyze'),
       translateSkill: skill('bible-translate'),
+      outlineSkill: skill('bible-outline'),
       reviewSkill: skill('bible-review'),
       grammar: this.ws.config.grammar ? `## 语法书\n\n${grammarToolHint(this.ws.config.grammar, 'chat')}\n\n` : '',
       review: await this.reviewLines(session),

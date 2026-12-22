@@ -30,6 +30,9 @@ import {
   suppliedNotes,
   parseClauseId,
   parseTokenRange,
+  headingClauses,
+  outlineCovers,
+  paraTitleText,
   paragraphStarts,
   strongMatches,
   type BibleDb,
@@ -44,6 +47,7 @@ import {
   type ClauseText,
   type HistoryOrigin,
   type Literalness,
+  type Outline,
   type ScriptureRange,
   type SeedClause,
   type TermPreference,
@@ -78,6 +82,7 @@ import { collectDisputes } from './disputes.js';
 import { buildLexicalReport, collectLexicalUses } from './lexical-stats.js';
 import { ambiguityHints } from './ambiguity.js';
 import { reviewChapter, verseRanges, type HumanReviewItem, type ReviewIssue } from './review.js';
+import { humanHeadings, outlineContext, settleHeadings } from './outline.js';
 import { analysisPoetryBriefing, chapterContext, submitPoetry, translationPoetryBriefing } from './poetry-briefing.js';
 import { poetryReview, poetryTextIssues } from './poetry-check.js';
 import {
@@ -476,10 +481,9 @@ export function historyLine(distribution: Array<{ zh: string; count: number; exa
   }).join(' / ');
 }
 
-const paragraphLabel = (heading: string | null) => (heading ? `新段，小标题「${heading}」` : '新段');
-
 /**
  * briefing 的 paragraphStarts：本书有分段数据时总是给出（节首、节中的段首都列，分批按它），
+ * 分段数据里的小标题（别的版本、译本所拟）不给模型：标题由模型按自己的译文拟。
  * 范围内没有段首时也给一句说明，免得模型当成没有分段数据、再去取英文译本的分段对比。
  */
 function paragraphStartsBriefing(breaks: ParagraphBreak[] | undefined, verses: Map<number, Token[]>): string[] | string | undefined {
@@ -489,8 +493,8 @@ function paragraphStartsBriefing(breaks: ParagraphBreak[] | undefined, verses: M
     const words = verses.get(item.bcv) ?? [];
     const index = words.findIndex((word) => word.id === item.tokenId);
     return index > 0
-      ? `${verseLabel(item.bcv)} ${item.tokenId} ${words[index].surface}（节中，${paragraphLabel(item.heading)}）`
-      : `${verseLabel(item.bcv)} 节首（${paragraphLabel(item.heading)}）`;
+      ? `${verseLabel(item.bcv)} ${item.tokenId} ${words[index].surface}（节中，新段）`
+      : `${verseLabel(item.bcv)} 节首（新段）`;
   });
 }
 
@@ -567,7 +571,7 @@ export async function submitClauseAnalysis(deps: Deps, range: ScriptureRange, ra
       result.errors.push({
         bcv: item.bcv,
         clauseIds: result.accepted.filter((clause) => parseClauseId(clause.id).bcv === item.bcv).map((clause) => clause.id),
-        messages: [`${item.tokenId} ${word?.surface ?? ''} 是段首词（${paragraphLabel(item.heading)}），要从它开一个新子句`],
+        messages: [`${item.tokenId} ${word?.surface ?? ''} 是段首词，要从它开一个新子句`],
       });
       result.accepted = result.accepted.filter((clause) => parseClauseId(clause.id).bcv !== item.bcv);
     }
@@ -657,6 +661,9 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
   const readings = withDisputes ? readingGroups(clauses) : new Map<string, string[]>();
   const ownWords = clauseWords(clauses, allTokens);
   const paragraphs = paragraphStartsFor(deps, range, clauses);
+  const outline = await deps.store.readOutline(range.bookName);
+  const headings = headingClauses(clauses, outline.headings);
+  const outlined = outlineContext(outline, allTokens);
   const poetry = await translationPoetryBriefing(deps, range, clauses, existingTexts);
   // 同位语从句（单切出来的名词短语，与所配的词同属 Macula 的同位结构）：所配的词可能在范围之外（徒 15:26a 配 25 节）
   const targetOf = (clause: ClauseEntity) => (clause.modifies ? parseTokenRange(clause.modifies)[0] : undefined);
@@ -685,7 +692,7 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
       contentTokens: tokens.filter((token) => isContentWord(token.morph, token.strong)).map((token) => token.id).join(','),
       // 编者判为后加、但印在正文中的经文（双括号）：译文首尾加 〚 〛
       bracketed: tokens.some((token) => token.naBracket) || undefined,
-      paragraph: paragraphs?.has(clause.id) ? (paragraphs.get(clause.id)!.heading ? { heading: paragraphs.get(clause.id)!.heading } : {}) : undefined,
+      paragraph: headings.has(clause.id) ? { heading: headings.get(clause.id)!.title } : paragraphs?.has(clause.id) ? {} : undefined,
       // 子句跨几个诗行：译文用 \n 分成这么多行，在 breakAfter 的词处换行
       lines: poetry.perClause.get(clause.id),
     };
@@ -791,6 +798,8 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
     terms,
     lexiconTool: lexiconToolHint(deps),
     precedingTranslations: preceding.length > 0 ? preceding : undefined,
+    outline: outlined,
+    precedingHeading: outlined ? undefined : precedingHeading(firstChapterTexts, range.startBcv),
     existingTranslations: existingTexts.some((text) => inRange(text.bcv, range))
       ? existingTexts.filter((text) => inRange(text.bcv, range)).map((text) => {
         const supplied = suppliedNotes(parseSegments(text.formatted));
@@ -809,9 +818,39 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
     approach: await approachBriefing(deps),
     style: await styleBriefing(deps, 'translate'),
     submit: `submit_translation：translations（JSON 数组），每个子句一项 {clauseId, span, text, renderings:[{tokens, zh, note?}], alternatives?:[{text, kind, basis}], note?, supplied?:[{text, note}], paraTitle?}；按 approach 的档位翻译；${paragraphs
-      ? '段首由系统按原文分段设定（子句的 paragraph）：带 paragraph.heading 的子句必须给 paraTitle（小标题的中文译文），其余子句不给 paraTitle；段首前一子句的译文要收住句子；'
-      : 'paraTitle 可选，在自然段开头给出段落小标题；'}text 里补出的词用 [ ]（第 4、5 档不用），补词说明写进 supplied；renderings 的 zh 与 at 按去掉 [ ] 的译文算；contentTokens 里的每个实词都要有 rendering${withDisputes ? '；status 为 ambiguous 的子句须给 alternatives 并在 note 写主译理由，有 disputes.textual 的须给 textual alternative 或 note' : ''}。`,
+      ? '段首由系统按分段数据设定（带 paragraph 的子句），只有它们能给 paraTitle；段首前一子句的译文要收住句子；'
+      : 'paraTitle 给在自然段开头；'}${outlined
+      ? '小标题照大纲（paragraph.heading），不写 paraTitle 就自动用它，只有用词与译文对不上时才给改过的；'
+      : '还没有大纲：译完后按自己的译文给每个新场景、新话题的段首拟小标题，写进 paraTitle，与译文同次提交；'}text 里补出的词用 [ ]（第 4、5 档不用），补词说明写进 supplied；renderings 的 zh 与 at 按去掉 [ ] 的译文算；contentTokens 里的每个实词都要有 rendering${withDisputes ? '；status 为 ambiguous 的子句须给 alternatives 并在 note 写主译理由，有 disputes.textual 的须给 textual alternative 或 note' : ''}。`,
   };
+}
+
+/** 本章里范围之前最近的一个小标题（「8:1b 教会遭迫害」）：模型据此判断开头是接着上一个场景还是新场景。 */
+function precedingHeading(texts: ClauseText[], startBcv: number): string | undefined {
+  const last = texts.filter((text) => text.bcv < startBcv && paraTitleText(text.paraTitle)).at(-1);
+  return last && `${verseLabel(last.bcv)}${last.sub} ${paraTitleText(last.paraTitle)}`;
+}
+
+/**
+ * 重提已有译文时没带小标题：这次提交一个标题都没给，就沿用原来存的（只改一两节时标题不会丢）；
+ * 给了任何一个，算是重拟这一段的标题，不沿用。paraTitle 写空串 = 明确去掉。只管有分段数据的书卷；人工编辑不走这里。
+ * 返回沿用了标题的子句。
+ */
+export function keepHeadings(rows: ClauseText[], raw: unknown[], stored: ClauseText[]): string[] {
+  const given = new Map((raw as Array<{ clauseId?: string; paraTitle?: string | null }>).map((item) => [item.clauseId, item.paraTitle ?? null]));
+  if ([...given.values()].some((title) => title !== null && paraTitleText(title))) {
+    return [];
+  }
+  const titles = new Map(stored.map((text) => [`${text.bcv}${text.sub}`, text.paraTitle]));
+  return rows.flatMap((row) => {
+    const id = `${row.bcv}${row.sub}`;
+    const old = titles.get(id) ?? null;
+    if (row.paraTitle === null || paraTitleText(row.paraTitle) || given.get(id) !== null || !paraTitleText(old)) {
+      return [];
+    }
+    row.paraTitle = old;
+    return [id];
+  });
 }
 
 /** 跨节合译：开头是 span=0 的节 → 上一节（它的末句并进了这一节）。 */
@@ -937,6 +976,26 @@ export async function submitTranslation(deps: Deps, range: ScriptureRange, raw: 
     }
   }
   const toWrite = structural.accepted.filter((text) => !blocked.has(text.bcv));
+  let headingHint: string | undefined;
+  const stored = (await Promise.all(chapters.map((chapter) => deps.store.readClauseTexts(range.bookName, chapter)))).flat();
+  const entities = [...clausesByVerse.values()].flat();
+  const outline = await deps.store.readOutline(range.bookName);
+  let nextOutline: Outline | null = null;
+  if (options.origin === 'human') {
+    nextOutline = humanHeadings(outline, entities, stored, toWrite);
+  } else if (toWrite.some((text) => outlineCovers(outline, text.bcv))) {
+    const settled = settleHeadings(outline, entities, toWrite);
+    nextOutline = settled.outline;
+    headingHint = settled.notes.length > 0 ? settled.notes.join('；') : undefined;
+  } else if (paragraphs) {
+    const kept = keepHeadings(toWrite, raw, stored);
+    const starts = toWrite.filter((text) => text.paraTitle !== null);
+    if (kept.length > 0) {
+      headingHint = `没有给小标题，沿用原有的：${kept.join('、')}。译文改动使标题不合适时，重提这一节并给 paraTitle（空串 = 去掉）`;
+    } else if (starts.length > 0 && !(raw as Array<{ paraTitle?: unknown }>).some((item) => typeof item.paraTitle === 'string') && !structural.accepted.some((text) => paraTitleText(text.paraTitle))) {
+      headingHint = `这次提交有段首（${starts.map((text) => `${text.bcv}${text.sub}`).join('、')}），但没有给小标题。其中有新场景、新话题的，补上 paraTitle 整节重提；都接着前面的场景就不用补`;
+    }
+  }
   const written: string[] = [];
   for (const chapter of chapters) {
     const rows = toWrite.filter((text) => chapterFromBcv(text.bcv) === chapter);
@@ -946,12 +1005,17 @@ export async function submitTranslation(deps: Deps, range: ScriptureRange, raw: 
       written.push(...[...versesInChapter].map(verseLabel));
     }
   }
+  // 译文写成功了才改大纲
+  if (nextOutline) {
+    await deps.store.writeOutline(range.bookName, nextOutline);
+  }
   return {
     writtenVerses: written,
     errors: structural.errors.map((error) => ({ verse: verseLabel(error.bcv), clauseIds: error.clauseIds, messages: error.messages })),
     consistency: consistency.length > 0 ? consistency : undefined,
     readingWarnings: structural.readingWarnings.length > 0 ? structural.readingWarnings : undefined,
     poetryHints: poetryHints.length > 0 ? poetryHints : undefined,
+    headingHint,
     next: structural.errors.length + blocked.size > 0
       ? `未写入的节：${unwrittenLabel(structural.errors.map((error) => error.bcv), blocked)}。按 errors 修正；consistency 中的用词要么统一为既有/术语表译法，要么在该 rendering 写 note 说明理由。`
         + '这些节全部改好后放在**一次** submit_translation 里整节重提（range 取它们的首尾即可，已写入的节不必重提），不要一节提交一次'

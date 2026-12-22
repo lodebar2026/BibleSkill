@@ -4,7 +4,8 @@
 
 - 改子句切分、挂接、逻辑关系、主线、复核状态 → 按 bible-analyze skill（{{analyzeSkill}}）的做法：build_analysis_briefing 取本范围 → 整节改好后 submit_clause_analysis。
 - 改诗行、平行对应、诗节、修辞手法、新约引用旧约 → 按 bible-analyze skill 里 references/poetry-genre.md 的「分析」：build_analysis_briefing 取本范围（看 poetry.existing）→ submit_clause_analysis 交完整的 poetry（clauses 给空数组），它整体替换本范围原有的诗歌结构。
-- 改译文、补词、用词、段落标题 → 按 bible-translate skill（{{translateSkill}}）的做法：build_translation_briefing → 整节 submit_translation。
+- 改译文、补词、用词、某一处的段落标题 → 按 bible-translate skill（{{translateSkill}}）的做法：build_translation_briefing → 整节 submit_translation。
+- 列全卷大纲、统一定或重拟小标题 → 按 bible-outline skill（{{outlineSkill}}）的做法：build_outline_briefing 给书卷名 → submit_outline → apply_outline 预览，用户同意后才写入。这一项范围是整卷，不受上面 {{range}} 与下面“不要改别的章”的限制。
 - 提交（submit_clause_analysis、submit_translation）一次只发一个，等它返回再发下一个；改几处时按经文顺序依次提交，不要在同一轮里并行提交（后一次的用词统一要对照前一次刚写入的译法，并行提交还会让接口整轮报错）。
 - 问某个词在别处怎么译、统一了没有 → consistency_report 给这个词的 tokenId（只返回这个词的各处译法与术语偏好），不要取整卷报告；要统一时写术语表（upsert_glossary），逐节改用 submit_translation 或先预览 replace_rendering。
 - 待复核、审校 → 按 bible-review skill（{{reviewSkill}}）。

@@ -17,10 +17,16 @@ import type { ModelSpec } from './config.js';
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
 export type SkillTask = 'analyze' | 'translate' | 'compare';
-export const TASK_SKILLS: Record<SkillTask, string> = { analyze: 'bible-analyze', translate: 'bible-translate', compare: 'bible-compare' };
+/** 命令行另有 outline（整卷列大纲，不分块）；编辑器的译读只有上面三种。 */
+export type AgentTask = SkillTask | 'outline';
+export const TASK_SKILLS: Record<AgentTask, string> = { outline: 'bible-outline', analyze: 'bible-analyze', translate: 'bible-translate', compare: 'bible-compare' };
 
 /** 译读一步的请求：范围、是否标出争议。 */
-export function taskAsk(task: SkillTask, range: string, disputes = false): string {
+export function taskAsk(task: AgentTask, range: string, disputes = false): string {
+  if (task === 'outline') {
+    // 没有人在旁边确认：已有译文的标题只预览，不写入
+    return `列大纲 ${range}：按原文通读、先定主线、再按主线定大单元与小标题、submit_outline 提交。只做这个范围，提交后就结束，不要 apply_outline。`;
+  }
   const disputesAsk = disputes ? '，并标出解经争议（briefing 与提交都传 disputes: true）' : '';
   if (task === 'compare') {
     // 译读里没有人在旁边确认：只对照、提交清单，不重译
@@ -32,13 +38,17 @@ export function taskAsk(task: SkillTask, range: string, disputes = false): strin
     : `翻译 ${range}${disputesAsk}。译文已写入、界面会显示，收尾时不要再贴出译文（跳过展示译文那一步）：用一段话总结${disputes ? '争议与' : ''}取舍，新增术语、带 note 的用词偏离各用一行列出（词与译法即可）。`;
 }
 
+/** 分部分列完后的最后一轮：只看全部标题，不重读原文。 */
+export const outlineUnifyAsk = (book: string) => `统一 ${book} 的大纲：各部分已分别列好。build_outline_briefing 给整卷取全部大单元与标题，按 outline-task.md「统一全卷」检查，要改的几条用 submit_outline 的 patch: true 提交；都合适就不改。不要重读原文，不要 apply_outline。最后用一段话说明改了什么。`;
+
 /** SKILL.md 去掉 frontmatter：claude 不加载 skill 列表，直接把它作提示词，也省一轮 Skill 调用。 */
 const skillBody = (dir: string) => readFileSync(path.join(dir, 'SKILL.md'), 'utf8').replace(/^---\n[\s\S]*?\n---\n/, '').trim();
 
 /** 各任务「开始前先读」、与这一块经文无关的 references（旧约分析另加句型说明）。按需读的（诗歌、争议）不在这里。 */
-export function taskReferences(task: SkillTask, isOT: boolean): string[] {
+export function taskReferences(task: AgentTask, isOT: boolean): string[] {
   if (task === 'analyze') return ['principles.md', 'analyze-task.md', ...(isOT ? ['clause-type-guidance-hebrew.md'] : [])];
   if (task === 'translate') return ['principles.md', 'literalness.md', 'translate-task.md'];
+  if (task === 'outline') return ['outline-task.md'];
   return ['compare-task.md', 'principles.md'];
 }
 
@@ -48,7 +58,7 @@ export function taskReferences(task: SkillTask, isOT: boolean): string[] {
  * 系统提示在缓存前缀里、与范围无关：同一本书连着做几块时，后面几块直接读缓存（约 0.1 倍），
  * 不像让模型自己 Read 那样每个会话重新写入缓存（1.25 倍），也省掉读文件那一轮。
  */
-export function skillMessages(workdir: string, task: SkillTask, ask: string, isOT: boolean, skillsRoot = '.claude/skills'): { system: string; prompt: string } {
+export function skillMessages(workdir: string, task: AgentTask, ask: string, isOT: boolean, skillsRoot = '.claude/skills'): { system: string; prompt: string } {
   const dir = path.join(workdir, skillsRoot, TASK_SKILLS[task]);
   const files = taskReferences(task, isOT).filter((file) => existsSync(path.join(dir, 'references', file)));
   const attached = files.map((file) => `<reference path="references/${file}">\n${readFileSync(path.join(dir, 'references', file), 'utf8').trim()}\n</reference>`);

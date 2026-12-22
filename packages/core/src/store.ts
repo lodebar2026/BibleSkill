@@ -33,6 +33,7 @@ import {
   normalizeSenseKey,
 } from './schemas.js';
 import { frameParts } from './frame.js';
+import { OutlineSchema, emptyOutline, type Outline } from './outline.js';
 
 export class ConflictError extends Error {
   constructor(message: string, readonly conflictKeys: string[]) {
@@ -340,6 +341,33 @@ export class WorkFileStore {
       }
       return result.data;
     });
+  }
+
+  private outlineFile(bookName: string): string {
+    return path.join(this.projectRoot, bookName, 'outline.json');
+  }
+
+  /** 一卷的大纲与小标题（<书名>/outline.json）；没列过时为空。 */
+  async readOutline(bookName: string): Promise<Outline> {
+    const filePath = this.outlineFile(bookName);
+    const raw = await readOptional(filePath);
+    if (raw === null) {
+      return emptyOutline();
+    }
+    const result = OutlineSchema.safeParse(JSON.parse(raw));
+    if (!result.success) {
+      throw new Error(`${filePath} 格式不对: ${z.prettifyError(result.error)}`);
+    }
+    return result.data;
+  }
+
+  async writeOutline(bookName: string, outline: Outline): Promise<Outline> {
+    const filePath = this.outlineFile(bookName);
+    const next = OutlineSchema.parse(outline);
+    const exists = (await readOptional(filePath)) !== null;
+    next.version = exists ? nextVersion(await this.readOutline(bookName), next) : 0;
+    await atomicWrite(filePath, next);
+    return next;
   }
 
   readGlossary(): Promise<GlossaryEntry[]> {

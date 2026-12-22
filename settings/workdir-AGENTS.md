@@ -6,6 +6,7 @@
 
 | 用户说 | 使用的 skill |
 |---|---|
+| 列大纲 / 定小标题 / 重拟标题（整卷，翻译之前做） | `bible-outline` |
 | 分析 / 切分 / 断句 某段经文 | `bible-analyze` |
 | 翻译 / 直译 / 意译 某段经文 | `bible-translate` |
 | 检查用词统一、一词多译、整理术语表 | `bible-consistency` |
@@ -34,6 +35,7 @@ rules.json                  积累的分析/翻译规则（可手工维护）
 style.md                    翻译档位 literalness、争议开关 disputes 与个人风格（可手工维护）
 terms.yaml                  术语偏好（偏好级，可手工维护，可写注释）
 morph-overrides.json        词法覆盖：按词 id 改数据库的词法标注（pnpm morph 维护）
+<书名>/outline.json                按原文定的大单元与小标题（submit_outline 写入）
 <书名>/chNN/history.jsonl          译文修改历史（自动记录）
 <书名>/chNN/clause_entities.json   子句分析
 <书名>/chNN/clauses.json           译文与实词译法对照

@@ -754,6 +754,41 @@ test('引语：徒 15:15b καθὼς γέγραπται 后是逗号，指向 �
   assert.equal(wire('44007018d'), '引语');
 });
 
+test('引语：徒 18:27c ἔγραψαν 下的状语分词 27b、不定式 27d 不是引语，27d 是「宾语」', () => {
+  const surfaces: Array<[string, string, string]> = [
+    ['προτρεψάμενοι', 'V-AMP-NPM', 'G4389'], ['οἱ', 'T-NPM', 'G3588'], ['ἀδελφοὶ', 'N-NPM', 'G0080'], ['ἔγραψαν', 'V-2AAI-3P', 'G1125'],
+    ['τοῖς', 'T-DPM', 'G3588'], ['μαθηταῖς', 'N-DPM', 'G3101'], ['ἀποδέξασθαι', 'V-ADN', 'G0588'], ['αὐτόν', 'P-ASM', 'G0846'],
+  ];
+  const tokens = surfaces.map(([surface, morph, strong], i) => token(i + 1, surface, morph, { strong }));
+  const wrote = node(1, 'cl', null, 'ClCl');
+  const welcome = node(2, 'cl', 'o', 'V-O');
+  const syntax = syntaxOf([[1, 'v', [wrote]], [4, 'v', [wrote]], [7, 'v', [wrote, welcome]], [8, 'o', [wrote, welcome]]]);
+  const data = buildDiagram({ title: '', isOT: false, tokens, morphExpansion: () => null, syntax, texts: [], clauses: [
+    clause('44007018a', 1, 1, { parentId: '44007018b', modifies: 'n44007018004', verbRange: 'n44007018001' }),
+    clause('44007018b', 2, 6, { verbRange: 'n44007018004', subjectRange: 'n44007018002-n44007018003' }),
+    clause('44007018c', 7, 8, { parentId: '44007018b', modifies: 'n44007018004', verbRange: 'n44007018007' }),
+  ] });
+  const wire = (id: string) => data.clauses.find((item) => item.id === id)!.wireLabel;
+  assert.equal(wire('44007018a'), null);
+  assert.equal(wire('44007018c'), '宾语');
+});
+
+test('引语：徒 15:23a γράψαντες διὰ χειρὸς αὐτῶν· 后的书信有引语起点，23b 与同挂 γράψαντες 的 25a 都标「引语」', () => {
+  const surfaces: Array<[string, string, string]> = [
+    ['γράψαντες', 'V-AAP-NPM', 'G1125'], ['διὰ', 'PREP', 'G1223'], ['χειρὸς', 'N-GSF', 'G5495'], ['αὐτῶν', 'P-GPM', 'G0846'],
+    ['οἱ', 'T-NPM', 'G3588'], ['ἀπόστολοι', 'N-NPM', 'G0652'], ['ἔδοξεν', 'V-AAI-3S', 'G1380'], ['ἡμῖν', 'P-1DP', 'G1473'],
+  ];
+  const tokens = surfaces.map(([surface, morph, strong], i) => token(i + 1, surface, morph, { strong, speechStart: i === 4 }));
+  const data = buildDiagram({ title: '', isOT: false, tokens, morphExpansion: () => null, texts: [], clauses: [
+    clause('44007018a', 1, 4, { verbRange: 'n44007018001' }),
+    clause('44007018b', 5, 6, { parentId: '44007018a', modifies: 'n44007018001' }),
+    clause('44007018c', 7, 8, { parentId: '44007018a', modifies: 'n44007018001', verbRange: 'n44007018007' }),
+  ] });
+  const wire = (id: string) => data.clauses.find((item) => item.id === id)!.wireLabel;
+  assert.equal(wire('44007018b'), '引语');
+  assert.equal(wire('44007018c'), '引语');
+});
+
 test('引语：徒 15:13c λέγων 后 THGNT 是逗号，校勘本标的引语起点（speechStart）照样引出引语，13d 与同挂 λέγων 的 14a 都标「引语」', () => {
   const surfaces: Array<[string, string, string]> = [
     ['ἀπεκρίθη', 'V-ADI-3S', 'G0611'], ['Ἰάκωβος', 'N-NSM-P', 'G2385'], ['λέγων,', 'V-PAP-NSM', 'G3004'],

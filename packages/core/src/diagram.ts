@@ -1265,13 +1265,17 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     // 只指那个冠词才算：指向整个母句（冠词连 δέ）的是叙述者对这句话的说明，不是那人说的话（徒 17:18f ὅτι… 解释 18d οἱ δέ 为何这样说）
     const speakerOnly = !isOT && target !== undefined && targetWordIds.every((id) => tokenById.get(id)?.morph.startsWith('T-'))
       && parentWords.every((word) => word.morph.startsWith('T-') || isConjunction(word, isOT));
-    // 指向 γράφω 的是所引的经文（徒 15:15b καθὼς γέγραπται 下的 16a–17c）；THGNT 在 γέγραπται 后常是逗号，不看标点
-    const scripture = target !== undefined && /^G1125/.test(target.strong);
+    // 指向 γέγραπται、γεγραμμένον（γράφω 完成时被动）的是所引的经文（徒 15:15b καθὼς γέγραπται 下的 16a–17c）；THGNT 在 γέγραπται 后常是逗号，不看标点。
+    // γράφω 的其他形式说的是写信这件事，挂在下面的可以是状语分词（18:27b προτρεψάμενοι）、不定式（27d ἀποδέξασθαι），
+    // 要有引语起点才算引语（15:23a γράψαντες… 后的书信），见下
+    const writing = target !== undefined && /^G1125/.test(target.strong);
+    const scripture = writing && /^V-2?RP/.test(target.morph);
     // 校勘本标的引语起点（speechStart：NA28 上点、UBS5 首词大写）与上点同样算引出引语；THGNT 在 λέγων 后常是逗号（徒 15:13d ἄνδρες ἀδελφοί）
     const opened = before !== undefined && (/[\u00b7\u0387:]\s*$/.test(before.surface + before.after) || tokenById.get(clause.firstWordId)?.speechStart === true);
     const quote = !(lead && /^R-/.test(lead.morph)) && (speakerOnly || scripture || opened
       && (argument === 'o' || argument === 'o2' || targetWordIds.includes(before!.id)
         // 指向说话动词、说话人排在动词后面的（徒 10:19b εἶπεν αὐτῷ τὸ πνεῦμα· 后的 19c–20b）
+        || writing
         || targetWordIds.some((id) => SPEECH.test(tokenById.get(id)?.strong ?? ''))));
     // 旧约：挂在 אמר、דבר 下的是话语内容（创 30:31c וַיֹּאמֶר יַעֲקֹב 下的 31d–33d）；关系从句、只有说话动词的 לֵאמֹר 框架不算
     const otQuote = isOT && target !== undefined && SPEECH_OT.test(target.strong) && !(lead && /^[HA]Tr/.test(lead.morph))

@@ -4,6 +4,7 @@
  * 选中子句（点结构图的框、在别的页选中）引用这个子句（quoteClause）。词与整节作为选中的文字发出（只回答、不改），
  * 子句作为针对的子句发出（照常可改）。结构图上右键一个词还有「问 AI 这个词…」（menu.ts 调 askWords，切到「对话」页）。
  * - 问 AI：把这段引用交给「对话」页（chat.ts 取 pendingQuote），模型带着它回答。
+ *   换上了别的译本时（read-version.ts）引用带译本名，译文侧不给「改译」。
  * - 改译：就地写新译法，发 reviseWord 编辑，正文与用词对照一起改（@bs/core/revise）。整节只给「问 AI」。
  * - 查词（原文侧）：选区里的第一个词交给「词典」页（panels/lexicon.ts）。
  */
@@ -12,10 +13,11 @@ import { locateText, locateWords, type Revision } from '@bs/core/revise';
 import { $, $$, chapterOfBcv, clauseLabel, esc, toast } from './dom.js';
 import { edit } from './edit.js';
 import { rowOf } from './panels/translation.js';
+import { shownVersion } from './read-version.js';
 import { state } from './state.js';
 import { showTab } from './tabs.js';
 
-export type Quote = { side: 'source' | 'translation'; text: string; startBcv: number; endBcv: number; wordIds?: string[]; row?: string; at?: number };
+export type Quote = { side: 'source' | 'translation'; text: string; startBcv: number; endBcv: number; wordIds?: string[]; row?: string; at?: number; version?: string };
 
 let pending: Quote | null = null;
 /** 没有选中的文字时引用选中的子句；点 × 后不引用，到下次点词、节号或选子句为止。 */
@@ -57,12 +59,12 @@ export function quoteClause(): void {
 }
 
 /** 引用的显示：「15:1 原文「κατελθόντες」」，跨节写「15:1–2」。 */
-export function quoteLabel(quote: Pick<Quote, 'side' | 'text' | 'startBcv' | 'endBcv'>, max = 40): string {
+export function quoteLabel(quote: Pick<Quote, 'side' | 'text' | 'startBcv' | 'endBcv' | 'version'>, max = 40): string {
   const ref = (bcv: number) => `${chapterOfBcv(bcv)}:${bcv % 1000}`;
   const range = quote.startBcv === quote.endBcv ? ref(quote.startBcv)
     : chapterOfBcv(quote.startBcv) === chapterOfBcv(quote.endBcv) ? `${ref(quote.startBcv)}–${quote.endBcv % 1000}` : `${ref(quote.startBcv)}–${ref(quote.endBcv)}`;
   const text = quote.text.length > max ? `${quote.text.slice(0, max)}…` : quote.text;
-  return `${range} ${quote.side === 'source' ? '原文' : '译文'}「${text}」`;
+  return `${range} ${quote.side === 'source' ? '原文' : quote.version ?? '译文'}「${text}」`;
 }
 
 const elementOf = (node: Node) => (node instanceof Element ? node : node.parentElement);
@@ -135,6 +137,7 @@ function readSelection(): Quote | null {
   const sameRow = piece && endPiece && piece.getAttribute('data-row') === endPiece.getAttribute('data-row');
   return {
     side: 'translation', text, startBcv, endBcv,
+    ...(shownVersion() ? { version: shownVersion()! } : {}),
     ...(piece && sameRow ? { row: piece.getAttribute('data-row')!, at: Number(piece.getAttribute('data-at')) + offsetIn(piece, range) } : {}),
   };
 }
@@ -187,7 +190,7 @@ function showButtons(quote: Quote, wholeVerse: boolean): void {
   shown = { quote, wholeVerse };
   const el = bar();
   const lookup = quote.side === 'source' && !wholeVerse ? '<button type="button" data-act="lookup">查词</button>' : '';
-  el.innerHTML = `<button type="button" data-act="ask">问 AI</button>${wholeVerse ? '' : '<button type="button" data-act="revise">改译</button>'}${lookup}`;
+  el.innerHTML = `<button type="button" data-act="ask">问 AI</button>${wholeVerse || quote.version ? '' : '<button type="button" data-act="revise">改译</button>'}${lookup}`;
   el.hidden = false;
   place();
 }

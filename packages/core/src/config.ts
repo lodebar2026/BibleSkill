@@ -43,6 +43,11 @@ export type ComparisonTool = {
   calls: Array<{ tool: string; args?: Record<string, unknown>; testament?: 'ot' | 'nt' }>;
   /** 界面里各译本的先后（version 码）：列出的按此顺序排在前面，没列出的按调用先后排在后面。 */
   order?: string[];
+  /**
+   * 整章取译本的工具（同一个 server），对照阅读里换译本用；没有就不能换（不逐节去凑一章）。
+   * 每次的参数是 calls 里那一次的 args，加上这里的 args 与 { startBcv, endBcv, versions? }（一章之内，真实的首末节）；返回见 ChapterEntry。
+   */
+  chapter?: { tool: string; args?: Record<string, unknown> };
 };
 
 /**

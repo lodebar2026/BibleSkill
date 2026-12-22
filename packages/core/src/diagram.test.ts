@@ -1003,6 +1003,11 @@ test('段落：节中段首（18b 起新段、带标题）——子句带 paragr
     { title: null, wordId: 'n44007018001', at: 0 },
     { title: '新王', wordId: 'n44007018008', at: 5 }, // 18a 译文按词级对照切开、带句末注标，占五段
   ]);
+  // 原文有自己的分段数据时按它，不跟译文的段首走；没有时不给 sourceStarts
+  assert.equal(data.verses[0].sourceStarts, undefined);
+  const own = buildDiagram({ title: '使徒行传 7:18', isOT: false, clauses: CLAUSES, texts, tokens: TOKENS, morphExpansion: () => null, sourceStarts: ['n44007018001'] });
+  assert.deepEqual(own.verses[0].sourceStarts, ['n44007018001']);
+  assert.deepEqual(own.verses[0].paragraphs, data.verses[0].paragraphs);
   assert.deepEqual(build().verses[0].paragraphs, []);
   assert.equal(build().clauses[0].paragraph, null);
 });

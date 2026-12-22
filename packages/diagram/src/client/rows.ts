@@ -1,12 +1,12 @@
 /**
- * 逐节上下对照：每节一组，上面原文、下面译文；段前小标题单占一行，段首的节上方多留空。
+ * 逐节上下对照：每节一组，上面原文、下面译文；段前小标题单占一行，原文段首的节上方多留空。
  * 合译跨节、后几节没有自己的译文时（徒 15:17-18），这几节并成一组：原文照旧逐节一行、各标各的节号，下面合并的译文标「17-18」。
  * 静态页不显示（.rows 默认隐藏），编辑器的对照阅读选「逐节」时显示。
  */
 import { createFlow, linesByWord, writeTranslation } from './cite.js';
 import { $, esc, zh } from './dom.js';
 import { D } from './model.js';
-import { appendWord, poemTranslation, poetryLines, verseLabel } from './text.js';
+import { appendWord, poemTranslation, poetryLines, sourceStarts, verseLabel } from './text.js';
 
 export function renderRows(): void {
   const rows = $('#rows');
@@ -22,7 +22,7 @@ export function renderRows(): void {
       const cite = citeAt.get(id);
       if (cite) flow.mark(cite);
       if (index === 0) flow.el.insertAdjacentHTML('beforeend', `<span class="vn" data-bcv="${verse.bcv}">${verse.verse}</span>`);
-      if (index > 0 && lineStarts.has(id)) source.insertAdjacentHTML('beforeend', '<br><span class="cl later"></span>');
+      if (index > 0 && lineStarts.has(id)) source.insertAdjacentHTML('beforeend', '<br><span class="cl"></span>');
       appendWord(flow.el, id);
     });
     return source;
@@ -39,7 +39,7 @@ export function renderRows(): void {
       if (item.title) rows.insertAdjacentHTML('beforeend', `<div class="ptitle">${esc(item.title)}</div>`);
     }
     const row = document.createElement('div');
-    row.className = `vrow${breaks.some((item) => item.wordId === verse.wordIds[0]) ? ' pstart' : ''}`;
+    row.className = `vrow${sourceStarts(verse).includes(verse.wordIds[0]) ? ' pstart' : ''}`;
     row.dataset.bcv = String(verse.bcv);
     row.append(sourceLine(verse));
     group = null;

@@ -1,5 +1,6 @@
 /**
  * 页首的原文与译文：按段落分成 <p>，段前有小标题时译文里加标题；段首可在节中。
+ * 两边各分各的段：原文按分段数据（sourceStarts），译文按译文行的段首。
  * 另画一份逐节上下对照（rows.ts），默认不显示，编辑器的对照阅读可切过去。
  */
 import { createFlow, linesByWord } from './cite.js';
@@ -39,6 +40,9 @@ export function verseLabel(verse: Verse): string {
   const prefix = chapter(verse.through) === chapter(verse.bcv) ? '' : `${chapter(verse.through)}:`;
   return `${verse.verse}-${prefix}${verse.through % 1000}`;
 }
+/** 原文的段首词：分段数据给的；没有分段数据时退回译文行的段首。 */
+export const sourceStarts = (verse: Verse): string[] => verse.sourceStarts ?? (verse.paragraphs ?? []).map((item) => item.wordId);
+
 type Colons = Map<number, NonNullable<typeof D.poetry>['colons']>;
 const plain = (parts: ZhText) => parts.map((part) => part.text).join('');
 
@@ -102,7 +106,7 @@ export function poemTranslation(translation: ZhText, lines: Array<{ zh: ZhText }
   if (lines.length <= 1 || !lines.every((colon) => colon.zh.length > 0)) {
     return null;
   }
-  return frame(translation, lines) + lines.map((colon, i) => `${i > 0 ? '<br><span class="cl later"></span>' : ''}${zh(colon.zh)}`).join('');
+  return frame(translation, lines) + lines.map((colon, i) => `${i > 0 ? '<br><span class="cl"></span>' : ''}${zh(colon.zh)}`).join('');
 }
 
 /** 诗前引出它的叙事（「拉麦对他两个妻子说：」）：节译文去掉诗行部分剩下的开头，单占一行；对不上时不显示。 */
@@ -119,7 +123,7 @@ function frame(translation: ZhText, lines: Array<{ zh: ZhText }>): string {
     head.push({ ...part, text: part.text.slice(0, left) });
     left -= part.text.length;
   }
-  return `${zh(head)}<br><span class="cl later"></span>`;
+  return `${zh(head)}<br><span class="cl"></span>`;
 }
 
 export function renderText(): void {
@@ -130,14 +134,14 @@ export function renderText(): void {
   // 新约引诗（cite.ts）：写进当前段，开了引诗行就写进那一行
   const sourceFlow = createFlow(() => source.el);
   const targetFlow = createFlow(() => target.el);
-  // 诗：原文每个诗行另起一行（节内后几行缩进），译文按诗行的中文分行
+  // 诗：原文每个诗行另起一行，译文按诗行的中文分行，都顶格不缩进
   const { colons, lineStarts } = poetryLines();
   for (const verse of D.verses) {
     const breaks = verse.paragraphs ?? [];
-    const breakAt = new Map(breaks.map((item) => [item.wordId, item]));
+    const starts = new Set(sourceStarts(verse));
     const citeAt = linesByWord(verse);
     verse.wordIds.forEach((id, index) => {
-      if (breakAt.has(id)) {
+      if (starts.has(id)) {
         source.start(null);
       }
       const cite = citeAt.get(id);
@@ -145,7 +149,7 @@ export function renderText(): void {
         sourceFlow.mark(cite);
       }
       if (lineStarts.has(id) && source.el.childNodes.length > 0) {
-        source.el.insertAdjacentHTML('beforeend', `<br><span class="cl${index > 0 ? ' later' : ''}"></span>`);
+        source.el.insertAdjacentHTML('beforeend', '<br><span class="cl"></span>');
       }
       if (index === 0) {
         sourceFlow.el.insertAdjacentHTML('beforeend', `<span class="vn" data-bcv="${verse.bcv}">${verse.verse}</span>`);
@@ -161,6 +165,7 @@ export function renderText(): void {
       const title = breaks.find((item) => item.at === 0);
       if (title) {
         target.start(title.title);
+        target.el.classList.add('lines');
       } else if (target.el.childNodes.length > 0) {
         target.el.insertAdjacentHTML('beforeend', '<br>');
       }

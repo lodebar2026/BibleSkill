@@ -13,6 +13,8 @@ export type ServerState = {
   models: { analyze: string; translate: string; compare: string; chat: string } | null;
   comparison: {
     configured: boolean; calls: number; order: string[];
+    /** 能整章取译本：对照阅读里可以换译本。 */
+    chapter: boolean;
     /** 对照纠错的参照：参照项目名、要比较的译本代码（config.json 的 reference）。 */
     reference: { projects: Array<{ name: string; label?: string }>; versions: string[] };
   } | null;

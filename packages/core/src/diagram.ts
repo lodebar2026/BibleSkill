@@ -294,8 +294,9 @@ export type DiagramText = Array<{
 }>;
 
 /**
- * 一节的原文与译文。paragraphs：本节里的段首（可在节中）：wordId 为段首子句的首词（原文从这里断段），
+ * 一节的原文与译文。paragraphs：本节译文的段首（可在节中）：wordId 为段首子句的首词，
  * at 为译文从 translation 的第几段起属于新段。
+ * sourceStarts：原文自己的段首词（分段数据），原文只按它断段、不跟译文走；这卷书没有分段数据时不给，原文才退回 paragraphs 的 wordId。
  * through：合译跨到后面的节、那几节自己没有译文时（徒 15:17c–18a，18 节整节并进 17 节），译文译到的最后一节的 bcv；
  * 阅读时把这几节并成一组，标「17-18」。
  * lines：新约引诗的排法（diagram-cite.ts），没有引诗时不给。
@@ -306,6 +307,7 @@ export type DiagramVerse = {
   wordIds: string[];
   translation: DiagramText;
   paragraphs: Array<DiagramParagraph & { wordId: string; at: number }>;
+  sourceStarts?: string[];
   through?: number;
   lines?: DiagramVerseLine[];
 };
@@ -485,6 +487,8 @@ export type DiagramInput = {
   alignments?: Map<string, WordCell[]>;
   /** 新约引诗的排法（db.verseLinesInRange）。 */
   verseLines?: VerseLine[];
+  /** 原文的段首词（db.paragraphsInRange）；这卷书没有分段数据时不给。 */
+  sourceStarts?: string[];
 };
 
 const KIND_ZH: Record<string, string> = { textual: '异文', punctuation: '断句', syntax: '句法', lexical: '词义', other: '其他' };
@@ -1478,12 +1482,13 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
   }
 
   const verses: DiagramVerse[] = [];
+  const sourceStarts = input.sourceStarts && new Set(input.sourceStarts);
   for (const token of tokens) {
     let verse = verses.at(-1);
     if (!verse || verse.bcv !== token.bcv) {
       const texts = input.texts.filter((text) => text.bcv === token.bcv && text.translationSpan > 0)
         .sort((a, b) => a.sub.length - b.sub.length || a.sub.localeCompare(b.sub));
-      verse = { bcv: token.bcv, verse: token.bcv % 1000, wordIds: [], translation: [], paragraphs: [] };
+      verse = { bcv: token.bcv, verse: token.bcv % 1000, wordIds: [], translation: [], paragraphs: [], ...(sourceStarts ? { sourceStarts: [] } : {}) };
       for (const text of texts) {
         const title = paraTitleText(text.paraTitle);
         const clause = input.clauses.find((item) => item.id === `${text.bcv}${text.sub}`);
@@ -1495,6 +1500,7 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
       verses.push(verse);
     }
     verse.wordIds.push(token.id);
+    if (sourceStarts?.has(token.id)) verse.sourceStarts!.push(token.id);
   }
   if (input.verseLines?.length) {
     const order = new Map(tokens.map((token, index) => [token.id, index]));
@@ -1618,6 +1624,7 @@ export async function loadDiagram(db: BibleDb, store: WorkFileStore, range: Scri
     morphExpansion: (code) => db.morphExpansion(code),
     alignments,
     verseLines: db.verseLinesInRange(range.startBcv, range.endBcv),
+    ...(db.hasParagraphs(range.bookId) ? { sourceStarts: db.paragraphsInRange(range.startBcv, range.endBcv).map((item) => item.tokenId) } : {}),
   });
   const quoteTranslations = new Map<string, string[]>();
   for (const quote of poetry.quotes) {

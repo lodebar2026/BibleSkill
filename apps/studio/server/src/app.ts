@@ -96,7 +96,7 @@ export function createStudio(options: StudioOptions): { server: Server; close():
     workdir: opened?.ws.workdir ?? null,
     range: readState().range ?? null,
     models: opened?.ws.config.models ?? null,
-    comparison: opened ? { configured: opened.comparison.configured, calls: opened.comparison.calls, order: opened.ws.config.comparison?.order ?? [], reference: opened.comparison.reference } : null,
+    comparison: opened ? { configured: opened.comparison.configured, calls: opened.comparison.calls, chapter: opened.comparison.hasChapter, order: opened.ws.config.comparison?.order ?? [], reference: opened.comparison.reference } : null,
     lexicon: opened ? { configured: opened.lexicon.configured } : null,
     grammar: opened ? { configured: opened.grammar.configured, article: opened.grammar.canFetchArticle } : null,
     background: opened ? { configured: opened.background.configured, commentary: opened.background.hasCommentary, tipnr: opened.ws.deps.db.hasTipnr() } : null,
@@ -171,6 +171,14 @@ export function createStudio(options: StudioOptions): { server: Server; close():
       case 'GET /api/compare': {
         const { comparison } = need();
         return sendJson(response, 200, await comparison.lookup(Number(query('bcv')), Number(query('call') ?? 0), query('refresh') === '1'));
+      }
+      case 'GET /api/compare/chapter': {
+        const start = Number(query('start'));
+        const end = Number(query('end'));
+        if (!start || !end || end < start || Math.floor(start / 1000) !== Math.floor(end / 1000)) {
+          return sendJson(response, 400, { error: 'start、end 须是同一章里的节' });
+        }
+        return sendJson(response, 200, await need().comparison.chapter(start, end, Number(query('call') ?? 0), query('version') ?? undefined));
       }
       case 'GET /api/compare/reference': {
         return sendJson(response, 200, await need().comparison.referenceVerse(Number(query('bcv'))));

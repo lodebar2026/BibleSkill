@@ -13,7 +13,7 @@
 #        也可以是按优先级排的数组（UBS5 在前），scripts/fetch-critical-text.mjs 按它取原文供 data:build 用；
 #        "hideTools": {"<服务器>": [工具名…]} 列出扩展里用不到的工具，不放进模型上下文。
 #        "lxx": {"server", "tool", "args"} 声明能按经文范围取七十士译本的扩展工具（参数补上 range），新约引用旧约时 briefing 点名让模型调用；
-#        "comparison": {"server", "calls": [{"tool", "args", "testament"?}…], "order"?: [version…]} 声明按节取各译本的扩展工具，结构图编辑器（原文读经.app）
+#        "comparison": {"server", "calls": [{"tool", "args", "testament"?}…], "order"?: [version…], "chapter"?: {"tool","args"?}} 声明按节取各译本的扩展工具，结构图编辑器（原文读经.app）
 #        的「对照」页用；每次调用的参数补上 {bcv}，几次调用并行、先到先显示；testament 为 ot / nt 时只在旧约 / 新约调用。
 #        "reference": {"projects"?: [{"name", "root", "label"?}…], "versions"?: [version…]} 声明对照纠错（bible-compare）的参照：
 #        projects 是与本项目同格式的另一个翻译工作目录（root 可写 ~ 开头或相对工作目录的路径），versions 是要比较的 comparison 译本代码。

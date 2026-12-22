@@ -73,6 +73,20 @@ export type ComparisonEntry = {
 
 export type ComparisonPart = { call: number; entries: ComparisonEntry[]; reference?: string; error?: string };
 
+/**
+ * 整章取译本的工具（comparison.chapter）返回的一个译本：JSON `{ entries: [...] }`。
+ * hasLayout：带这个译本自己的分段，start 标另起一段 / 诗行另起一行的节；merged：这一节并进了前一节（text 为空）。
+ */
+export type ChapterEntry = {
+  version: string;
+  label: string;
+  verses: Array<{ bcv: number; text: string; start?: 'paragraph' | 'line'; merged?: boolean }>;
+  hasLayout?: boolean;
+  error?: string;
+};
+
+export type ChapterPart = { entries: ChapterEntry[]; error?: string };
+
 /** 解析扩展工具的返回：JSON `{ reference?, entries }`；不是 JSON 时整段当一条。 */
 export function parseComparisonResult(call: number, text: string): ComparisonPart {
   try {

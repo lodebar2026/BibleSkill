@@ -59,6 +59,7 @@
   .trans .nm { font-size: 10px; color: var(--accent); cursor: help; user-select: none; padding: 0 1px; }
   .trans .wn.sel, .trans .nm.sel { background: var(--hl); }
   .trans .para:not(.hint) { text-indent: 2em; }
+  .trans .para.lines { text-indent: 0; }  /* 以诗行开头的段：各行都顶格 */
   /* 段落与段前小标题：页首原文、译文与结构图共用 */
   .para { margin: 0 0 4px; }
   .ptitle { font-weight: 600; font-size: 15px; color: var(--ink); margin: 10px 0 2px; font-family: sans-serif; direction: ltr; text-align: left; }

@@ -11,6 +11,7 @@ import {
   parseComparisonResult,
   readReferenceRange,
   referenceIdMapper,
+  type ChapterPart,
   type ComparisonPart,
   type ComparisonStatus,
   type ComparisonVerse,
@@ -26,6 +27,7 @@ export type ReferenceVerse = { name: string; label: string; text: string; clause
 
 export class Comparison {
   private readonly cache = new Map<string, ComparisonPart>();
+  private readonly chapters = new Map<string, ChapterPart>();
 
   constructor(private readonly ws: Workspace, private readonly servers: ExtServers) {}
 
@@ -69,6 +71,40 @@ export class Comparison {
       this.cache.set(key, part);
     }
     return part;
+  }
+
+  /** 能不能整章取译本（对照阅读换译本）。 */
+  get hasChapter(): boolean {
+    return Boolean(this.ws.config.comparison?.chapter);
+  }
+
+  /**
+   * 对照阅读换译本：第 call 个来源的一整章（start、end 在一章之内）。version 不给时取这个来源的全部译本；
+   * 取过全部的，再要其中一个直接从缓存里给。有译本出错的不缓存。
+   */
+  async chapter(start: number, end: number, call: number, version?: string): Promise<ChapterPart> {
+    const comparison = this.ws.config.comparison;
+    const source = comparison?.calls[call];
+    if (!comparison?.chapter || !source) {
+      return { entries: [], error: '没有配置整章取译本的工具（ext.json 的 comparison.chapter）' };
+    }
+    if (source.testament && (source.testament === 'ot') !== (Math.floor(start / 1_000_000) <= 39)) {
+      return { entries: [] };
+    }
+    const key = `${start}-${end}|${call}`;
+    const cached = this.chapters.get(`${key}|${version ?? ''}`) ?? this.chapters.get(`${key}|`);
+    if (cached) {
+      return version ? { entries: cached.entries.filter((entry) => entry.version === version) } : cached;
+    }
+    try {
+      const args = { ...source.args, ...comparison.chapter.args, startBcv: start, endBcv: end, ...(version ? { versions: [version] } : {}) };
+      const text = await (await this.servers.get(comparison.server)).callText(comparison.chapter.tool, args);
+      const part: ChapterPart = { entries: (JSON.parse(text) as ChapterPart).entries };
+      if (part.entries.every((entry) => !entry.error)) this.chapters.set(`${key}|${version ?? ''}`, part);
+      return part;
+    } catch (error) {
+      return { entries: [], error: (error as Error).message };
+    }
   }
 
   /** 各参照项目这一节的译文与子句切分（每次都读盘：参照项目可能正在改）。 */

@@ -102,6 +102,9 @@ function quoteRef(quote: ChatQuote): string {
   return quote.startBcv === quote.endBcv ? bcvToLabel(quote.startBcv) : `${bcvToLabel(quote.startBcv)}–${chapterFromBcv(quote.endBcv)}:${quote.endBcv % 1000}`;
 }
 
+/** 引用的是哪一边：原文、本项目的译文，或对照阅读里换上的别的译本。 */
+const quoteSide = (quote: ChatQuote) => (quote.side === 'source' ? '原文' : quote.version ? `别的译本（${quote.version}，不是本项目的译文）` : '译文');
+
 /** 前端带来的引用：节要在会话范围里，文字不能太长。 */
 function checkQuote(quote: ChatQuote, range: string): ChatQuote {
   const parsed = parseScriptureRange(range);
@@ -116,6 +119,7 @@ function checkQuote(quote: ChatQuote, range: string): ChatQuote {
   return {
     side: quote.side === 'source' ? 'source' : 'translation', text, startBcv: quote.startBcv, endBcv: quote.endBcv,
     ...(quote.side === 'source' && Array.isArray(quote.wordIds) ? { wordIds: quote.wordIds.map(String).slice(0, 200) } : {}),
+    ...(quote.side !== 'source' && typeof quote.version === 'string' && quote.version ? { version: quote.version.slice(0, 40) } : {}),
   };
 }
 
@@ -891,7 +895,7 @@ export class Runner {
       parts.push(seen ? '## 你没参与的几轮' : '## 之前各轮', ...previous.slice(-6).map((item) => {
         const head = item.kind === 'job'
           ? `- 译读（${item.request}）：${item.status}${item.error ? `，${item.error}` : ''}`
-          : `- 用户：${item.request}${item.quote ? `（针对 ${quoteRef(item.quote)} ${item.quote.side === 'source' ? '原文' : '译文'}「${item.quote.text}」）` : ''}`;
+          : `- 用户：${item.request}${item.quote ? `（针对 ${quoteRef(item.quote)} ${quoteSide(item.quote)}「${item.quote.text}」）` : ''}`;
         const changes = item.changes.length > 0 ? `\n  改动：${item.changes.slice(0, 20).map((change) => `${clauseLabel(change.key)}${change.kind === 'text' ? '译文' : '分析'}`).join('、')}${item.undone ? '（已撤销）' : ''}` : '';
         const said = item.kind === 'job'
           ? (item.steps ?? []).filter((step) => step.output).map((step) => `\n  ${step.task} 结束时的输出：${tail(step.output!, 800).replace(/\n+/g, ' ')}`).join('')
@@ -913,7 +917,7 @@ export class Runner {
 
   /** 选中的原文词（逐词给 id、词法、简义）或译文文字，及所在各节的原文与现译。 */
   private async quoteLines(bookName: string, quote: ChatQuote): Promise<string[]> {
-    const lines = [`${quoteRef(quote)} ${quote.side === 'source' ? '原文' : '译文'}：「${quote.text}」`];
+    const lines = [`${quoteRef(quote)} ${quoteSide(quote)}：「${quote.text}」`];
     const tokens = this.ws.deps.db.tokensInRange(quote.startBcv, quote.endBcv);
     if (quote.side === 'source') {
       const picked = tokens.filter((token) => quote.wordIds?.includes(token.id));

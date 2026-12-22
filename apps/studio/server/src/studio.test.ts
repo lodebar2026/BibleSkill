@@ -416,6 +416,15 @@ test('模型说做完了但没写入（agy 刚启动时第一个会话可能没�
   assert.match(turn.output, /新开会话重做 创世记 50:1-3/);
 });
 
+test('整章取译本：不在同一章的 400；没配置时说明原因、state 里标不能换', { skip }, async () => {
+  assert.equal((await call('/api/compare/chapter?start=1001001&end=1002003&call=0')).status, 400);
+  const { status, json } = await call('/api/compare/chapter?start=1001001&end=1001031&call=0');
+  assert.equal(status, 200);
+  assert.deepEqual(json.entries, []);
+  assert.match(json.error, /comparison\.chapter/);
+  assert.equal((await call('/api/state')).json.comparison.chapter, false);
+});
+
 test('对照阅读里问 AI：提示词带上选中的文字与所在节的现译；不在会话范围的引用 400', { skip }, async () => {
   const quote = { side: 'translation', text: '起初', startBcv: 1001001, endBcv: 1001001 };
   assert.equal((await call('/api/chat', { range: '创 1:1', message: '为什么', quote: { ...quote, startBcv: 1002001, endBcv: 1002001 } })).status, 400);

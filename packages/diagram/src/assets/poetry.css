@@ -44,7 +44,6 @@
   .hide-pairs .chip.anti { outline: none; }
   .hide-pairs .w.pw { box-shadow: none; }
   /* 页首的诗：后几行缩进 */
-  .text-line .cl.later, .trans .cl.later { display: inline-block; width: 2em; }
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .bs-diagram {

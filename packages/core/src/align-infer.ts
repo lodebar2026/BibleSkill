@@ -159,6 +159,27 @@ const NEAR = 3;
 const NOT_NOUN_TAIL = /[上下里内外中前后旁边间在于到从向对和与是有为的之地得了着过们些都也就不所来去回要会能可时大叫]/;
 let segmenter: Intl.Segmenter | undefined;
 
+/**
+ * 重叠的词，rendering 只写了一遍：同一个字紧挨着又出现、还空着的并进来（徒 18:6 记「抖」、译文「抖抖」；「进进出出」两个词各自重叠），
+ * 两个字的词按 AABB 重叠（记「世代」、译文「世世代代」）。
+ * 只认单字的译法或 AABB：「所有有翅膀的」里「所有」后面的「有」是另一个词。
+ */
+function completeReduplication(plain: string, w: Array<Set<string>>, free: (offset: number) => boolean, row: AlignWord[], info: Map<string, MorphInfo>): void {
+  for (const { id } of row) {
+    if (!['verb', 'noun', 'adj', 'other'].includes(info.get(id)!.cls)) continue;
+    for (const [a, b] of runsOf(w, id)) {
+      if (!CJK.test(plain[a])) continue;
+      if (b - a === 1) {
+        const at = [b, a - 1].find((k) => free(k) && plain[k] === plain[a]);
+        if (at !== undefined) w[at].add(id);
+      } else if (b - a === 2 && plain[a] !== plain[a + 1] && free(a - 1) && free(b) && plain[a - 1] === plain[a] && plain[b] === plain[b - 1]) {
+        w[a - 1].add(id);
+        w[b].add(id);
+      }
+    }
+  }
+}
+
 /** 副词：新约 ADV，旧约 D。 */
 const isAdverb = (morph: string) => /^ADV/.test(morph) || /^[HA]D/.test(morph);
 const FOCUS = new Set(['H1571', 'H0637']);
@@ -395,6 +416,9 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
     }
     if (done.size === 0) break;
   }
+
+  // 重叠的词放在语法字之前，后面的「了」「地」等才挨得上
+  completeReduplication(plain, w, free, row, info);
 
   // 2. 语法带出的字：记在带出它的词上，并记下来源（kind）
   const markG = (offset: number, id: string, kind: string) => {

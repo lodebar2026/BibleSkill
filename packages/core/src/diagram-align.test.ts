@@ -219,6 +219,16 @@ test('补全：名词只记了半截的合成词，剩下的字并进来（徒 1
   assert.equal(show('看见一包包', wordCover({ renderings: [{ tokens: 'o1', zh: '包' }] }, '看见一包包', row4, row4)), '看见[一包包=o1]');
 });
 
+test('补全：重叠的词 rendering 只写一遍，另一半并进来（徒 18:6「抖抖」、创 17:7「世世代代」）；碰巧相邻的同字不并', () => {
+  const row = [word('n1', 'V-AMP-NSM', 'G1621'), word('n2', 'N-APN', 'G2440')];
+  const plain = '他就抖抖衣服，';
+  assert.equal(show(plain, wordCover({ renderings: [{ tokens: 'n1', zh: '抖' }, { tokens: 'n2', zh: '衣服' }] }, plain, row, row)), '{他<n1}就[抖抖=n1][衣服=n2]，');
+  const row2 = [word('o1', 'HNcmpc', 'H1755')];
+  assert.equal(show('直到世世代代', wordCover({ renderings: [{ tokens: 'o1', zh: '世代' }] }, '直到世世代代', row2, row2)), '直到[世世代代=o1]');
+  const row3 = [word('o1', 'HNcmsc', 'H3605'), word('o2', 'HNcfsa', 'H3671')];
+  assert.equal(show('所有有翅膀的', wordCover({ renderings: [{ tokens: 'o1', zh: '所有' }, { tokens: 'o2', zh: '翅膀' }] }, '所有有翅膀的', row3, row3)).slice(0, 9), '[所有=o1]有[');
+});
+
 test('补全：第二人称将来时表命令的「吧」（徒 18:15 ὄψεσθε）', () => {
   const row = [word('n1', 'V-FDI-2P', 'G3700G'), word('n2', 'P-NPM', 'G0846')];
   const plain = '你们自己看着办吧；';

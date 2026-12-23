@@ -44,6 +44,8 @@ export type StrophePattern = {
    * 二、三行之间同序）。都比不出时为 null。下标 0 恒为 null。
    */
   orders: Array<PatternOrder | null>;
+  /** 与 orders 一一对应：第 k 行是跟哪一行比出顺序的（0 为首行）；比不出时为 null。 */
+  orderBases: Array<number | null>;
   /** 第 k 行承前省略的首行成分字母（只在给了成分、且这一行与首行有对应时算）。 */
   gaps: string[][];
   /** 与 gaps 一一对应，带撇号的标法（∅ 占位上写的，如 b′）。 */
@@ -212,15 +214,19 @@ export function strophePattern(members: PatternMember[], links: PoetryLink[]): S
   };
   const orderMaps = members.map((_, index) => orderIn(index));
   const orders: Array<PatternOrder | null> = [null];
+  const orderBases: Array<number | null> = [null];
   const gaps: string[][] = [[]];
   for (let index = 1; index < members.length; index += 1) {
     let order: PatternOrder | null = null;
+    let orderBase: number | null = null;
     for (let base = 0; base < index && order === null; base += 1) {
       const reference = orderMaps[base];
       const sequence = [...orderMaps[index].keys()].filter((chain) => reference.has(chain)).map((chain) => reference.get(chain)!);
       order = orderOf(sequence);
+      orderBase = order === null ? null : base;
     }
     orders.push(order);
+    orderBases.push(orderBase);
     gaps.push(gapUnits[index].map((i) => headLetters[i]!));
   }
 
@@ -230,7 +236,7 @@ export function strophePattern(members: PatternMember[], links: PoetryLink[]): S
     kinds: [...(kinds.get(chain) ?? [])].sort((a, b) => WORD_PAIR_KINDS.indexOf(a) - WORD_PAIR_KINDS.indexOf(b)),
     ballast: ballast.has(chain),
   }));
-  return { slots, chains, orders, gaps, gapLabels };
+  return { slots, chains, orders, orderBases, gaps, gapLabels };
 }
 
 /** 一句话的格局名：如「交错」「同序，省略 a」；多行时按各行与首行比。 */

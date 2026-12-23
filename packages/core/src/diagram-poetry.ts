@@ -55,6 +55,8 @@ export type DiagramStrophe = {
   summary: string | null;
   /** 各行与首行相比是同序还是交错（下标 0 为 null）。 */
   orders: Array<string | null>;
+  /** 各行是跟哪一行比出顺序的（0 为首行）。 */
+  orderBases: Array<number | null>;
   gaps: string[][];
   /** 与 gaps 一一对应，∅ 占位上写的带撇号的字母。 */
   gapLabels: string[][];
@@ -234,6 +236,7 @@ export function buildPoetryView(input: PoetryViewInput): DiagramPoetry | undefin
       unit,
       summary: patternSummary(pattern) ?? null,
       orders: pattern.orders.map((order) => (order ? PATTERN_ORDER_LABELS[order] : null)),
+      orderBases: pattern.orderBases,
       gaps: pattern.gaps,
       gapLabels: pattern.gapLabels,
       kind: strophe.kind ? STROPHE_KIND_LABELS[strophe.kind] : null,

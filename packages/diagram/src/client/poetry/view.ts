@@ -79,13 +79,14 @@ function cells(colon: Colon, grid = false): Array<{ letter: string | null; chips
 }
 
 /**
- * 按列对齐：成员是诗行、至少有一行比得出同序、没有交错。各行之间都只有一段对应、比不出顺序时（拿 2:6 a // a′ // b′）
- * 不对齐：没字母的成分并进有字母的格子后，整行会挤进一列，各行被推到不同的列上。
+ * 按列对齐：成员是诗行、至少有一行与首行比得出同序、没有交错。列按首行的格子定，所以比不出顺序的（拿 2:6 a // a′ // b′）、
+ * 只在后几行之间同序的（拿 2:3 a // a′ b // a″ b′）不对齐：没字母的成分并进有字母的格子后，首行整行挤进一列，后几行被推开、中间大段空白。
  */
 function aligned(strophe: DiagramStrophe): boolean {
   const orders = strophe.orders.slice(1);
   return strophe.unit === 'colon' && strophe.members.length > 1 && strophe.chains.length > 0
-    && orders.includes('同序') && orders.every((order) => order !== '交错' && order !== '部分交错');
+    && orders.some((order, i) => order === '同序' && strophe.orderBases[i + 1] === 0)
+    && orders.every((order) => order !== '交错' && order !== '部分交错');
 }
 
 function colonRow(colon: Colon, strophe: DiagramStrophe | null, grid: { columns: string[] } | null): HTMLElement[] {

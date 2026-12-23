@@ -171,6 +171,7 @@ test('格局：首行之外才出现的链第一次不加撇号；首行比不�
   ], [{ a: 'w2', b: 'w3', kind: 'synonym' }, { a: 'w3', b: 'w5', kind: 'synonym' }, { a: 'w4', b: 'w6', kind: 'synonym' }]);
   assert.deepEqual(pattern.slots.map((slot) => slot.label), ['a', 'a′', 'b', 'a″', 'b′']);
   assert.deepEqual(pattern.orders, [null, null, 'parallel']);
+  assert.deepEqual(pattern.orderBases, [null, null, 1]);
   assert.equal(patternSummary(pattern), '同序');
 });
 

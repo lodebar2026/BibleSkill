@@ -148,3 +148,37 @@ test('格局：后一行有自己的谓语不算省略；首行没对应、也�
   ], [{ a: 'w3', b: 'w5', kind: 'synonym' }]);
   assert.deepEqual(gapped.gaps[1], ['a']);
 });
+
+test('格局：名词句的表语算自己的谓语，不算承前省略（拿 2:6）', () => {
+  // 6.1 状语 a、谓语 b；6.2 名词句（主语、表语）只和首行的 a 对应；6.3 谓语与首行谓语反义
+  const pattern = strophePattern([
+    { id: 'A', words: ['w1', 'w2'], constituents: [['w1'], ['w2']], ownPredicate: true, gappable: [false, true] },
+    { id: 'B', words: ['w3', 'w4', 'w5'], constituents: [['w3'], ['w4'], ['w5']], ownPredicate: true },
+    { id: 'C', words: ['w6', 'w7'], constituents: [['w6'], ['w7']], ownPredicate: true },
+  ], [{ a: 'w1', b: 'w3', kind: 'correlative' }, { a: 'w2', b: 'w6', kind: 'antonym' }]);
+  assert.deepEqual(pattern.gaps, [[], [], []]);
+  assert.equal(patternSummary(pattern), undefined);
+  // 撇号按出现次数：b 第二次出现在第三行，标 b′
+  assert.deepEqual(pattern.slots.filter((slot) => slot.member === 2).map((slot) => slot.label), ['b′', null]);
+});
+
+test('格局：首行之外才出现的链第一次不加撇号；首行比不出顺序时与前面的行比（拿 2:3）', () => {
+  // 3.1 只有 a；3.2 a′ b；3.3 a″ b′，二、三行同序
+  const pattern = strophePattern([
+    { id: 'A', words: ['w1', 'w2'] },
+    { id: 'B', words: ['w3', 'w4'] },
+    { id: 'C', words: ['w5', 'w6'] },
+  ], [{ a: 'w2', b: 'w3', kind: 'synonym' }, { a: 'w3', b: 'w5', kind: 'synonym' }, { a: 'w4', b: 'w6', kind: 'synonym' }]);
+  assert.deepEqual(pattern.slots.map((slot) => slot.label), ['a', 'a′', 'b', 'a″', 'b′']);
+  assert.deepEqual(pattern.orders, [null, null, 'parallel']);
+  assert.equal(patternSummary(pattern), '同序');
+});
+
+test('格局：承前省略的占位按出现次数标撇号', () => {
+  const pattern = strophePattern([
+    { id: 'A', words: ['w1', 'w2', 'w3'], constituents: [['w1'], ['w2'], ['w3']], ownPredicate: true, gappable: [true, true, true] },
+    { id: 'B', words: ['w4', 'w5'], constituents: [['w4'], ['w5']], ownPredicate: false },
+  ], [{ a: 'w2', b: 'w4', kind: 'synonym' }, { a: 'w3', b: 'w5', kind: 'synonym' }]);
+  assert.deepEqual(pattern.gaps, [[], ['a']]);
+  assert.deepEqual(pattern.gapLabels, [[], ['a′']]);
+});

@@ -1,7 +1,8 @@
 /**
  * 从成分对应（links）推出一个联的格局：同序、交错、部分交错，以及后一行承前省略了哪些成分。
  *
- * 字母按首行的成分排：a b c；第二行对应的成分标 a′ b′ c′，第三行 a″…。
+ * 字母按首行的成分排：a b c；第二行对应的成分标 a′ b′ c′，第三行 a″…。撇号按这条对应链出现的次数加（承前省略也算一次），
+ * 首行之外才出现的链第一次出现不加撇号（a // a′ b // a″ b′）。
  * 给了每行的成分（结构图的 chips）时，首行没有对应、能省略的成分（谓语、主语、宾语等）在后一行算省略（abc // b′c′ 的 a），
  * 后一行自己有谓语时不算；没给成分时只看对应的几段。首行没对应也没被省略的成分不标字母。
  */
@@ -14,7 +15,7 @@ export type PatternMember = {
   words: string[];
   /** 可选：这一行的成分（每项是一段词 id），按先后排；连词等虚成分不要放进来。 */
   constituents?: string[][];
-  /** 可选：这一行有自己的谓语（限定动词）。有的话它不算承前省略首行的成分（诗 1:1 三行各有动词）。 */
+  /** 可选：这一行有自己的谓语（限定动词，或名词句的表语）。有的话它不算承前省略首行的成分（诗 1:1 三行各有动词，拿 2:6b 是名词句）。 */
   ownPredicate?: boolean;
   /** 可选（首行用）：与 constituents 一一对应，这个成分能不能被后一行省略（谓语、主语、宾语、表语能；连词、状语、呼格不算）。 */
   gappable?: boolean[];
@@ -38,10 +39,15 @@ export type PatternChain = { index: number; letter: string; kinds: WordPairKind[
 export type StrophePattern = {
   slots: PatternSlot[];
   chains: PatternChain[];
-  /** 第 k 行（k ≥ 1）与首行相比的顺序；对应不到两段时为 null。下标 0 恒为 null。 */
+  /**
+   * 第 k 行（k ≥ 1）的顺序：与首行比；与首行对应不到两段时，与前面第一个对应得上两段的行比（拿 2:3 首行只有一段对应，
+   * 二、三行之间同序）。都比不出时为 null。下标 0 恒为 null。
+   */
   orders: Array<PatternOrder | null>;
   /** 第 k 行承前省略的首行成分字母（只在给了成分、且这一行与首行有对应时算）。 */
   gaps: string[][];
+  /** 与 gaps 一一对应，带撇号的标法（∅ 占位上写的，如 b′）。 */
+  gapLabels: string[][];
 };
 
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
@@ -163,34 +169,58 @@ export function strophePattern(members: PatternMember[], links: PoetryLink[]): S
     }
   }
 
+  // 撇号：这条链（或首行没对应、被省略的成分）前面已出现过几次
+  const seen = new Map<string, number>();
+  const keyOf = (chain: number | null, headUnit?: number) => (chain !== null ? `c${chain}` : `u${headUnit}`);
+  const primeOf = (key: string) => {
+    const count = seen.get(key) ?? 0;
+    return ['', '′', '″', '‴'][count] ?? '′'.repeat(count);
+  };
   const slots: PatternSlot[] = headUnits.map((unit, index) => ({ member: 0, words: unit.words, label: headLetters[index], chain: unit.chain }));
+  headUnits.forEach((unit, index) => {
+    if (headLetters[index]) {
+      seen.set(keyOf(unit.chain, index), 1);
+    }
+  });
+  const gapLabels: string[][] = [[]];
   for (const [index, member] of members.entries()) {
     if (index === 0) {
       continue;
     }
-    const primes = ['', '′', '″', '‴'][index] ?? '′'.repeat(index);
     const units = member.constituents
       ? member.constituents.map((words) => ({ words, chain: segments.find((segment) => segment.member === index && overlaps(segment.words, words))?.chain ?? null }))
       : segments.filter((segment) => segment.member === index).map((segment) => ({ words: segment.words, chain: segment.chain }));
     units.sort((a, b) => position(a.words, member) - position(b.words, member));
     for (const unit of units) {
-      slots.push({ member: index, words: unit.words, label: unit.chain === null ? null : `${letterOfChain.get(unit.chain)}${primes}`, chain: unit.chain });
+      slots.push({ member: index, words: unit.words, label: unit.chain === null ? null : `${letterOfChain.get(unit.chain)}${primeOf(keyOf(unit.chain))}`, chain: unit.chain });
     }
+    const gapKeys = gapUnits[index].map((i) => keyOf(headUnits[i].chain, i));
+    gapLabels.push(gapUnits[index].map((i, k) => `${headLetters[i]}${primeOf(gapKeys[k])}`));
+    const present = new Set([...units.flatMap((unit) => (unit.chain === null ? [] : [keyOf(unit.chain)])), ...gapKeys]);
+    present.forEach((key) => seen.set(key, (seen.get(key) ?? 0) + 1));
   }
 
-  const headOrder = new Map<number, number>();
-  headUnits.forEach((unit, index) => {
-    if (unit.chain !== null && !headOrder.has(unit.chain)) {
-      headOrder.set(unit.chain, index);
-    }
-  });
+  // 各行里对应链的先后（同一链只取第一段）
+  const orderIn = (member: number) => {
+    const map = new Map<number, number>();
+    slots.filter((slot) => slot.member === member && slot.chain !== null).forEach((slot, i) => {
+      if (!map.has(slot.chain!)) {
+        map.set(slot.chain!, i);
+      }
+    });
+    return map;
+  };
+  const orderMaps = members.map((_, index) => orderIn(index));
   const orders: Array<PatternOrder | null> = [null];
   const gaps: string[][] = [[]];
   for (let index = 1; index < members.length; index += 1) {
-    const sequence = slots.filter((slot) => slot.member === index && slot.chain !== null && headOrder.has(slot.chain))
-      .map((slot) => headOrder.get(slot.chain!)!)
-      .filter((value, i, all) => all.indexOf(value) === i);
-    orders.push(orderOf(sequence));
+    let order: PatternOrder | null = null;
+    for (let base = 0; base < index && order === null; base += 1) {
+      const reference = orderMaps[base];
+      const sequence = [...orderMaps[index].keys()].filter((chain) => reference.has(chain)).map((chain) => reference.get(chain)!);
+      order = orderOf(sequence);
+    }
+    orders.push(order);
     gaps.push(gapUnits[index].map((i) => headLetters[i]!));
   }
 
@@ -200,7 +230,7 @@ export function strophePattern(members: PatternMember[], links: PoetryLink[]): S
     kinds: [...(kinds.get(chain) ?? [])].sort((a, b) => WORD_PAIR_KINDS.indexOf(a) - WORD_PAIR_KINDS.indexOf(b)),
     ballast: ballast.has(chain),
   }));
-  return { slots, chains, orders, gaps };
+  return { slots, chains, orders, gaps, gapLabels };
 }
 
 /** 一句话的格局名：如「交错」「同序，省略 a」；多行时按各行与首行比。 */

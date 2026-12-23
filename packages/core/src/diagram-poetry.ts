@@ -56,6 +56,8 @@ export type DiagramStrophe = {
   /** 各行与首行相比是同序还是交错（下标 0 为 null）。 */
   orders: Array<string | null>;
   gaps: string[][];
+  /** 与 gaps 一一对应，∅ 占位上写的带撇号的字母。 */
+  gapLabels: string[][];
   kind: string | null;
   pattern: string | null;
   chains: Array<{ index: number; letter: string; kinds: string[]; ballast: boolean; antonym: boolean }>;
@@ -200,7 +202,8 @@ export function buildPoetryView(input: PoetryViewInput): DiagramPoetry | undefin
         words: memberWords(id),
         ...(unit === 'colon' ? {
           constituents: chips.map((chip) => chip.wordIds),
-          ownPredicate: chips.some((chip) => chip.role === 'v'),
+          // 名词句的表语也算这一行自己的谓语（拿 2:6b בְּרִחֶיהָ בַעֲדִי）
+          ownPredicate: chips.some((chip) => chip.role === 'v' || chip.role === 'p'),
           gappable: chips.map((chip) => GAPPABLE.has(chip.role ?? '')),
         } : {}),
       };
@@ -232,6 +235,7 @@ export function buildPoetryView(input: PoetryViewInput): DiagramPoetry | undefin
       summary: patternSummary(pattern) ?? null,
       orders: pattern.orders.map((order) => (order ? PATTERN_ORDER_LABELS[order] : null)),
       gaps: pattern.gaps,
+      gapLabels: pattern.gapLabels,
       kind: strophe.kind ? STROPHE_KIND_LABELS[strophe.kind] : null,
       pattern: strophe.pattern ? STROPHE_PATTERN_LABELS[strophe.pattern] : null,
       chains: pattern.chains.map((chain) => ({ ...chain, kinds: chain.kinds.map((kind) => WORD_PAIR_LABELS[kind]), antonym: antonymChains.has(chain.index) })),
@@ -266,10 +270,10 @@ export function buildPoetryView(input: PoetryViewInput): DiagramPoetry | undefin
   });
 
   const letters = acrosticLetters(verses, poetry);
-  const viewColons: DiagramColon[] = cola.map((colon) => {
-    const words = colon.words.map((id) => tokenById.get(id)!).filter(Boolean);
-    const starting = input.clauses.filter((clause) => colonOfWord.get(clause.firstWordId) === colon.id);
-    const subs = starting.flatMap((clause) => {
+  // 各行起头的从句；父句在诗外的（整首诗是「他说」的内容）记下 key，几行都一样时只在第一行写一次
+  const rawSubs = new Map(cola.map((colon) => [colon.id, input.clauses
+    .filter((clause) => colonOfWord.get(clause.firstWordId) === colon.id)
+    .flatMap((clause) => {
       const view = diagramById.get(clause.id);
       if (!clause.parentId || !view) {
         return [];
@@ -277,7 +281,33 @@ export function buildPoetryView(input: PoetryViewInput): DiagramPoetry | undefin
       const parentLine = input.clauses.find((item) => item.id === clause.parentId);
       const where = parentLine ? colonOfWord.get(parentLine.firstWordId) : undefined;
       const label = view.wireLabel ? `${view.wireLabel}从句` : '从句';
-      return [{ clauseId: clause.id, text: `${label}${view.link ? ` · ${view.link}` : ''}${where && where !== colon.id ? `（属 ${colonLabel(where)} 行）` : ''}` }];
+      const text = `${label}${view.link ? ` · ${view.link}` : ''}`;
+      return [{ clauseId: clause.id, text: `${text}${where && where !== colon.id ? `（属 ${colonLabel(where)} 行）` : ''}`, outer: where ? null : `${clause.parentId}|${text}` }];
+    })]));
+  const outerColons = new Map<string, string[]>();
+  for (const [colonId, subs] of rawSubs) {
+    for (const sub of subs) {
+      if (sub.outer) {
+        const list = outerColons.get(sub.outer) ?? [];
+        if (list.at(-1) !== colonId) list.push(colonId);
+        outerColons.set(sub.outer, list);
+      }
+    }
+  }
+  const outerShown = new Set<string>();
+  const viewColons: DiagramColon[] = cola.map((colon) => {
+    const words = colon.words.map((id) => tokenById.get(id)!).filter(Boolean);
+    const starting = input.clauses.filter((clause) => colonOfWord.get(clause.firstWordId) === colon.id);
+    const subs = (rawSubs.get(colon.id) ?? []).flatMap(({ clauseId, text, outer }) => {
+      const lines = outer ? outerColons.get(outer)! : [];
+      if (!outer || lines.length < 2) {
+        return [{ clauseId, text }];
+      }
+      if (outerShown.has(outer)) {
+        return [];
+      }
+      outerShown.add(outer);
+      return [{ clauseId, text: `${text}（至 ${colonLabel(lines.at(-1)!)} 行）` }];
     });
     const logic = starting.flatMap((clause) => {
       const view = diagramById.get(clause.id);

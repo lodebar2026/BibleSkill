@@ -37,11 +37,11 @@ function chipEl(chip: Chip, strophe: number | null): HTMLElement {
   return el;
 }
 
-function ghostEl(letter: string, member: number): HTMLElement {
+function ghostEl(letter: string, label: string): HTMLElement {
   const el = document.createElement('div');
   el.className = 'chip ghost';
   el.title = `承前省略：首行的 ${letter} 在这一行没有对应的成分`;
-  el.innerHTML = `<span class="rl"><span class="rn"><b class="pl">${esc(letter + ['', '′', '″', '‴'][member])}</b></span></span><span class="ws">∅</span>`;
+  el.innerHTML = `<span class="rl"><span class="rn"><b class="pl">${esc(label)}</b></span></span><span class="ws">∅</span>`;
   return el;
 }
 
@@ -92,6 +92,7 @@ function colonRow(colon: Colon, strophe: DiagramStrophe | null, grid: { columns:
   head.dataset.colon = colon.id;
   head.innerHTML = `${esc(colonNo(colon))}${colon.acrostic ? `<span class="acr" title="离合字母">${esc(colon.acrostic)}</span>` : ''}${colon.gender && colon.gender !== 'mixed' ? `<span class="gd" title="这一行的名词都是${colon.gender === 'm' ? '阳性' : '阴性'}">${colon.gender === 'm' ? '♂' : '♀'}</span>` : ''}`;
   const gaps = strophe?.gaps[member] ?? [];
+  const gapLabel = (letter: string) => strophe?.gapLabels[member]?.[gaps.indexOf(letter)] ?? letter;
   if (grid) {
     head.style.gridRow = String(member + 2);
     head.style.gridColumn = '1';
@@ -107,7 +108,7 @@ function colonRow(colon: Colon, strophe: DiagramStrophe | null, grid: { columns:
     for (const letter of gaps) {
       const at = grid.columns.indexOf(letter);
       if (at >= 0 && !used.has(at)) {
-        const el = ghostEl(letter, member);
+        const el = ghostEl(letter, gapLabel(letter));
         el.style.gridRow = String(member + 2);
         el.style.gridColumn = String(at + 2);
         row.push(el);
@@ -132,7 +133,7 @@ function colonRow(colon: Colon, strophe: DiagramStrophe | null, grid: { columns:
     ordered.splice(index < 0 ? ordered.length : index, 0, { letter: `∅${letter}`, chips: [] });
   }
   for (const cell of ordered) {
-    chips.append(cell.letter?.startsWith('∅') ? ghostEl(cell.letter.slice(1), member) : cellEl(cell.chips, colon, member, null));
+    chips.append(cell.letter?.startsWith('∅') ? ghostEl(cell.letter.slice(1), gapLabel(cell.letter.slice(1))) : cellEl(cell.chips, colon, member, null));
   }
   line.append(chips, tailEl(colon));
   row.push(line);

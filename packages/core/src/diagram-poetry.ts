@@ -8,7 +8,7 @@ import type { ChipRole, DiagramClause, DiagramText } from './diagram.js';
 import { cellFields, coverCuts, orderTexts, rowWords, wordCover, type WordCell } from './diagram-align.js';
 import { parseTokenRange } from './ids.js';
 import { acrosticLetters, colaById, colonGender, type Colon } from './poetry.js';
-import { PATTERN_ORDER_LABELS, patternSummary, strophePattern } from './poetry-pattern.js';
+import { PATTERN_ORDER_LABELS, patternSummary, strophePattern, type PatternRun } from './poetry-pattern.js';
 import {
   DEVICE_LABELS, STROPHE_KIND_LABELS, STROPHE_PATTERN_LABELS, WORD_PAIR_LABELS, memberBcv, parseColonId, parseMemberRange, type PoetryContent,
 } from './poetry-schema.js';
@@ -55,8 +55,8 @@ export type DiagramStrophe = {
   summary: string | null;
   /** 各行与首行相比是同序还是交错（下标 0 为 null）。 */
   orders: Array<string | null>;
-  /** 各行是跟哪一行比出顺序的（0 为首行）。 */
-  orderBases: Array<number | null>;
+  /** 可按列对齐的几行（行的下标）与各列的字母，见 poetry-pattern.ts。 */
+  runs: PatternRun[];
   gaps: string[][];
   /** 与 gaps 一一对应，∅ 占位上写的带撇号的字母。 */
   gapLabels: string[][];
@@ -236,7 +236,7 @@ export function buildPoetryView(input: PoetryViewInput): DiagramPoetry | undefin
       unit,
       summary: patternSummary(pattern) ?? null,
       orders: pattern.orders.map((order) => (order ? PATTERN_ORDER_LABELS[order] : null)),
-      orderBases: pattern.orderBases,
+      runs: pattern.runs,
       gaps: pattern.gaps,
       gapLabels: pattern.gapLabels,
       kind: strophe.kind ? STROPHE_KIND_LABELS[strophe.kind] : null,

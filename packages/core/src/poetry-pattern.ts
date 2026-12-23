@@ -36,6 +36,9 @@ export type PatternSlot = {
 
 export type PatternChain = { index: number; letter: string; kinds: WordPairKind[]; ballast: boolean };
 
+/** 相邻、可按列对齐的几行（from、to 是行的下标，至少两行）；columns 是各列的字母，按这组首行的原文语序排（拿 2:5 二、三行是 b、a）。 */
+export type PatternRun = { from: number; to: number; columns: string[] };
+
 export type StrophePattern = {
   slots: PatternSlot[];
   chains: PatternChain[];
@@ -50,6 +53,7 @@ export type StrophePattern = {
   gaps: string[][];
   /** 与 gaps 一一对应，带撇号的标法（∅ 占位上写的，如 b′）。 */
   gapLabels: string[][];
+  runs: PatternRun[];
 };
 
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
@@ -113,6 +117,49 @@ function orderOf(sequence: number[]): PatternOrder | null {
     return 'parallel';
   }
   return pairs.every((value) => !value) ? 'chiastic' : 'partial-chiastic';
+}
+
+/**
+ * 哪几行可以按列对齐：从一行起逐行往后并，与已有的列至少两个字母相同、先后一致才并（已并了两行的，后面的行一个字母相同也并）；
+ * 并不进来就断开，从那一行重新起。sequences 是各行的字母（去撇号，按先后，不重复），gaps 是各行省略的字母。
+ */
+function alignRuns(sequences: string[][], gaps: string[][]): PatternRun[] {
+  const runs: PatternRun[] = [];
+  let from = 0;
+  while (from < sequences.length) {
+    const columns = [...sequences[from]];
+    let to = from;
+    for (let next = from + 1; next < sequences.length; next += 1) {
+      const at = sequences[next].map((letter) => columns.indexOf(letter)).filter((index) => index >= 0);
+      if (at.length < (to > from ? 1 : 2) || at.some((index, i) => i > 0 && index < at[i - 1])) {
+        break;
+      }
+      // 这一行新出现的字母插在前一个字母之后
+      let last = -1;
+      for (const letter of sequences[next]) {
+        const index = columns.indexOf(letter);
+        if (index >= 0) {
+          last = index;
+        } else {
+          last += 1;
+          columns.splice(last, 0, letter);
+        }
+      }
+      to = next;
+    }
+    if (to > from) {
+      // 省略的字母不在列里（首行不在这一组）时按字母位置补一列，放 ∅
+      for (const letter of new Set(gaps.slice(from, to + 1).flat())) {
+        if (!columns.includes(letter)) {
+          const index = columns.findIndex((item) => item > letter);
+          columns.splice(index < 0 ? columns.length : index, 0, letter);
+        }
+      }
+      runs.push({ from, to, columns });
+    }
+    from = to + 1;
+  }
+  return runs;
 }
 
 export function strophePattern(members: PatternMember[], links: PoetryLink[]): StrophePattern {
@@ -236,19 +283,29 @@ export function strophePattern(members: PatternMember[], links: PoetryLink[]): S
     kinds: [...(kinds.get(chain) ?? [])].sort((a, b) => WORD_PAIR_KINDS.indexOf(a) - WORD_PAIR_KINDS.indexOf(b)),
     ballast: ballast.has(chain),
   }));
-  return { slots, chains, orders, orderBases, gaps, gapLabels };
+  const sequences = members.map((_, index) => [...new Set(slots
+    .filter((slot) => slot.member === index && slot.label)
+    .map((slot) => slot.label!.replace(/[′″‴]/g, '')))]);
+  return { slots, chains, orders, orderBases, gaps, gapLabels, runs: alignRuns(sequences, gaps) };
 }
 
-/** 一句话的格局名：如「交错」「同序，省略 a」；多行时按各行与首行比。 */
+/**
+ * 一句话的格局名：如「交错」「同序，省略 a」；多行时按各行与首行比。
+ * 首行之外的几行彼此同序的另写明是哪几行（拿 2:3「2–3 行同序」，拿 2:5「交错；2–3 行同序」）。
+ */
 export function patternSummary(pattern: StrophePattern): string | undefined {
-  const parts = pattern.orders.slice(1).map((order, i) => {
-    const gap = pattern.gaps[i + 1];
-    const text = [order ? PATTERN_ORDER_LABELS[order] : null, gap.length > 0 ? `省略 ${gap.join('')}` : null].filter(Boolean).join('，');
-    return text || null;
+  const laterRuns = pattern.runs.filter((run) => run.from > 0);
+  const parts = pattern.orders.slice(1).flatMap((order, i) => {
+    const row = i + 1;
+    const orderBase = pattern.orderBases[row];
+    const gap = pattern.gaps[row];
+    // 跟首行之外的行比出来的：同在一组里的由后面的「2–3 行同序」说明
+    const inRun = !!orderBase && laterRuns.some((run) => run.from <= orderBase && row <= run.to);
+    const orderText = order && !inRun ? `${orderBase ? `与 ${orderBase + 1} 行` : ''}${PATTERN_ORDER_LABELS[order]}` : null;
+    const text = [orderText, gap.length > 0 ? `省略 ${gap.join('')}` : null].filter(Boolean).join('，') || null;
+    return text === null && inRun ? [] : [{ row, text }];
   });
-  if (parts.every((part) => part === null)) {
-    return undefined;
-  }
-  const unique = [...new Set(parts.filter(Boolean))];
-  return unique.length === 1 ? unique[0]! : parts.map((part, i) => `${i + 2} 行${part ?? '无对应'}`).join('；');
+  const unique = [...new Set(parts.flatMap((part) => part.text ?? []))];
+  const texts = unique.length > 1 ? parts.map((part) => `${part.row + 1} 行${part.text ?? '无对应'}`) : unique;
+  return [...texts, ...laterRuns.map((run) => `${run.from + 1}–${run.to + 1} 行同序`)].join('；') || undefined;
 }

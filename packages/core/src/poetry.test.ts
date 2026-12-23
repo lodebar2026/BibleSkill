@@ -172,7 +172,8 @@ test('格局：首行之外才出现的链第一次不加撇号；首行比不�
   assert.deepEqual(pattern.slots.map((slot) => slot.label), ['a', 'a′', 'b', 'a″', 'b′']);
   assert.deepEqual(pattern.orders, [null, null, 'parallel']);
   assert.deepEqual(pattern.orderBases, [null, null, 1]);
-  assert.equal(patternSummary(pattern), '同序');
+  assert.deepEqual(pattern.runs, [{ from: 1, to: 2, columns: ['a', 'b'] }]);
+  assert.equal(patternSummary(pattern), '2–3 行同序');
 });
 
 test('格局：承前省略的占位按出现次数标撇号', () => {
@@ -182,4 +183,44 @@ test('格局：承前省略的占位按出现次数标撇号', () => {
   ], [{ a: 'w2', b: 'w4', kind: 'synonym' }, { a: 'w3', b: 'w5', kind: 'synonym' }]);
   assert.deepEqual(pattern.gaps, [[], ['a']]);
   assert.deepEqual(pattern.gapLabels, [[], ['a′']]);
+});
+
+test('按列对齐：两行同序成一组（拿 2:4）', () => {
+  const pattern = strophePattern([
+    { id: 'A', words: ['w1', 'w2', 'w3'], constituents: [['w1'], ['w2'], ['w3']], ownPredicate: true },
+    { id: 'B', words: ['w4', 'w5', 'w6'], constituents: [['w4'], ['w5'], ['w6']], ownPredicate: true },
+  ], [{ a: 'w2', b: 'w5', kind: 'antonym' }, { a: 'w3', b: 'w6', kind: 'correlative' }]);
+  assert.deepEqual(pattern.runs, [{ from: 0, to: 1, columns: ['a', 'b'] }]);
+  assert.equal(patternSummary(pattern), '同序');
+});
+
+test('按列对齐：首行交错、后两行彼此同序，列按原文语序（拿 2:5）', () => {
+  const pattern = strophePattern([
+    { id: 'A', words: ['w1', 'w2'] },
+    { id: 'B', words: ['w3', 'w4'] },
+    { id: 'C', words: ['w5', 'w6'] },
+  ], [
+    { a: 'w1', b: 'w4', kind: 'synonym' }, { a: 'w2', b: 'w3', kind: 'synonym' },
+    { a: 'w3', b: 'w5', kind: 'correlative' }, { a: 'w4', b: 'w6', kind: 'synonym' },
+  ]);
+  assert.deepEqual(pattern.runs, [{ from: 1, to: 2, columns: ['b', 'a'] }]);
+  assert.equal(patternSummary(pattern), '交错；2–3 行同序');
+});
+
+test('按列对齐：先后冲突就断开；省略的成分留一列', () => {
+  const broken = strophePattern([
+    { id: 'A', words: ['w1', 'w2'] },
+    { id: 'B', words: ['w3', 'w4'] },
+    { id: 'C', words: ['w5', 'w6'] },
+  ], [
+    { a: 'w1', b: 'w3', kind: 'synonym' }, { a: 'w2', b: 'w4', kind: 'synonym' },
+    { a: 'w1', b: 'w6', kind: 'synonym' }, { a: 'w2', b: 'w5', kind: 'synonym' },
+  ]);
+  assert.deepEqual(broken.runs, [{ from: 0, to: 1, columns: ['a', 'b'] }]);
+  assert.equal(patternSummary(broken), '2 行同序；3 行交错');
+  const gapped = strophePattern([
+    { id: 'A', words: ['w1', 'w2', 'w3'], constituents: [['w1'], ['w2'], ['w3']] },
+    { id: 'B', words: ['w4', 'w5'], constituents: [['w4'], ['w5']] },
+  ], [{ a: 'w2', b: 'w4', kind: 'synonym' }, { a: 'w3', b: 'w5', kind: 'synonym' }]);
+  assert.deepEqual(gapped.runs, [{ from: 0, to: 1, columns: ['a', 'b', 'c'] }]);
 });

@@ -1,6 +1,7 @@
 /**
  * 诗行视图：旧约诗按诗行排，每行一排成分块，行尾是这一行的中文。
- * 同一个联里，格局是同序的按列对齐（a 在 a′ 上面），交错的不强行对齐，由 links.ts 画交叉细线；承前省略的成分画虚线占位。
+ * 整首诗是一个三列网格：行号、原文、中文，中文因此排成一列。同一个联里彼此同序的几行（strophe.runs）按列对齐（a 在 a′ 上面），
+ * 其余的行不强行对齐，由 links.ts 画虚线连起对应的成分；承前省略的成分画虚线占位。
  */
 import type { DiagramColon, DiagramPoetry, DiagramStrophe } from '@bs/core';
 import { wordEl } from '../box.js';
@@ -10,7 +11,9 @@ import { D, ROLE_ZH, byId } from '../model.js';
 type Colon = DiagramColon;
 type Chip = Colon['chips'][number];
 
-const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
+type Run = DiagramStrophe['runs'][number];
+type Cell = { letter: string | null; chips: Chip[] };
+
 const colonNo = (colon: Colon) => `${colon.bcv % 1000}.${colon.index}`;
 const base = (label: string | null) => (label ? label.replace(/[′″‴]/g, '') : null);
 
@@ -45,21 +48,17 @@ function ghostEl(letter: string, label: string): HTMLElement {
   return el;
 }
 
-/**
- * 一行的成分块按格局字母分格。按列对齐时，没有字母的成分（连词、没有对应的状语等）并进后面那个有字母的格子，
- * 行尾的并进前一格，原文语序不变；不对齐时只有连词并进后一格。
- */
-function cells(colon: Colon, grid = false): Array<{ letter: string | null; chips: Chip[] }> {
-  const result: Array<{ letter: string | null; chips: Chip[] }> = [];
+/** 不对齐的行：一个成分块一格，连词并进后一格；一段对应跨两个成分块（תֻכּוּ עוֹד）、同字母的紧挨着时并在一格。 */
+function cells(colon: Colon): Cell[] {
+  const result: Cell[] = [];
   let pending: Chip[] = [];
   for (const chip of colon.chips) {
-    if (!chip.label && (grid || chip.role === 'conj')) {
+    if (!chip.label && chip.role === 'conj') {
       pending.push(chip);
       continue;
     }
     const letter = base(chip.label);
     const last = result.at(-1);
-    // 一段对应跨两个成分块（תֻכּוּ עוֹד）：同字母的紧挨着时并在一格
     if (letter && last?.letter === letter && pending.length === 0) {
       last.chips.push(chip);
       continue;
@@ -68,98 +67,129 @@ function cells(colon: Colon, grid = false): Array<{ letter: string | null; chips
     pending = [];
   }
   if (pending.length > 0) {
-    const last = result.at(-1);
-    if (grid && last) {
-      last.chips.push(...pending);
-    } else {
-      result.push({ letter: null, chips: pending });
-    }
+    result.push({ letter: null, chips: pending });
   }
   return result;
 }
 
 /**
- * 按列对齐：成员是诗行、至少有一行与首行比得出同序、没有交错。列按首行的格子定，所以比不出顺序的（拿 2:6 a // a′ // b′）、
- * 只在后几行之间同序的（拿 2:3 a // a′ b // a″ b′）不对齐：没字母的成分并进有字母的格子后，首行整行挤进一列，后几行被推开、中间大段空白。
+ * 按列对齐的行：第 i 个字母占第 2i+1 列（从 0 数），没有字母的成分放在它后面那个字母之前的一列（2i），行尾的放最后一列，
+ * 所以字母列只有对应的成分、上下对得准，原文语序不变。同一字母隔开再出现的按没有字母的放。
  */
-function aligned(strophe: DiagramStrophe): boolean {
-  const orders = strophe.orders.slice(1);
-  return strophe.unit === 'colon' && strophe.members.length > 1 && strophe.chains.length > 0
-    && orders.some((order, i) => order === '同序' && strophe.orderBases[i + 1] === 0)
-    && orders.every((order) => order !== '交错' && order !== '部分交错');
+function columnCells(colon: Colon, columns: string[]): Map<number, Chip[]> {
+  const result = new Map<number, Chip[]>();
+  let pending: Chip[] = [];
+  let last = -1;
+  for (const chip of colon.chips) {
+    const letter = base(chip.label);
+    const at = letter ? columns.indexOf(letter) : -1;
+    if (at >= 0 && at === last && pending.length === 0) {
+      result.get(at * 2 + 1)!.push(chip);
+    } else if (at > last) {
+      if (pending.length > 0) {
+        result.set(at * 2, pending);
+        pending = [];
+      }
+      result.set(at * 2 + 1, [chip]);
+      last = at;
+    } else {
+      pending.push(chip);
+    }
+  }
+  if (pending.length > 0) {
+    result.set(columns.length * 2, pending);
+  }
+  return result;
 }
 
-function colonRow(colon: Colon, strophe: DiagramStrophe | null, grid: { columns: string[] } | null): HTMLElement[] {
-  const row: HTMLElement[] = [];
-  const member = colon.member ?? 0;
+/** 与上一行之间有虚线经过的行（行间加宽）：对应的两行不在同一组对齐的行里就画线，跨行的线经过的行间都算。 */
+function linkedRows(run: Colon[], runs: Run[]): Set<number> {
+  const result = new Set<number>();
+  const last = new Map<number, number>();
+  run.forEach((colon, row) => {
+    for (const chain of new Set(colon.chips.map((chip) => chip.chain))) {
+      if (chain === null) {
+        continue;
+      }
+      const from = last.get(chain);
+      if (from !== undefined && !runs.some((item) => item.from <= from && row <= item.to)) {
+        for (let k = from + 1; k <= row; k += 1) {
+          result.add(k);
+        }
+      }
+      last.set(chain, row);
+    }
+  });
+  return result;
+}
+
+function headEl(colon: Colon): HTMLElement {
   const head = document.createElement('div');
   head.className = 'cn';
   head.dataset.colon = colon.id;
   head.innerHTML = `${esc(colonNo(colon))}${colon.acrostic ? `<span class="acr" title="离合字母">${esc(colon.acrostic)}</span>` : ''}${colon.gender && colon.gender !== 'mixed' ? `<span class="gd" title="这一行的名词都是${colon.gender === 'm' ? '阳性' : '阴性'}">${colon.gender === 'm' ? '♂' : '♀'}</span>` : ''}`;
-  const gaps = strophe?.gaps[member] ?? [];
-  const gapLabel = (letter: string) => strophe?.gapLabels[member]?.[gaps.indexOf(letter)] ?? letter;
-  if (grid) {
-    head.style.gridRow = String(member + 2);
-    head.style.gridColumn = '1';
-    row.push(head);
-    const used = new Set<number>();
-    let extra = grid.columns.length;
-    for (const cell of cells(colon, true)) {
-      const at = cell.letter ? grid.columns.indexOf(cell.letter) : -1;
-      const column = at >= 0 && !used.has(at) ? at : extra++;
-      used.add(column);
-      row.push(cellEl(cell.chips, colon, member, column + 2));
-    }
-    for (const letter of gaps) {
-      const at = grid.columns.indexOf(letter);
-      if (at >= 0 && !used.has(at)) {
-        const el = ghostEl(letter, gapLabel(letter));
-        el.style.gridRow = String(member + 2);
-        el.style.gridColumn = String(at + 2);
-        row.push(el);
-      }
-    }
-    const tail = tailEl(colon);
-    tail.style.gridRow = String(member + 2);
-    tail.style.gridColumn = String(Math.max(extra, grid.columns.length) + 2);
-    row.push(tail);
-    return row;
-  }
-  const line = document.createElement('div');
-  line.className = `colon${member > 0 ? ' later' : ''}`;
-  line.dataset.colon = colon.id;
-  line.append(head);
-  const chips = document.createElement('div');
-  chips.className = 'cchips';
-  const ordered = cells(colon);
-  // 省略的成分按首行字母的位置插进去
-  for (const letter of gaps) {
-    const index = ordered.findIndex((cell) => cell.letter !== null && cell.letter > letter);
-    ordered.splice(index < 0 ? ordered.length : index, 0, { letter: `∅${letter}`, chips: [] });
-  }
-  for (const cell of ordered) {
-    chips.append(cell.letter?.startsWith('∅') ? ghostEl(cell.letter.slice(1), gapLabel(cell.letter.slice(1))) : cellEl(cell.chips, colon, member, null));
-  }
-  line.append(chips, tailEl(colon));
-  row.push(line);
-  return row;
+  return head;
 }
 
-function cellEl(chips: Chip[], colon: Colon, member: number, column: number | null): HTMLElement {
+/** 这一行承前省略的首行成分：字母与 ∅ 占位上的标法。 */
+function gapsOf(colon: Colon, strophe: DiagramStrophe | null): Array<[letter: string, label: string]> {
+  const member = colon.member ?? 0;
+  return (strophe?.gaps[member] ?? []).map((letter, i) => [letter, strophe!.gapLabels[member]?.[i] ?? letter]);
+}
+
+function cellEl(chips: HTMLElement[], colon: Colon): HTMLElement {
   const cell = document.createElement('div');
   cell.className = 'ccell';
   cell.dataset.colon = colon.id;
-  if (column !== null) {
-    cell.style.gridRow = String(member + 2);
-    cell.style.gridColumn = String(column);
-  }
-  chips.forEach((chip) => cell.append(chipEl(chip, colon.strophe)));
+  cell.append(...chips);
   return cell;
+}
+
+const chipEls = (chips: Chip[], colon: Colon) => chips.map((chip) => chipEl(chip, colon.strophe));
+
+/** 单独排的一行。 */
+function lineEl(colon: Colon, strophe: DiagramStrophe | null): HTMLElement {
+  const line = document.createElement('div');
+  line.className = `cchips${(colon.member ?? 0) > 0 ? ' later' : ''}`;
+  line.dataset.colon = colon.id;
+  const ordered = cells(colon).map((cell) => ({ letter: cell.letter, el: cellEl(chipEls(cell.chips, colon), colon) }));
+  // 省略的成分按首行字母的位置插进去
+  for (const [letter, label] of gapsOf(colon, strophe)) {
+    const index = ordered.findIndex((cell) => cell.letter !== null && cell.letter > letter);
+    ordered.splice(index < 0 ? ordered.length : index, 0, { letter, el: ghostEl(letter, label) });
+  }
+  line.append(...ordered.map((cell) => cell.el));
+  return line;
+}
+
+/** 按列对齐的几行：占原文那一列，行与外面的行号、中文同高（subgrid）。linked 是行间要加宽的行。 */
+function gridEl(colons: Colon[], run: Run, strophe: DiagramStrophe, linked: Set<number>): HTMLElement {
+  const grid = document.createElement('div');
+  grid.className = `cgrid${run.from > 0 ? ' later' : ''}`;
+  grid.style.gridTemplateColumns = `repeat(${run.columns.length * 2 + 1}, max-content)`;
+  colons.forEach((colon, k) => {
+    const placed = new Map([...columnCells(colon, run.columns)].map(([column, chips]) => [column, cellEl(chipEls(chips, colon), colon)]));
+    for (const [letter, label] of gapsOf(colon, strophe)) {
+      const column = run.columns.indexOf(letter) * 2 + 1;
+      if (column > 0 && !placed.has(column)) {
+        placed.set(column, cellEl([ghostEl(letter, label)], colon));
+      }
+    }
+    for (const [column, el] of placed) {
+      el.classList.toggle('lead', column % 2 === 0 && column < run.columns.length * 2);
+      el.classList.toggle('linked', linked.has(run.from + k));
+      el.style.gridRow = String(k + 1);
+      el.style.gridColumn = String(column + 1);
+      grid.append(el);
+    }
+  });
+  return grid;
 }
 
 function tailEl(colon: Colon): HTMLElement {
   const tail = document.createElement('div');
   tail.className = 'ctail';
+  tail.dataset.colon = colon.id;
   const notes = [...colon.subs.map((sub) => sub.text), ...colon.logic.map((item) => `⇢ ${item.text}`)];
   tail.innerHTML = `<span class="czh">${zh(colon.zh)}</span>${notes.length > 0 ? `<span class="cnote">${esc(notes.join(' · '))}</span>` : ''}`;
   return tail;
@@ -175,8 +205,11 @@ function stropheTag(strophe: DiagramStrophe): string {
 /** 一段连续的诗行（两段散文之间）画成一块。 */
 export function renderPoem(colons: Colon[], host: HTMLElement): void {
   const poetry = D.poetry as DiagramPoetry;
+  const poem = document.createElement('div');
+  poem.className = 'poem';
   const block = document.createElement('div');
-  block.className = 'poem';
+  block.className = 'pgrid';
+  poem.append(block);
   const stanzaAt = new Map(poetry.stanzas.map((stanza) => [stanza.first, stanza]));
   const chiasmTags = new Map<string, string[]>();
   poetry.chiasms.forEach((chiasm, index) => chiasm.elements.forEach((element) => element.memberIds.forEach((id) => {
@@ -200,22 +233,35 @@ export function renderPoem(colons: Colon[], host: HTMLElement): void {
       group.dataset.strophe = String(colon.strophe);
       group.insertAdjacentHTML('beforeend', stropheTag(strophe));
     }
-    const grid = strophe && aligned(strophe)
-      ? { columns: [...new Set(run.flatMap((item) => cells(item).map((cell) => cell.letter)).filter((letter): letter is string => !!letter))].sort((a, b) => LETTERS.indexOf(a) - LETTERS.indexOf(b)) }
-      : null;
-    if (grid) {
-      group.classList.add('aligned');
-    }
-    for (const item of run) {
-      const rows = colonRow(item, strophe, grid);
+    // 第 1 行是侧注（没有时空着），诗行从第 2 行起
+    const runs = strophe?.unit === 'colon' && strophe.members.length === run.length ? strophe.runs : [];
+    const linked = linkedRows(run, runs);
+    const place = (el: HTMLElement, row: number, span = 1) => {
+      el.style.gridRow = `${row + 2} / span ${span}`;
+      group.append(el);
+    };
+    run.forEach((item, row) => {
+      const head = headEl(item);
       const tags = chiasmTags.get(item.id);
       if (tags) {
-        rows[0].insertAdjacentHTML('beforeend', tags.map((tag) => `<span class="chi" title="长段交错">${esc(tag.split(':')[1])}</span>`).join(''));
+        head.insertAdjacentHTML('beforeend', tags.map((tag) => `<span class="chi" title="长段交错">${esc(tag.split(':')[1])}</span>`).join(''));
       }
-      group.append(...rows);
-    }
+      const tail = tailEl(item);
+      const parts = [head, tail];
+      place(head, row);
+      const aligned = runs.find((one) => one.from <= row && row <= one.to);
+      if (!aligned) {
+        const line = lineEl(item, strophe);
+        parts.push(line);
+        place(line, row);
+      } else if (aligned.from === row) {
+        place(gridEl(run.slice(aligned.from, aligned.to + 1), aligned, strophe!, linked), row, aligned.to - aligned.from + 1);
+      }
+      place(tail, row);
+      parts.forEach((el) => el.classList.toggle('linked', linked.has(row)));
+    });
     block.append(group);
     i += run.length;
   }
-  host.append(block);
+  host.append(poem);
 }

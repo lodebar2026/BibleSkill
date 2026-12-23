@@ -1,7 +1,7 @@
 /**
  * 对照阅读里换译本：译文栏默认是本译，可换成扩展整章取的别的译本（config.json 的 comparison.chapter；没配就没有这个菜单）。
  *
- * - 点开菜单时各来源把这一章的译本一次取齐，列出有这一章的；换译本直接用取到的，不逐节去取。选了哪个记在界面偏好（prefs.ts），换章、重开都沿用。
+ * - 点开菜单时先列出记住的译本名单，各来源在后台把这一章的译本一次取齐，再按取到的更新名单；换译本直接用取到的，不逐节去取。选了哪个记在界面偏好（prefs.ts），换章、重开都沿用。
  * - 只换译文栏里的字，原文栏不动。别的译本照它自己页面的原样：小标题、分段、诗行（含节内换行）；页面没有散文分段时，左右两栏的段首照原文栏。
  *   本译的小标题收起。
  * - 换上去的不是本译：没有词级对照，不能就地改译（quote.ts 看 shownVersion）。
@@ -16,6 +16,7 @@ type Choice = { version: string; label: string; call: number };
 type Verse = ChapterEntry['verses'][number];
 
 const PREF = 'bs-read-version';
+const LIST_PREF = 'bs-read-versions';
 
 let choice: Choice | null = null;
 /** 正在显示的别的译本；取不到、退回本译时为 null。 */
@@ -28,6 +29,8 @@ let added: HTMLElement[] = [];
 let ticket = 0;
 /** 取到的整章：`来源|首节|译本`；重新挂图、换译本时不再去取。 */
 const chapters = new Map<string, ChapterEntry>();
+/** 整章取全部译本的请求：正在取的，与取齐了的。 */
+const fetches = new Map<string, Promise<void>>();
 
 const pop = () => $('#versionPop');
 
@@ -208,25 +211,69 @@ function setOpen(open: boolean): void {
   $('#versionBtn').setAttribute('aria-expanded', String(open));
 }
 
-/** 点开菜单：各来源一次取齐这一章的译本，先到先列，按 comparison.order 排。 */
+type ListItem = Choice & { testament: 'ot' | 'nt' };
+
+/** 记住的译本名单（两约各一份，存在界面偏好里，重开也有）：点开菜单先列它，不等外站。 */
+function readList(): ListItem[] {
+  try {
+    const saved = JSON.parse(getPref(LIST_PREF) ?? '[]') as ListItem[];
+    return Array.isArray(saved) ? saved.filter((item) => typeof item?.version === 'string' && Number.isInteger(item.call)) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** 用一个来源刚取到的结果更新名单。整个来源取不到时不动；个别译本出错的，原来列着的照留。 */
+function updateList(testament: ListItem['testament'], call: number, part: { entries: ChapterEntry[]; error?: string }): void {
+  if (part.error) return;
+  const failed = new Set(part.entries.filter((entry) => entry.error).map((entry) => entry.version));
+  const list = readList();
+  const mine = (item: ListItem) => item.testament === testament && item.call === call;
+  const fresh = part.entries.filter((entry) => !entry.error).map((entry): ListItem => ({ version: entry.version, label: entry.label || entry.version, call, testament }));
+  setPref(LIST_PREF, JSON.stringify([...list.filter((item) => !mine(item) || failed.has(item.version)), ...fresh]));
+}
+
+/** 一个来源的一章全部译本：正在取的不重复发；这次打开应用后取齐过的不再取，有译本出错的下次点开再试。 */
+function fetchAll(call: number, span: { start: number; end: number }, testament: ListItem['testament']): Promise<void> {
+  const key = chapterKey(call, span, '');
+  const running = fetches.get(key);
+  if (running) return running;
+  const job = fetchChapter(call, span).then((part) => {
+    updateList(testament, call, part);
+    if (part.error || part.entries.some((entry) => entry.error)) fetches.delete(key);
+  });
+  fetches.set(key, job);
+  return job;
+}
+
+/** 点开菜单：马上列出记住的名单（按 comparison.order 排），同时在后台取这一章的各译本并更新名单；还没有名单时才显示「载入中」。 */
 async function openMenu(): Promise<void> {
   setOpen(true);
   const span = chapterSpans()[0];
+  const testament = state.data?.isOT ? 'ot' : 'nt';
+  const calls = state.server?.comparison?.calls ?? 0;
   const order = state.server?.comparison?.order ?? [];
   const rank = (version: string) => (order.includes(version) ? order.indexOf(version) : order.length);
-  const found: Choice[] = [];
-  let waiting = span ? state.server?.comparison?.calls ?? 0 : 0;
+  let waiting = span ? calls : 0;
+  let html = '';
   const render = () => {
-    const items = [...found].sort((a, b) => rank(a.version) - rank(b.version) || a.call - b.call);
+    const items = readList().filter((item) => item.testament === testament && item.call < calls).sort((a, b) => rank(a.version) - rank(b.version) || a.call - b.call);
     const button = (item: Choice | null, index: number) => `<button type="button" data-index="${index}" aria-pressed="${(item?.version ?? null) === (choice?.version ?? null)}">${esc(item?.label ?? '本译')}</button>`;
-    pop().innerHTML = `${button(null, -1)}${items.map(button).join('')}${waiting > 0 ? '<p class="muted small">载入中…</p>' : ''}`;
-    $$<HTMLButtonElement>('button', pop()).forEach((el) => el.addEventListener('click', () => choose(items[Number(el.dataset.index)] ?? null)));
+    const next = `${button(null, -1)}${items.map(button).join('')}${waiting > 0 && !known ? '<p class="muted small">载入中…</p>' : ''}`;
+    // 名单没变就不重画，免得正要点的按钮被换掉
+    if (next === html) return;
+    html = next;
+    pop().innerHTML = html;
+    $$<HTMLButtonElement>('button', pop()).forEach((el) => el.addEventListener('click', () => {
+      const item = items[Number(el.dataset.index)];
+      choose(item ? { version: item.version, label: item.label, call: item.call } : null);
+    }));
   };
+  const known = readList().some((item) => item.testament === testament && item.call < calls);
   render();
   await Promise.all(Array.from({ length: waiting }, async (_, call) => {
-    const part = await fetchChapter(call, span);
+    await fetchAll(call, span, testament);
     waiting -= 1;
-    found.push(...part.entries.filter((entry) => !entry.error).map((entry) => ({ version: entry.version, label: entry.label || entry.version, call })));
     render();
   }));
 }

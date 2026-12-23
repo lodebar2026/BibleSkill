@@ -224,3 +224,14 @@ test('按列对齐：先后冲突就断开；省略的成分留一列', () => {
   ], [{ a: 'w2', b: 'w4', kind: 'synonym' }, { a: 'w3', b: 'w5', kind: 'synonym' }]);
   assert.deepEqual(gapped.runs, [{ from: 0, to: 1, columns: ['a', 'b', 'c'] }]);
 });
+
+test('三行联：一行没有成分对应、另两行平行时写整行的格局（拿 2:3 A / B / B′）', () => {
+  const members = [{ id: 'A', words: ['w1', 'w2'] }, { id: 'B', words: ['w3', 'w4'] }, { id: 'C', words: ['w5', 'w6'] }];
+  const first = strophePattern(members, [{ a: 'w3', b: 'w5', kind: 'synonym' }, { a: 'w4', b: 'w6', kind: 'synonym' }]);
+  assert.deepEqual(first.slots.map((slot) => slot.label), ['a', 'b', 'a′', 'b′']);
+  assert.equal(patternSummary(first), 'A / B / B′；2–3 行同序');
+  const last = strophePattern(members, [{ a: 'w1', b: 'w3', kind: 'synonym' }, { a: 'w2', b: 'w4', kind: 'synonym' }]);
+  assert.equal(patternSummary(last), 'A / A′ / B；同序');
+  const middle = strophePattern(members, [{ a: 'w1', b: 'w5', kind: 'synonym' }, { a: 'w2', b: 'w6', kind: 'synonym' }]);
+  assert.equal(patternSummary(middle), 'A / B / A′；同序');
+});

@@ -290,8 +290,26 @@ export function strophePattern(members: PatternMember[], links: PoetryLink[]): S
 }
 
 /**
+ * 三行联里有一行自成一意、与另两行没有成分对应，另两行彼此平行（至少两段对应）时，按整行写格局：
+ * A / B / B′（拿 2:3）、A / A′ / B、A / B / A′。名目依 Watson, Classical Hebrew Poetry 的三行联分类。
+ */
+function linePattern(pattern: StrophePattern): string | null {
+  if (pattern.orders.length !== 3) {
+    return null;
+  }
+  const chains = [0, 1, 2].map((member) => new Set(pattern.slots.filter((slot) => slot.member === member).flatMap((slot) => slot.chain ?? [])));
+  const shared = (x: number, y: number) => [...chains[x]].filter((chain) => chains[y].has(chain)).length;
+  const alone = [0, 1, 2].filter((member) => [0, 1, 2].every((other) => other === member || shared(member, other) === 0));
+  if (alone.length !== 1) {
+    return null;
+  }
+  const [x, y] = [0, 1, 2].filter((member) => member !== alone[0]);
+  return shared(x, y) >= 2 ? ['A / B / B′', 'A / B / A′', 'A / A′ / B'][alone[0]] : null;
+}
+
+/**
  * 一句话的格局名：如「交错」「同序，省略 a」；多行时按各行与首行比。
- * 首行之外的几行彼此同序的另写明是哪几行（拿 2:3「2–3 行同序」，拿 2:5「交错；2–3 行同序」）。
+ * 首行之外的几行彼此同序的另写明是哪几行（拿 2:5「交错；2–3 行同序」）；三行联有一行独立的，前面加整行的格局（拿 2:3「A / B / B′；2–3 行同序」）。
  */
 export function patternSummary(pattern: StrophePattern): string | undefined {
   const laterRuns = pattern.runs.filter((run) => run.from > 0);
@@ -307,5 +325,5 @@ export function patternSummary(pattern: StrophePattern): string | undefined {
   });
   const unique = [...new Set(parts.flatMap((part) => part.text ?? []))];
   const texts = unique.length > 1 ? parts.map((part) => `${part.row + 1} 行${part.text ?? '无对应'}`) : unique;
-  return [...texts, ...laterRuns.map((run) => `${run.from + 1}–${run.to + 1} 行同序`)].join('；') || undefined;
+  return [...[linePattern(pattern) ?? []].flat(), ...texts, ...laterRuns.map((run) => `${run.from + 1}–${run.to + 1} 行同序`)].join('；') || undefined;
 }

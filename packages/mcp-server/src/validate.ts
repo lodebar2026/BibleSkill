@@ -84,10 +84,14 @@ const FORMAT_HINTS: Record<string, string> = {
   target: 'logic.target 是本章的子句 id 或「首id-末id」，如 1030025d-1030026c',
 };
 
-function formatError(label: string, index: number, error: z.ZodError): Error {
+function formatMessage(error: z.ZodError): string {
   const keys = new Set(error.issues.map((issue) => [...issue.path].reverse().find((part) => typeof part === 'string')).filter((key) => key !== undefined));
   const hints = [...new Set([...keys].map((key) => FORMAT_HINTS[key as string]).filter(Boolean))];
-  return new Error(`第 ${index + 1} 条${label}格式不对: ${z.prettifyError(error)}${hints.length ? `\n正确写法：\n- ${hints.join('\n- ')}` : ''}`);
+  return `${z.prettifyError(error)}${hints.length ? `\n正确写法：\n- ${hints.join('\n- ')}` : ''}`;
+}
+
+function formatError(label: string, index: number, error: z.ZodError): Error {
+  return new Error(`第 ${index + 1} 条${label}格式不对: ${formatMessage(error)}`);
 }
 
 /** 每项都应是对象；模型有时先用 [true, false]、[0, 1] 之类的占位值试探格式，直接给出完整写法。 */
@@ -821,9 +825,18 @@ export function checkTranslations(
   };
   const submitted = new Map<number, Map<string, z.infer<typeof SubmittedTranslationSchema>>>();
   requireObjects(raw, '译文', TRANSLATION_EXAMPLE);
+  const malformed = new Set<number>();
   raw.forEach((item, index) => {
     const parsed = SubmittedTranslationSchema.safeParse(item);
     if (!parsed.success) {
+      // 认得出是哪一句的，只退这一节，别的节照常检查、写入
+      const clauseId = String(canonicalClauseId((item as { clauseId?: unknown }).clauseId ?? ''));
+      const at = /^\d{7,}[a-z]+$/.test(clauseId) ? parseClauseId(clauseId).bcv : NaN;
+      if (clausesByVerse.has(at)) {
+        fail(at, clauseId, `格式不对: ${formatMessage(parsed.error)}`);
+        malformed.add(at);
+        return;
+      }
       throw formatError('译文', index, parsed.error);
     }
     const { bcv } = parseClauseId(parsed.data.clauseId);
@@ -837,6 +850,7 @@ export function checkTranslations(
     verse.set(parsed.data.clauseId, parsed.data);
     submitted.set(bcv, verse);
   });
+  malformed.forEach((bcv) => submitted.delete(bcv));
 
   const checkDisputes = options.disputes ?? true;
   if (!checkDisputes) {
@@ -976,8 +990,8 @@ export function checkTranslations(
         fail(bcv, clause.id, '给了 alternatives 时须在 note 写明主译的取舍理由');
       }
       const positions = resolveAlignment(plain, item.renderings);
-      // 合并理由：编辑器、审校复查提交的旧译文（itemLevels）不查
-      if (item.span > 1 && level > 1 && !options.itemLevels) {
+      // 合并理由：编辑器、审校复查提交的旧译文（itemLevels）、用已存译文补齐的句子（stored）不查
+      if (item.span > 1 && level > 1 && !options.itemLevels && item.stored !== true) {
         const allowed = isMeaningBased(level) ? ['reorder', 'constituent', 'meaning'] : ['reorder', 'constituent'];
         if (!item.merge || !allowed.includes(item.merge)) {
           fail(bcv, clause.id, `span=${item.span} 要写 merge 说明合并理由：${allowed.join('、')}。中文顺序与原文相同、断开处也不在一个成分中间的，不合并，拆开各自 span=1`);

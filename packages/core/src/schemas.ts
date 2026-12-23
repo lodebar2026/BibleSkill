@@ -148,7 +148,8 @@ export const GlossaryEntrySchema = z.object({
    */
   stem: z.string().nullish().refine((value) => !value || VERB_STEM_NAMES.has(value), { message: '词干名不对（qal、niphal、piel、pual、hiphil、hophal、hithpael、peal、pael、haphel…）' }),
   lemma: z.string(),
-  zh: z.string().min(1),
+  /** 被隔开的几段用「…」连接；写成三个点的改过来，否则与译文里的写法对不上。 */
+  zh: z.string().min(1).transform((zh) => zh.replace(/\.{3,}/g, '…')),
   /** locked 必须照用；preferred 为默认译法，偏离须写理由。 */
   level: z.enum(GLOSSARY_LEVELS),
   note: z.string(),

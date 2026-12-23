@@ -13,6 +13,7 @@ import {
   colaById,
   colonSeeds,
   formattedMarkup,
+  fullWidthDeep,
   innerBreaks,
   isContentWord,
   isPsalmTitle,
@@ -31,7 +32,7 @@ import {
   type Token,
 } from '@bs/core';
 import { chaptersBetween } from './args.js';
-import { checkPoetryContent, mergePoetry, parallelPairs, parsePoetry, renderedZh, type PoetryCtx } from './poetry-check.js';
+import { checkPoetryContent, mergePoetry, parallelPairs, parsePoetry, renderedZh, splitSpansByChapter, type PoetryCtx } from './poetry-check.js';
 import type { Deps } from './service.js';
 
 function verseLabel(bcv: number): string {
@@ -159,7 +160,13 @@ export async function submitPoetry(deps: Deps, range: ScriptureRange, raw: unkno
     return { written: false, errors: [(error as Error).message] };
   }
   const { ctx, chapters } = await chapterContext(deps, range);
+  incoming = { ...fullWidthDeep(incoming), spans: splitSpansByChapter(incoming.spans, ctx.verses) };
   const errors: string[] = [];
+  const crossing = [...incoming.strophes.map((item) => item.members), ...incoming.stanzas.map((item) => [item.first, item.last])]
+    .filter((ids) => new Set(ids.map((id) => chapterFromBcv(memberBcv(id)))).size > 1);
+  if (crossing.length > 0) {
+    errors.push(`诗歌结构按章存，联（strophes）、诗节（stanzas）不能跨章，按章拆成两条：${crossing.map((ids) => `${ids[0]}…${ids.at(-1)}`).join('、')}`);
+  }
   const outside = [...incoming.spans.map((span) => span.first), ...incoming.breaks].filter((id) => {
     const bcv = Number(id.slice(1, 9));
     return bcv < range.startBcv || bcv > range.endBcv;

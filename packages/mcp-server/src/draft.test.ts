@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { keepDrafts, mergeDrafts, type TranslationDrafts } from './draft.js';
+import { keepDrafts, mergeDrafts, tidySubmitted, type TranslationDrafts } from './draft.js';
 
 const all = () => true;
 const city = { clauseId: '28008014c', span: 1, text: '犹大增多坚固的城，', renderings: [{ tokens: 'o1', zh: '增多' }, { tokens: 'o2', zh: '城' }] };
@@ -44,4 +44,22 @@ test('补交：跨节合译的两节一起带上，不越出范围', () => {
   assert.equal(mergeDrafts(fix, drafts(head, tail), all).items.length, 2);
   assert.equal(mergeDrafts([{ ...tail }], drafts(head, tail), all).items.length, 2);
   assert.equal(mergeDrafts(fix, drafts(head, tail), (bcv) => bcv === 44015017).items.length, 1);
+});
+
+test('补交：已写入的节只交一句，其余照已存的；整节重交的不补', () => {
+  const stored = drafts({ ...city, span: 2, stored: true, sources: ['human'] } as typeof city, { ...fire, stored: true } as typeof fire);
+  const { items } = mergeDrafts([{ clauseId: '28008014c', fix: [{ tokens: 'o2', zh: '城邑' }] }], new Map(), all, stored);
+  assert.equal(items.length, 2);
+  assert.partialDeepStrictEqual(items[0], { text: '犹大增多坚固的城邑，', stored: true, sources: ['human', 'ai'] });
+  assert.deepEqual(items[1], { ...fire, stored: true });
+  // 改了合并的，不再免查合并理由
+  assert.equal((mergeDrafts([{ clauseId: '28008014c', fix: [], span: 1 }], new Map(), all, stored).items[0] as { stored?: boolean }).stored, undefined);
+  assert.deepEqual(mergeDrafts([city, fire], new Map(), all, stored).items, [city, fire]);
+  // 有暂存的以暂存为准
+  assert.deepEqual(mergeDrafts([{ ...city }], drafts(city, fire), all, stored).items[1], fire);
+});
+
+test('提交的一项：merge 写成 {reason, note} 的拆开，程序的标记不收', () => {
+  assert.deepEqual(tidySubmitted({ ...city, stored: true, note: '取本义。', merge: { reason: 'reorder', note: '定语提前' } }), { ...city, note: '取本义；定语提前', merge: 'reorder' });
+  assert.deepEqual(tidySubmitted({ ...city, merge: 'reorder' }), { ...city, merge: 'reorder' });
 });

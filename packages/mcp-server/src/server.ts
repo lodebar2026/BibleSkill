@@ -242,7 +242,7 @@ server.registerTool('submit_translation', {
   description:
     '提交译文。translations 为 JSON 数组，每个子句一项 {clauseId, span, merge?, text, renderings:[{tokens, zh, note?}], supplied?:[{text, note}], paraTitle?}；span>1 时 merge 写合并理由 reorder | constituent（第 4、5 档另可 meaning）。'
     + 'text 里补出的词用 [ ] 标出（第 4、5 档不用），supplied 给补词写说明。'
-    + '按节校验结构与用词统一；未通过的节在 errors / consistency 返回并暂存，只补交有问题的几处：{clauseId, fix:[{tokens, zh?, note?}]} 改个别词，或给那一句完整的一项，没给的句子照暂存的。'
+    + '按节校验结构与用词统一；未通过的节在 errors / consistency 返回并暂存，只补交有问题的几处：{clauseId, fix:[{tokens, zh?, note?}]} 改个别词，或给那一句完整的一项，没给的句子照暂存的；已写入的节也可以这样改，没给的句子照已存的。'
     + '本段新确定的专名与术语放在 glossary 里一起交（字段同 upsert_glossary 的 entries），不必另调。'
     + 'disputes 与取 briefing 时传的一致（开启时才检查争议是否处理）。'
     + '直接提交完整内容，不要用占位值试探格式；range 是一段连续经文。',

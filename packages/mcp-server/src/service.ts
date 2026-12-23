@@ -15,6 +15,7 @@ import {
   chapterFromBcv,
   LAST_OT_BOOK_ID,
   clauseWords,
+  fullWidthDeep,
   DEFAULT_LITERALNESS,
   embedSlots,
   LITERALNESS_LEVELS,
@@ -78,12 +79,12 @@ import {
   type WordQuery,
   type RenderingUse,
 } from './consistency.js';
-import { keepDrafts, mergeDrafts, type TranslationDrafts } from './draft.js';
+import { keepDrafts, mergeDrafts, tidySubmitted, type TranslationDrafts } from './draft.js';
 import { CLAUSE_EXAMPLE, checkClauseAnalysis, checkTranslations, readingGroups, requireObjects, type SeedOverride, type VerseError } from './validate.js';
 import { collectDisputes } from './disputes.js';
 import { buildLexicalReport, collectLexicalUses } from './lexical-stats.js';
 import { ambiguityHints } from './ambiguity.js';
-import { reviewChapter, verseRanges, type HumanReviewItem, type ReviewIssue } from './review.js';
+import { reviewChapter, toSubmission, verseRanges, type HumanReviewItem, type ReviewIssue } from './review.js';
 import { humanHeadings, outlineContext, settleHeadings } from './outline.js';
 import { analysisPoetryBriefing, chapterContext, submitPoetry, translationPoetryBriefing } from './poetry-briefing.js';
 import { poetryReview, poetryTextIssues } from './poetry-check.js';
@@ -545,6 +546,9 @@ export async function submitClauseAnalysis(deps: Deps, range: ScriptureRange, ra
     throw new Error('clauses 为空：range 内每节至少提交一个子句，一次给全；不要用空数组试探格式（只改 poetry 时才可给空数组）');
   }
   requireObjects(rawClauses, '子句', CLAUSE_EXAMPLE);
+  if (options.origin !== 'human') {
+    rawClauses = fullWidthDeep(rawClauses);
+  }
   // 只改 poetry：不动子句
   const verses = rawClauses.length === 0 ? new Map<number, Token[]>() : rangeTokens(deps, range);
   const errors: VerseError[] = [];
@@ -851,11 +855,13 @@ function precedingHeading(texts: ClauseText[], startBcv: number): string | undef
  * 返回沿用了标题的子句。
  */
 export function keepHeadings(rows: ClauseText[], raw: unknown[], stored: ClauseText[]): string[] {
-  const given = new Map((raw as Array<{ clauseId?: string; paraTitle?: string | null }>).map((item) => [item.clauseId, item.paraTitle ?? null]));
+  const titles = new Map(stored.map((text) => [`${text.bcv}${text.sub}`, text.paraTitle]));
+  // 用已存译文补齐的句子带着的旧标题，不算这次给的
+  const given = new Map((raw as Array<{ clauseId?: string; paraTitle?: string | null; stored?: boolean }>)
+    .filter((item) => !(item.stored && item.paraTitle === titles.get(item.clauseId!))).map((item) => [item.clauseId, item.paraTitle ?? null]));
   if ([...given.values()].some((title) => title !== null && paraTitleText(title))) {
     return [];
   }
-  const titles = new Map(stored.map((text) => [`${text.bcv}${text.sub}`, text.paraTitle]));
   return rows.flatMap((row) => {
     const id = `${row.bcv}${row.sub}`;
     const old = titles.get(id) ?? null;
@@ -918,12 +924,27 @@ async function checkStoredNeighbors(
   }
 }
 
+/** 已存的译文 → 补交时可用的底稿：只取按当前档位译的节（别的档位的句子混不到一起）。 */
+function storedDrafts(texts: ClauseText[], level: number): TranslationDrafts {
+  const drafts: TranslationDrafts = new Map();
+  const otherLevel = new Set(texts.filter((text) => text.translationSpan > 0 && (text.literalness ?? DEFAULT_LITERALNESS) !== level).map((text) => text.bcv));
+  for (const text of texts.filter((item) => !otherLevel.has(item.bcv))) {
+    const item = { ...fullWidthDeep(toSubmission(text)), stored: true };
+    drafts.set(text.bcv, (drafts.get(text.bcv) ?? new Map()).set(item.clauseId, item));
+  }
+  return drafts;
+}
+
 export async function submitTranslation(deps: Deps, range: ScriptureRange, submitted: unknown[], options: SubmitOptions = {}) {
   // 编辑器的提交不碰模型的暂存
   const drafting = options.origin !== 'human';
-  const { items: raw, patched } = drafting ? mergeDrafts(submitted, deps.drafts, (bcv) => inRange(bcv, range)) : { items: submitted, patched: {} };
-  const verses = rangeTokens(deps, range);
   const chapters = chaptersBetween(range.startBcv, range.endBcv);
+  const level = await currentLevel(deps);
+  const stored = (await Promise.all(chapters.map((chapter) => deps.store.readClauseTexts(range.bookName, chapter)))).flat();
+  const { items: raw, patched } = drafting
+    ? mergeDrafts(fullWidthDeep(submitted).map(tidySubmitted), deps.drafts, (bcv) => inRange(bcv, range), storedDrafts(stored, level))
+    : { items: submitted, patched: {} };
+  const verses = rangeTokens(deps, range);
   const entitiesByChapter = await chapterEntities(deps, range.bookName, chapters);
   const clausesByVerse = new Map<number, ClauseEntity[]>();
   for (const clause of [...entitiesByChapter.values()].flat()) {
@@ -934,7 +955,6 @@ export async function submitTranslation(deps: Deps, range: ScriptureRange, submi
   }
   const withDisputes = await disputesEnabled(deps, options.disputes);
   const disputes = withDisputes ? collectDisputes([...clausesByVerse.values()].flat()) : new Map();
-  const level = await currentLevel(deps);
   // 编辑器改旧译文时沿用它原来的档位，不因 style.md 换了档位就拒收
   const paragraphs = paragraphStartsFor(deps, range, [...clausesByVerse.values()].flat());
   // 范围后面紧接的一节也给校验看（跨节合并只能并进它；没一起提交时提示两节一起交）
@@ -994,7 +1014,6 @@ export async function submitTranslation(deps: Deps, range: ScriptureRange, submi
   }
   const toWrite = structural.accepted.filter((text) => !blocked.has(text.bcv));
   let headingHint: string | undefined;
-  const stored = (await Promise.all(chapters.map((chapter) => deps.store.readClauseTexts(range.bookName, chapter)))).flat();
   const entities = [...clausesByVerse.values()].flat();
   const outline = await deps.store.readOutline(range.bookName);
   let nextOutline: Outline | null = null;
@@ -1050,7 +1069,8 @@ export async function submitTranslation(deps: Deps, range: ScriptureRange, submi
 }
 
 const FIX_HINT = '只补交有问题的几处，不要整节重写：改个别词给 {clauseId, fix: [{tokens, zh?, note?}]}（只补说明就只给 note；换了 zh，译文里的旧词自动换掉，要连带改句子时同时给 text）；'
-  + '合并、漏词等要重写的，只给那几句完整的一项；没给的句子照暂存的。全部放在**一次** submit_translation 里，range 取这些节的首尾';
+  + '别的字段写错的给 {clauseId, fix: [], 那个字段}，如 {clauseId, fix: [], merge: "reorder"}；'
+  + '合并、漏词等要重写的，只给那几句完整的一项；没给的句子照暂存的（已写入的节也可以这样改，没给的照已存的）。全部放在**一次** submit_translation 里，range 取这些节的首尾';
 
 /** 随译文一起交的术语（省单独一轮 upsert_glossary）。用词还没定下来（所在节因它退回）的词先不写，免得把没过检查的译法写成定译。 */
 async function submittedGlossary(deps: Deps, entries: unknown[], pending: ConsistencyIssue[]) {
@@ -1071,7 +1091,7 @@ async function submittedGlossary(deps: Deps, entries: unknown[], pending: Consis
 // ---------------------------------------------------------------- 用词统一
 
 export async function upsertGlossary(deps: Deps, rawEntries: unknown[]) {
-  const entries = rawEntries.map((raw, index) => {
+  const entries = fullWidthDeep(rawEntries).map((raw, index) => {
     const parsed = GlossaryEntrySchema.omit({ version: true }).safeParse({
       senseKey: null, stem: null, frame: null, note: '', scope: 'all', level: 'preferred', lemma: '', ...(raw as object),
     });

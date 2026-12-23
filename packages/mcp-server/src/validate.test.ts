@@ -227,10 +227,13 @@ test('span 不合法、实词缺 rendering、rendering 不在译文里都被拒'
 });
 
 test('格式错误附上出错字段的正确写法', () => {
-  assert.throws(
-    () => checkTranslations([{ clauseId: '1001001a', span: 'καὶ', text: '神', renderings: [{ tokens: `${id(2)},${id(3)}`, zh: '神' }] }], clausesByVerse, verses),
-    (error: Error) => /span 是整数/.test(error.message) && /不连续的几个词分成几条 rendering/.test(error.message),
-  );
+  // 认得出是哪一句的只退这一节，认不出的整批退回
+  const bad = { span: 'καὶ', text: '神', renderings: [{ tokens: `${id(2)},${id(3)}`, zh: '神' }] };
+  const { errors, accepted } = checkTranslations([{ clauseId: '1001001a', ...bad }], clausesByVerse, verses);
+  assert.deepEqual(accepted, []);
+  assert.deepEqual(errors.map((error) => error.bcv), [1001001]);
+  assert.match(errors[0].messages.join(), /span 是整数[\s\S]*不连续的几个词分成几条 rendering/);
+  assert.throws(() => checkTranslations([{ clauseId: '一', ...bad }], clausesByVerse, verses), /span 是整数/);
   assert.throws(() => checkClauseAnalysis([{ id: '1001001a', firstWordId: 1 }], verses, []), /firstWordId \/ lastWordId 是/);
 });
 

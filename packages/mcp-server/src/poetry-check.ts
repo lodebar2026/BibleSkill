@@ -264,6 +264,25 @@ function verseKey(bcv: number, tail: string): string {
   return `o${String(bcv).padStart(8, '0')}${tail}`;
 }
 
+/** 诗的范围跨章时按章切开（诗歌结构一章一份，章末本来就断行）。 */
+export function splitSpansByChapter(spans: PoetryContent['spans'], verses: Map<number, Token[]>): PoetryContent['spans'] {
+  const ends = new Map<number, { first: string; last: string }>();
+  for (const bcv of [...verses.keys()].sort((a, b) => a - b)) {
+    const words = verses.get(bcv)!;
+    if (words.length === 0) continue;
+    const chapter = chapterFromBcv(bcv);
+    ends.set(chapter, { first: ends.get(chapter)?.first ?? words[0].id, last: words.at(-1)!.id });
+  }
+  return spans.flatMap((span) => {
+    const from = chapterFromBcv(Number(span.first.slice(1, 9)));
+    const to = chapterFromBcv(Number(span.last.slice(1, 9)));
+    // 倒着写的、出了范围的照原样留给校验去报
+    if (from >= to || !ends.has(from) || !ends.has(to)) return [span];
+    return [...ends].filter(([chapter]) => chapter >= from && chapter <= to)
+      .map(([chapter, end]) => ({ ...span, first: chapter === from ? span.first : end.first, last: chapter === to ? span.last : end.last }));
+  });
+}
+
 /** 原有的诗范围去掉本次 range 内的部分（范围可能跨出本批，留下 range 之外的两头）。 */
 function clipSpans(spans: PoetryContent['spans'], rangeVerses: Set<number>): PoetryContent['spans'] {
   if (rangeVerses.size === 0) {

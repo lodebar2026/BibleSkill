@@ -4,17 +4,31 @@
  *
  * - `{clauseId, fix: [{tokens, zh?, note?}]}`：改暂存的这一句里几个词的译法或说明，其余照旧；同一项里另给的字段（text、note、merge…）覆盖暂存的。
  * - 一节只交了几句完整的：没交的句子用暂存的补齐。
+ * - 已经写入、没有暂存的节也能这样补交：没交的句子用已存的译文补齐（stored）。
  * 合出来的整节照常走全部校验，标准不变。
  */
-type Item = Record<string, unknown> & { clauseId: string };
+/** stored：这一句取自已存的译文（程序加的标记）：合并理由没有存盘，不再要求 merge；小标题不算这次新拟的。 */
+type Item = Record<string, unknown> & { clauseId: string; stored?: boolean };
 type Fix = { tokens: string; zh?: string; note?: string };
-type DraftRendering = { tokens: string; zh: string; note?: string };
+type DraftRendering = { tokens: string; zh: string; note?: string; at?: number };
 
 /** 节 → 子句 id → 上次交来的那一项。 */
 export type TranslationDrafts = Map<number, Map<string, Item>>;
 
 const bcvOf = (clauseId: string) => Number(/^\d+/.exec(clauseId)?.[0] ?? NaN);
 const isItem = (raw: unknown): raw is Item => typeof raw === 'object' && raw !== null && typeof (raw as Item).clauseId === 'string';
+
+/**
+ * 模型交来的一项先理顺：合并理由写成 {reason, note} 的拆开（note 并入本句的说明）；程序用的标记不收。
+ */
+export function tidySubmitted(raw: unknown): unknown {
+  if (!isItem(raw)) return raw;
+  const { stored: _, ...item } = raw;
+  const merge = item.merge as { reason?: unknown; note?: unknown } | null | undefined;
+  if (merge === null || typeof merge !== 'object' || typeof merge.reason !== 'string') return item;
+  const notes = [item.note, merge.note].filter((note): note is string => typeof note === 'string' && note.trim() !== '');
+  return { ...item, merge: merge.reason, ...(notes.length > 0 ? { note: notes.map((note, index) => (index < notes.length - 1 ? note.trim().replace(/[。；]$/, '') : note.trim())).join('；') } : {}) };
+}
 
 /** 译文里只出现一次时换掉这个词；对不准（没有、不止一处、「算…为」这类分段的）时不动，由校验指出译文里没有新译法。 */
 function replaceOnce(text: string, from: string, to: string): string {
@@ -40,7 +54,13 @@ function applyFix(base: Item, item: Item): Item {
     if (change.zh && change.zh !== old.zh && own.text === undefined) text = replaceOnce(text, old.zh, change.zh);
     renderings[index] = { ...old, ...change, zh: change.zh ?? old.zh };
   }
-  return { ...base, ...own, text, renderings };
+  // 译文动过，旧的位置不作数，重新定位
+  const placed = text === base.text ? renderings : renderings.map(({ at: _, ...rendering }) => rendering);
+  // 人改过的句子，模型又动了：两个来源都记
+  const sources = base.stored && own.sources === undefined ? { sources: [...new Set([...((base.sources as string[] | undefined) ?? []), 'ai'])] } : {};
+  // 重新定了合并的，照常要理由
+  const regrouped = own.span !== undefined && Number(own.span) !== Number(base.span ?? 1) ? { stored: undefined } : {};
+  return { ...base, ...own, ...sources, ...regrouped, text, renderings: placed };
 }
 
 /** 开头并进上一节末句的节（首句 span=0）：两节要一起提交。 */
@@ -50,26 +70,30 @@ const joinsPrevious = (clauses: Map<string, Item> | undefined) => [...(clauses ?
  * 交来的几项与暂存的合成整节。patched：由 fix 改出来的句子现在的译文，返回给模型看。
  * inRange：跨节合译的另一节也在暂存里、又在本次范围内时一起带上。
  */
-export function mergeDrafts(raw: unknown[], drafts: TranslationDrafts, inRange: (bcv: number) => boolean): { items: unknown[]; patched: Record<string, string> } {
+export function mergeDrafts(raw: unknown[], drafts: TranslationDrafts, inRange: (bcv: number) => boolean, stored: TranslationDrafts = new Map()): { items: unknown[]; patched: Record<string, string> } {
   const patched: Record<string, string> = {};
+  const known = (bcv: number) => drafts.get(bcv) ?? stored.get(bcv);
   const items = raw.map((item) => {
     if (!isItem(item) || item.fix === undefined) return item;
-    const base = drafts.get(bcvOf(item.clauseId))?.get(item.clauseId);
-    if (!base) throw new Error(`${item.clauseId} 没有暂存的译文（已经写入，或没有提交过）：fix 只用来补交退回的节，要改已写入的节请整节提交`);
+    const base = known(bcvOf(item.clauseId))?.get(item.clauseId);
+    if (!base) throw new Error(`${item.clauseId} 没有暂存的译文，也没有按当前档位写入过的译文：fix 只用来改交过的句子，请给这一节每个子句完整的一项`);
     const merged = applyFix(base, item);
     patched[item.clauseId] = String(merged.text);
     return merged;
   });
   const given = new Set(items.filter(isItem).map((item) => item.clauseId));
   const verses = new Set([...given].map(bcvOf));
+  /** 这一节有没交的句子，要用已存的译文补齐。 */
+  const fromStored = (bcv: number) => !drafts.has(bcv) && [...(stored.get(bcv)?.keys() ?? [])].some((clauseId) => !given.has(clauseId));
   for (const bcv of verses) {
-    // 遍历时加进去的节接着也会走到
-    for (const [other, joined] of [[bcv - 1, joinsPrevious(drafts.get(bcv))], [bcv + 1, joinsPrevious(drafts.get(bcv + 1))]] as const) {
-      if (joined && drafts.has(other) && inRange(other)) verses.add(other);
+    // 整节重交的不牵连已存的邻节；遍历时加进去的节接着也会走到
+    const source = fromStored(bcv) ? known : (other: number) => drafts.get(other);
+    for (const [other, joined] of [[bcv - 1, joinsPrevious(source(bcv))], [bcv + 1, joinsPrevious(source(bcv + 1))]] as const) {
+      if (joined && source(other) && inRange(other)) verses.add(other);
     }
   }
   for (const bcv of verses) {
-    for (const [clauseId, item] of drafts.get(bcv) ?? []) {
+    for (const [clauseId, item] of known(bcv) ?? []) {
       if (!given.has(clauseId)) items.push(item);
     }
   }

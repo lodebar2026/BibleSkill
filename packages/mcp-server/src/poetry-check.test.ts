@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ClauseEntity, ClauseText, PoetryContent, Token } from '@bs/core';
-import { checkPoetryContent, mergePoetry, parsePoetry, poetryReview, parallelPairs, poetryTextIssues, stalePoetry, type PoetryCtx } from './poetry-check.js';
+import { checkPoetryContent, mergePoetry, parsePoetry, poetryReview, parallelPairs, poetryTextIssues, splitSpansByChapter, stalePoetry, type PoetryCtx } from './poetry-check.js';
 
 // 诗 1:2 的样子：8 个词，前 4 个一行、后 4 个一行；第 5 个词是带前缀的两个语素
 const BCV = 19001002;
@@ -105,4 +105,14 @@ test('引子：从首行第一个词起、不出首行、不占整行、不又�
   assert.match(errorsOf(`${id(1)}-${id(6)}`), /不出首行/);
   assert.match(errorsOf(`${id(1)}-${id(4)}`), /单独成一行/);
   assert.match(errorsOf(`${id(1)}-${id(3)}`), /不能又标对应/);
+});
+
+test('诗的范围跨章时按章切开，同章的不动', () => {
+  const word = (key: string) => ({ ...token(1), id: `o${key}` });
+  const verses = new Map([[21009017, [word('210090170011'), word('210090170021')]], [21009018, [word('210090180011')]], [21010001, [word('210100010011')]], [21010002, [word('210100020011')]]]);
+  assert.deepEqual(splitSpansByChapter([{ first: 'o210090170021', last: 'o210100010011' }], verses), [
+    { first: 'o210090170021', last: 'o210090180011' }, { first: 'o210100010011', last: 'o210100010011' },
+  ]);
+  const same = [{ first: 'o210100010011', last: 'o210100020011' }];
+  assert.deepEqual(splitSpansByChapter(same, verses), same);
 });

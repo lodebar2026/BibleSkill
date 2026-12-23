@@ -339,4 +339,5 @@ export function setupQuote(): void {
   addEventListener('bs:range', () => { hide(); consumeQuote(); });
   // 别处选中子句（复核、对照、本轮改动的链接）：引用换成这个子句；结构图的点击另在 diagram.ts 里定
   state.on('select', quoteClause);
+  state.on('reveal', quoteClause);  // 已选中的再点链接：引用同样换成这个子句
 }

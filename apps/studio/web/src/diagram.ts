@@ -125,11 +125,20 @@ export function highlight(scroll = false): void {
   }
   const box = el.querySelector(`[data-box="${state.selected}"]`);
   box?.classList.add('bs-sel');
-  if (scroll && box) {
-    const rect = box.getBoundingClientRect();
-    const view = el.getBoundingClientRect();
-    if (rect.top < view.top || rect.bottom > view.bottom) box.scrollIntoView({ block: 'center' });
-  }
+  if (scroll && box) scrollToView(box);
+}
+
+/** 不在可见范围里才滚。 */
+function scrollToView(target: Element): void {
+  const rect = target.getBoundingClientRect();
+  const view = host().getBoundingClientRect();
+  if (rect.top < view.top || rect.bottom > view.bottom) target.scrollIntoView({ block: 'center' });
+}
+
+/** 滚到选中的子句：结构图里是它的框，对照阅读里是它在原文里的第一个词（另一种模式、排版的藏着，没有大小）。 */
+function revealSelected(): void {
+  const target = [...host().querySelectorAll('.bs-sel')].find((item) => item.getClientRects().length > 0);
+  if (target) scrollToView(target);
 }
 
 export function showRange(range: string | null): void {
@@ -235,4 +244,5 @@ export function setupDiagram(): void {
   addEventListener('keydown', (event) => { if (event.key === 'Escape') finishPick(null); });
   addEventListener('bs:diagram-reload', reloadDiagram);
   state.on('select', () => highlight(true));
+  state.on('reveal', revealSelected);
 }

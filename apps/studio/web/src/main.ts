@@ -50,7 +50,7 @@ async function openVerse(bcv: number, clause?: string): Promise<void> {
     if (!state.inRange(bcv)) return;
   }
   const found = state.clauses().find((item) => item.id === clause) ?? state.clauses().find((item) => verseOfKey(item.id) === bcv);
-  if (found) state.select(found.id);
+  if (found) state.reveal(found.id);
 }
 
 /** 工作目录里的章被改了（模型、命令行、别的窗口）：数据真有变化才重载结构图。 */

@@ -36,13 +36,13 @@ class AppState {
   dictWord: string | null = null;
   private readonly listeners = new Map<string, Set<Listener>>();
 
-  on(event: 'data' | 'select' | 'server' | 'dict', listener: Listener): void {
+  on(event: 'data' | 'select' | 'reveal' | 'server' | 'dict', listener: Listener): void {
     const set = this.listeners.get(event) ?? new Set();
     set.add(listener);
     this.listeners.set(event, set);
   }
 
-  emit(event: 'data' | 'select' | 'server' | 'dict'): void {
+  emit(event: 'data' | 'select' | 'reveal' | 'server' | 'dict'): void {
     this.listeners.get(event)?.forEach((listener) => listener());
   }
 
@@ -107,6 +107,12 @@ class AppState {
       this.selected = id;
       this.emit('select');
     }
+  }
+
+  /** 从别处的链接跳到子句：选中并滚到它；已经选中的（如本章只有一个复核项，点过一次）也照样跳。 */
+  reveal(id: string): void {
+    this.select(id);
+    this.emit('reveal');
   }
 
   /** 这一章各子句、译文行的版本号（编辑时作乐观锁）；诗行与联整章一个版本号。 */

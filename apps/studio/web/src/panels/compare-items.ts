@@ -89,7 +89,7 @@ export function bindItems(root: HTMLElement, verse: ComparisonVerse | null | und
     const item = byId.get(article.dataset.id!)!;
     const select = () => {
       const clauseId = item.sub ? `${item.id.split('-')[0]}${item.sub}` : null;
-      if (clauseId) state.select(clauseId);
+      if (clauseId) state.reveal(clauseId);
     };
     article.querySelector('[data-act="accept"]')?.addEventListener('click', () => {
       void setStatus(item.id, 'accepted').then(() => {

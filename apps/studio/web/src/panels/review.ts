@@ -55,7 +55,7 @@ function render(): void {
   }).join('');
   for (const article of $$('article.review', panel())) {
     const id = article.dataset.id!;
-    article.querySelector('[data-act="go"]')!.addEventListener('click', () => state.select(id));
+    article.querySelector('[data-act="go"]')!.addEventListener('click', () => state.reveal(id));
     const note = article.querySelector<HTMLInputElement>('[data-field="note"]');
     const accept = () => {
       const text = note!.value.trim() || undefined;
@@ -67,7 +67,7 @@ function render(): void {
       if (event.key === 'Enter' && !event.isComposing) accept();
     });
     article.querySelector('[data-act="ask"]')!.addEventListener('click', () => {
-      state.select(id);
+      state.reveal(id);
       showTab('chat', 'focus');
     });
   }

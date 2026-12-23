@@ -309,7 +309,7 @@ function linePattern(pattern: StrophePattern): string | null {
 
 /**
  * 一句话的格局名：如「交错」「同序，省略 a」；多行时按各行与首行比。
- * 首行之外的几行彼此同序的另写明是哪几行（拿 2:5「交错；2–3 行同序」）；三行联有一行独立的，前面加整行的格局（拿 2:3「A / B / B′；2–3 行同序」）。
+ * 首行之外的几行彼此同序的另写明是哪几行（拿 2:5「2 行交错；3 行部分交错；2–3 行同序」）；三行联有一行独立的，前面加整行的格局（拿 2:3「A / B / B′；2–3 行同序」）。
  */
 export function patternSummary(pattern: StrophePattern): string | undefined {
   const laterRuns = pattern.runs.filter((run) => run.from > 0);

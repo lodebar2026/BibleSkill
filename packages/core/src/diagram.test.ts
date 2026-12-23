@@ -97,6 +97,10 @@ test('译注：实词译法的 note 进词（词卡）与所在子句的记录�
   assert.equal(data.words.n44007018004.renderingNote, '照 NA28');
   assert.equal(data.words.n44007018005.renderingNote, '照 NA28');
   assert.equal(data.words.n44007018007.renderingNote, undefined);
+  // 两个词合译成一个译法：记同一个首词 id，图上只写一次；单个词的不记
+  assert.equal(data.words.n44007018004.phrase, 'n44007018004');
+  assert.equal(data.words.n44007018005.phrase, 'n44007018004');
+  assert.equal(data.words.n44007018007.phrase, undefined);
   const [main] = data.clauses;
   assert.deepEqual(main.records.slice(0, 2), [{ tag: '译注', text: '取状语' }, { tag: '用词', text: 'βασιλεὺς ἕτερος“另一个王”：照 NA28' }]);
 });

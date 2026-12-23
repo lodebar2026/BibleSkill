@@ -237,6 +237,14 @@
   .w .z { color: var(--ink); font-size: 12px; }
   /* 没有记译法的词留空，仍占一行高（零宽字符，不画出下划线） */
   .w .z:empty::before { content: '\200b'; }
+  /* 几个词合译成一个译法：译法写在首词下，上方细线横跨这几个词（伸过词的内边距连成一条） */
+  .w.zp .z { align-self: stretch; text-align: center; border-top: 1px solid var(--muted); }
+  .w.zp:not(.first) .z { margin-left: -4px; }
+  .w.zp:not(.last) .z { margin-right: -4px; }
+  /* 旧约的词从右往左排（.z 自己是从左往右），伸出的方向相反 */
+  &.ot .w.zp:not(.first) .z { margin-left: 0; margin-right: -4px; }
+  &.ot .w.zp:not(.last) .z { margin-left: -4px; }
+  &.ot .w.zp.first .z { margin-right: 0; }
   /* 被修饰的词：下划线画在 ::after 上，紧挨的下一个词也是被修饰的词（并列的先行词）时伸过词间空白，连成一条 */
   .w.target .g { position: relative; }
   .w.target .g::after { content: ''; position: absolute; inset-inline: 0; bottom: -3px; height: 2px; background: var(--wire); }

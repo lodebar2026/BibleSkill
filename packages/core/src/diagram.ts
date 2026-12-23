@@ -44,6 +44,8 @@ export type DiagramWord = {
   sense: string | null;
   /** 译文里这个词的译法（rendering）。 */
   rendering: string | null;
+  /** 几个词合译成一个译法时（הֵיכַל קָדְשֶׁךָ「圣殿」），这一段的首词 id；同一段的词相同，译法只显示一次。 */
+  phrase?: string;
   /** 译法的说明（rendering 的 note）；没有时不给。 */
   renderingNote?: string;
   /** 旧约读型（Qere）：主干按读型读，界面上与一般原文区分；'end' = 读型词的末语素（在这里标「读」）。 */
@@ -358,6 +360,11 @@ export const COMMON_NOTE_BOOK = 5;
 export const COMMON_NOTE_RANGE = 3;
 
 type RenderingLike = { tokens: string; zh: string; note?: string };
+
+/** 与前一个词合译成同一个译法（只在前一个词写一次）。 */
+function samePhrase(word: DiagramWord | undefined, previous: DiagramWord | undefined): boolean {
+  return !!word?.phrase && word.phrase === previous?.phrase && word.rendering === previous.rendering;
+}
 
 /** 说明里的译法：rendering 写 ∅ 表示这个词有意不译，写成「（不译）」，其余加引号。 */
 const renderedAs = (zh: string) => (zh === '∅' ? '（不译）' : `“${zh}”`);
@@ -1066,6 +1073,7 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
 
   const renderings = new Map<string, string>();
   const renderingNotes = new Map<string, string>();
+  const phrases = new Map<string, string>();
   const append = (map: Map<string, string>, id: string, value: string) => map.set(id, map.has(id) ? `${map.get(id)}；${value}` : value);
   for (const text of input.texts) {
     for (const rendering of text.renderings) {
@@ -1073,6 +1081,9 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
       for (const token of tokens) {
         if (token.id >= first && token.id <= last) {
           append(renderings, token.id, rendering.zh);
+          if (first !== last) {
+            phrases.set(token.id, first);
+          }
           if (rendering.note && !routine(rendering)) {
             append(renderingNotes, token.id, rendering.note);
           }
@@ -1090,6 +1101,7 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
       strong: token.strong, morph: token.morph, morphExp: morphZh(input.morphExpansion(token.morph)), glossEn: token.glossEn,
       ...(token.morphOriginal ? { morphOriginal: token.morphOriginal, morphNote: token.morphNote ?? '' } : {}),
       glossZh: token.glossZh, sense: token.sense, rendering: renderings.get(token.id) ?? null,
+      ...(phrases.has(token.id) ? { phrase: phrases.get(token.id)! } : {}),
       ...(token.qere ? { qere: qereEnd ? 'end' as const : true as const } : {}), ...(token.ketiv ? { ketiv: token.ketiv } : {}),
       ...(renderingNotes.has(token.id) ? { renderingNote: renderingNotes.get(token.id)! } : {}),
       ...(isOT ? { gcase: null, ...hebrewVerb(token.morph), voice: null } : greekMorph(token.morph)),
@@ -1437,7 +1449,9 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     }
 
     // 所修饰的词写本译的译法，没有记译法的写原文，不拿 Macula 的中文补
-    const targetZh = target ? targetWordIds.map((id) => words[id]?.rendering ?? tokenById.get(id)?.surface ?? '').join('') : null;
+    const targetZh = target
+      ? targetWordIds.map((id, i) => (samePhrase(words[id], words[targetWordIds[i - 1]]) ? '' : words[id]?.rendering ?? tokenById.get(id)?.surface ?? '')).join('')
+      : null;
     const wire = labelOf(clause);
     const quote = wire === '引语';
     return {

@@ -56,7 +56,12 @@ export function wordEl(clause: Clause, chip: Pick<Clause['chips'][number], 'word
   const bound = word.bound === true && joined;
   const prev = index > 0 ? words[chip.wordIds[index - 1]] : undefined;
   const lead = prev?.bound && (prev.after === '' || prev.after === '־') ? prev.text : '';
-  w.className = `w${targets.has(id) ? ' target' : ''}${joined && !bound ? ' join' : ''}${emph ? ' emph' : ''}${bound ? ' bound' : ''}${word.renderingNote ? ' noted' : ''}`;
+  // 几个词合译成一个译法（הֵיכַל קָדְשֶׁךָ「圣殿」）：只在首词下写一次，上方一条细线横跨这几个词
+  const samePhrase = (other: typeof word | undefined) => !!word.phrase && other?.phrase === word.phrase && other.rendering === word.rendering;
+  const more = samePhrase(prev);
+  const phrase = more || samePhrase(words[chip.wordIds[index + 1]]) ? ` zp${more ? '' : ' first'}${samePhrase(words[chip.wordIds[index + 1]]) ? '' : ' last'}` : '';
+  const noted = !!word.renderingNote && !more;
+  w.className = `w${targets.has(id) ? ' target' : ''}${joined && !bound ? ' join' : ''}${emph ? ' emph' : ''}${bound ? ' bound' : ''}${noted ? ' noted' : ''}${phrase}`;
   w.dataset.id = id;
   for (const key of ['gcase', 'tense', 'mood'] as const) {
     if (word[key]) {
@@ -69,7 +74,7 @@ export function wordEl(clause: Clause, chip: Pick<Clause['chips'][number], 'word
   // 中文（.z）只写本译的译法，没有记译法的词留空（占住一行，各块同高），不拿 Macula 的词义补
   // 原文一行（.gl）：词本身（.g，着色、分词外框、加亮都只画在它上面）后接语态 / 词干角标、标点、读写型标记，角标不进框
   w.innerHTML = `<span class="gl"><span class="g o${word.qere ? ' qr' : ''}">${esc(lead + word.text)}</span>${word.voice ? `<sup class="vc ${word.voice}">${VOICE_MARK[word.voice]}</sup>` : ''}${stemMark(word.stem)}${esc(punct(word.after))}${qereMarks(word)}</span>`
-    + `<span class="m">${esc(word.morph)}</span><span class="z"${word.renderingNote || word.rendering === '∅' ? ` title="${esc([word.rendering === '∅' ? '∅ = 这个词有意不译出' : '', word.renderingNote ? `译注：${word.renderingNote}` : ''].filter(Boolean).join('\n'))}"` : ''}>${esc(word.rendering ?? '')}</span><span class="e">${esc(word.glossEn)}</span>`;
+    + `<span class="m">${esc(word.morph)}</span><span class="z"${noted || word.rendering === '∅' ? ` title="${esc([word.rendering === '∅' ? '∅ = 这个词有意不译出' : '', word.renderingNote ? `译注：${word.renderingNote}` : ''].filter(Boolean).join('\n'))}"` : ''}>${more ? '' : esc(word.rendering ?? '')}</span><span class="e">${esc(word.glossEn)}</span>`;
   if (chip.pauses) {
     w.dataset.pause = String(chip.pauses[chip.wordIds.indexOf(id)]);
   }

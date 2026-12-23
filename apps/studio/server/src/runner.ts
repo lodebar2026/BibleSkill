@@ -155,6 +155,9 @@ const clauseLabel = (id: string) => {
   return `${bcvToLabel(bcv)}${sub}`;
 };
 
+/** 一轮没做成时的结局。turn.status 由 pump 在收尾之后才写，做的过程中只把结局返回给它。 */
+type TurnEnd = { status: 'failed' | 'cancelled'; error: string };
+
 type WithoutAt<T> = T extends unknown ? Omit<T, 'at'> : never;
 type Log = (entry: WithoutAt<LogEntry>) => void;
 
@@ -435,19 +438,20 @@ export class Runner {
       this.emit(session, { type: 'log', turnId: turn.id, entry: { ...full } as LogEntry });
       transcript.push(full);
     };
+    // 结局先记在这里：收尾（比对整卷、记下版本号）要读盘，这期间 turn.status 仍是 running。
+    // 状态一变成结束，改动就要齐全、能撤销
+    let end: { status: Turn['status']; error?: string } = { status: 'failed' };
     try {
       turn.before = await snapshot(this.ws, session.bookName, chapters);
+      let stopped: TurnEnd | undefined;
       if (turn.kind === 'job') {
-        await this.runJob(session, turn, abort.signal, append, log);
+        stopped = await this.runJob(session, turn, abort.signal, append, log);
       } else {
         await this.runChat(session, turn, abort.signal, append, log);
       }
-      if (turn.status === 'running') {
-        turn.status = abort.signal.aborted ? 'cancelled' : 'done';
-      }
+      end = stopped ?? { status: abort.signal.aborted ? 'cancelled' : 'done' };
     } catch (error) {
-      turn.status = abort.signal.aborted ? 'cancelled' : 'failed';
-      turn.error = (error as Error).message;
+      end = { status: abort.signal.aborted ? 'cancelled' : 'failed', error: (error as Error).message };
     } finally {
       clearTimeout(saveTimer);
       transcript.save();
@@ -457,11 +461,13 @@ export class Runner {
         turn.changes = turn.before ? diffSnapshots(turn.before, after) : [];
         turn.afterVersions = changedVersions(turn.changes, after);
       } catch (error) {
-        turn.error = [turn.error, `读取本轮改动失败：${(error as Error).message}`].filter(Boolean).join('；');
+        end.error = [end.error, `读取本轮改动失败：${(error as Error).message}`].filter(Boolean).join('；');
       }
       // 快照是整卷的，只留有改动的章（撤销用），免得会话文件越存越大
       turn.before = turn.before?.filter((old) => turn.changes.some((change) => change.chapter === old.chapter));
       turn.endedAt = new Date().toISOString();
+      turn.status = end.status;
+      if (end.error) turn.error = end.error;
       this.current = null;
       this.finishTurn(session, turn);
       void this.pump();
@@ -503,20 +509,22 @@ export class Runner {
     };
   }
 
-  private async runJob(session: Session, turn: Turn, signal: AbortSignal, append: (text: string) => void, log: Log): Promise<void> {
+  /** 失败或中途取消时返回结局，做完返回 undefined。 */
+  private async runJob(session: Session, turn: Turn, signal: AbortSignal, append: (text: string) => void, log: Log): Promise<TurnEnd | undefined> {
     const steps = turn.steps!;
     const modelSteps = steps.filter((step) => step.task !== 'diagram');
-    if (modelSteps.length > 0 && !(await this.runChunks(session, turn, modelSteps, signal, append, log))) {
+    const stopped = modelSteps.length > 0 ? await this.runChunks(session, turn, modelSteps, signal, append, log) : undefined;
+    if (stopped) {
       steps.filter((item) => item.status === 'queued').forEach((item) => { item.status = 'cancelled'; });
-      return;
+      return stopped;
     }
     const diagram = steps.find((step) => step.task === 'diagram');
     if (!diagram) {
-      return;
+      return undefined;
     }
     if (signal.aborted) {
       diagram.status = 'cancelled';
-      return;
+      return undefined;
     }
     diagram.status = 'running';
     diagram.startedAt = new Date().toISOString();
@@ -527,19 +535,19 @@ export class Runner {
       const files = await this.writeDiagrams(session.range);
       append(files.map((file) => `已写入 ${file}\n`).join(''));
       diagram.status = 'done';
+      return undefined;
     } catch (error) {
       diagram.status = 'failed';
       diagram.error = (error as Error).message;
-      turn.status = 'failed';
-      turn.error = `diagram：${diagram.error}`;
+      return { status: 'failed', error: `diagram：${diagram.error}` };
     } finally {
       diagram.endedAt = new Date().toISOString();
       this.finishTurn(session, turn);
     }
   }
 
-  /** 逐块分析、翻译。全部做完（或跳过）返回 true；有一块失败或被取消，记下状态、返回 false。 */
-  private async runChunks(session: Session, turn: Turn, steps: JobStep[], signal: AbortSignal, append: (text: string) => void, log: Log): Promise<boolean> {
+  /** 逐块分析、翻译。全部做完（或跳过）返回 undefined；有一块失败或被取消，记下各步状态、返回这一轮的结局。 */
+  private async runChunks(session: Session, turn: Turn, steps: JobStep[], signal: AbortSignal, append: (text: string) => void, log: Log): Promise<TurnEnd | undefined> {
     const disputes = Boolean(turn.disputes);
     // 旧会话（分块之前）没有 chunks：整个范围一块
     const chunks = turn.chunks ??= [{ range: session.range, verses: 0, ...Object.fromEntries(steps.map((step) => [step.task, 'queued'])) }];
@@ -550,13 +558,11 @@ export class Runner {
       step.startedAt = now();
     }
     this.finishTurn(session, turn);
-    const fail = (step: JobStep, chunk: JobChunk, error: Error) => {
+    const fail = (step: JobStep, chunk: JobChunk, error: Error): TurnEnd => {
       const status = signal.aborted ? 'cancelled' : 'failed';
       chunk[step.task as SkillTask] = status;
       step.status = status;
       step.error = chunks.length > 1 ? `${chunk.range}：${error.message}` : error.message;
-      turn.status = status;
-      turn.error = `${step.task}：${step.error}`;
       for (const item of chunks) {
         for (const other of steps) {
           if (item[other.task as SkillTask] === 'queued') item[other.task as SkillTask] = 'cancelled';
@@ -569,15 +575,16 @@ export class Runner {
         }
       }
       step.endedAt = now();
+      return { status, error: `${step.task}：${step.error}` };
     };
     for (const [index, chunk] of chunks.entries()) {
       const tag = chunks.length > 1 ? `第 ${index + 1}/${chunks.length} 块 ${chunk.range}` : '';
       for (const step of steps) {
         const task = step.task as SkillTask;
         if (signal.aborted) {
-          fail(step, chunk, new Error('已取消'));
+          const stopped = fail(step, chunk, new Error('已取消'));
           this.finishTurn(session, turn);
-          return false;
+          return stopped;
         }
         if (turn.skipDone) {
           const progress = await this.chunkProgress(session.bookName, plans?.[index], session.range);
@@ -610,8 +617,7 @@ export class Runner {
           }
           chunk[task] = 'done';
         } catch (error) {
-          fail(step, chunk, error as Error);
-          return false;
+          return fail(step, chunk, error as Error);
         } finally {
           step.output = tail(stripThinking(turn.output.slice(start)));
           this.finishTurn(session, turn);
@@ -623,7 +629,7 @@ export class Runner {
       step.endedAt = now();
     }
     this.finishTurn(session, turn);
-    return true;
+    return undefined;
   }
 
   private async runSkill(session: Session, turn: Turn, step: JobStep, range: string, disputes: boolean, signal: AbortSignal, append: (text: string) => void, log: Log): Promise<void> {

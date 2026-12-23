@@ -224,19 +224,23 @@ test('诗行编辑：分行后联的成员跟着改号；版本号不对 409；�
   assert.ok(outside.json.errors.length > 0);
 });
 
-test('撤销时本轮改过的地方之后又被改了：409，不覆盖', { skip }, async () => {
+test('撤销时本轮改过的地方之后又被改了：409，不覆盖', { skip }, async (t) => {
+  const file = path.join(dir, 'wd', BOOK, 'ch01', 'clauses.json');
+  // 中途失败也把 1:1a 改回来，免得连累后面的测试
+  t.after(() => {
+    const now = JSON.parse(readFileSync(file, 'utf8'));
+    now[0].formatted = JSON.stringify([{ text: '起初' }]);
+    now[0].version += 1;
+    writeFileSync(file, JSON.stringify(now));
+  });
   const { json: started } = await call('/api/chat', { range: '创 1:1', message: '改', model: 'claude:sonnet' });
   const turn = await waitTurn(started.sessionId, 0);
-  const file = path.join(dir, 'wd', BOOK, 'ch01', 'clauses.json');
   const rows = JSON.parse(readFileSync(file, 'utf8'));
   rows[0].formatted = JSON.stringify([{ text: '人工又改' }]);
   rows[0].version += 1;
   writeFileSync(file, JSON.stringify(rows));
   assert.equal((await call(`/api/sessions/${started.sessionId}/undo`, { turnId: turn.id })).status, 409);
   assert.equal(JSON.parse(JSON.parse(readFileSync(file, 'utf8'))[0].formatted)[0].text, '人工又改');
-  rows[0].formatted = JSON.stringify([{ text: '起初' }]);
-  rows[0].version += 1;
-  writeFileSync(file, JSON.stringify(rows));
 });
 
 test('模型改到会话范围以外的章：照样列在改动里，能撤销', { skip }, async () => {
@@ -437,4 +441,27 @@ test('对照阅读里问 AI：提示词带上选中的文字与所在节的现�
   assert.match(prompt, /- 创世记 1:1 原文：\S+/);
   assert.match(prompt, /现译：（创世记 1:1a）\S+/);
   assert.match(prompt, /只回答，不要提交修改/);
+});
+
+test('状态一变成结束，改动就已记好、能撤销（做完与失败都是）', { skip }, async () => {
+  // 不停地查，第一次看到结束就检查：收尾要读整卷，状态若写早了这里会看到没有 endedAt 的结束
+  const firstEnded = async (sessionId: string) => {
+    const deadline = Date.now() + 20_000;
+    while (Date.now() < deadline) {
+      const turn = (await call(`/api/sessions/${sessionId}`)).json.turns[0];
+      if (!['queued', 'running'].includes(turn.status)) return turn;
+    }
+    throw new Error('这一轮没有结束');
+  };
+  const chat = (await call('/api/chat', { range: '创 1:1', message: '改', model: 'claude:sonnet' })).json;
+  const done = await firstEnded(chat.sessionId);
+  assert.equal(done.status, 'done', done.error);
+  assert.ok(done.endedAt);
+  const undo = await call(`/api/sessions/${chat.sessionId}/undo`, { turnId: done.id });
+  assert.equal(undo.status, 200, JSON.stringify(undo.json));
+  const job = (await call('/api/jobs', { range: '创 50:1-3', steps: ['analyze'], models: { analyze: 'claude:opus' } })).json;
+  const failed = await firstEnded(job.sessionId);
+  assert.equal(failed.status, 'failed');
+  assert.match(failed.error, /没有写全/);
+  assert.ok(failed.endedAt);
 });

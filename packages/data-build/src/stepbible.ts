@@ -153,27 +153,49 @@ function isOtBaseType(type: string): boolean {
 
 const MAQAF = '־';
 
+/** 语素列里只是分隔的一格：读型把两个词写在一行时，两词之间的空格或 maqaf（`תֹּאמְרִ֥י/ /אֵלַ֖/י`、`מַה/־/זֶּ֣ה`）。 */
+const isWordBreak = (part: string) => /^[\s־]+$/u.test(part);
+
 /**
- * 把一个希伯来词拆成语素。`/` 分前后缀，`//` 是读型把两个词写在一格（创 30:11），同样按语素拆；
- * `\` 之后是标点（maqaf、sof pasuq 等），并入前一语素的 after。
+ * 把一个希伯来词拆成语素。`/` 分前后缀；读型把两个词写在一格时（`//`，或中间另有一格空格、maqaf），同样按语素拆，
+ * 词界写进前一语素的 after。`\` 之后是标点（maqaf、sof pasuq、paseq 等），也并入前一语素的 after。
+ * breaks：词界是第几格，其他列按同样的格数写，照着去掉。
  */
-function splitHebrewWord(text: string): { parts: string[]; trailing: string } {
-  const [body, ...punct] = text.split('\\');
-  const trailing = punct.join('');
-  return { parts: body.split(/\/+/).filter((part) => part.length > 0), trailing };
+export function splitHebrewWord(text: string): { parts: string[]; afters: string[]; breaks: number[]; cells: number } {
+  const cells = text.split(/\/+/).filter((cell) => cell.length > 0);
+  const parts: string[] = [];
+  const afters: string[] = [];
+  const breaks: number[] = [];
+  cells.forEach((cell, index) => {
+    if (isWordBreak(cell) && parts.length > 0) {
+      breaks.push(index);
+      afters[afters.length - 1] += cell;
+      return;
+    }
+    const [body, ...punct] = cell.split('\\');
+    parts.push(body);
+    afters.push(punct.join(''));
+  });
+  return { parts, afters, breaks, cells: cells.length };
 }
 
-function splitParallel(value: string, count: number): string[] | null {
-  const parts = value.split(/\/+/).map((part) => part.trim());
+type HebrewCells = Pick<ReturnType<typeof splitHebrewWord>, 'breaks' | 'cells'>;
+
+/** 去掉与原文列词界对应的那几格；格数对不上时原样返回。 */
+function dropBreaks<T>(cells: T[], word: HebrewCells): T[] {
+  return cells.length === word.cells ? cells.filter((_, index) => !word.breaks.includes(index)) : cells;
+}
+
+function splitParallel(value: string, count: number, word: HebrewCells): string[] | null {
+  const parts = dropBreaks(value.split(/\/+/).map((part) => part.trim()), word);
   return parts.length === count ? parts : null;
 }
 
-/** dStrongs 列：`H9003/{H7225G}`、`H9009/{H0776G}\H9016`；花括号标记词根。 */
-function parseHebrewStrongs(value: string): { strongs: string[]; rootIndex: number } {
-  const body = value.split('\\')[0];
+/** dStrongs 列：`H9003/{H7225G}`、`H9009/{H0776G}\H9016`；花括号标记词根，`\` 之后是标点。 */
+function parseHebrewStrongs(value: string, word: HebrewCells): { strongs: string[]; rootIndex: number } {
   const strongs: string[] = [];
   let rootIndex = -1;
-  for (const raw of body.split(/\/+/)) {
+  for (const raw of dropBreaks(value.replace(/\\[^/]*/g, '').split(/\/+/), word)) {
     const isRoot = raw.includes('{');
     const strong = raw.replace(/[{}]/g, '').replace(/\+$/, '').trim();
     if (!strong) {
@@ -258,16 +280,20 @@ export function parseTahot(filePath: string, report: Report, onToken: (row: Toke
       ord = 0;
     }
     const wordNo = numbering.wordNo(bcv, ref);
-    const { parts, trailing } = splitHebrewWord(hebrew);
-    const { strongs, rootIndex } = parseHebrewStrongs(dStrongs);
+    const word = splitHebrewWord(hebrew);
+    const { parts, afters } = word;
+    const { strongs, rootIndex } = parseHebrewStrongs(dStrongs, word);
     const morphs = parseHebrewGrammar(grammar);
     if (parts.length !== strongs.length || parts.length !== morphs.length || parts.length > 9) {
       report('ot-morpheme-count', ref.raw, `语素数不一致: 文本 ${parts.length} / Strong ${strongs.length} / 词法 ${morphs.length}；整词作一个语素`);
     }
-    const aligned = parts.length === strongs.length && parts.length === morphs.length && parts.length <= 9;
-    const pieces = aligned ? parts : [parts.join('')];
-    const translitParts = aligned ? splitParallel(translit, pieces.length) : null;
-    const glossParts = aligned ? splitParallel(translation, pieces.length) : null;
+    // 一个专名分写成两段（民 7:59 פְּדָה צוּר，`{H6301}+/ /{H6301}`）仍是一个词
+    const oneName = word.breaks.length > 0 && dStrongs.includes('}+') && new Set(strongs).size === 1;
+    const aligned = !oneName && parts.length === strongs.length && parts.length === morphs.length && parts.length <= 9;
+    const pieces = aligned ? parts : [parts.map((part, index) => part + (index < parts.length - 1 ? afters[index] : '')).join('')];
+    const trailing = afters.at(-1) ?? '';
+    const translitParts = aligned ? splitParallel(translit, pieces.length, word) : null;
+    const glossParts = aligned ? splitParallel(translation, pieces.length, word) : null;
     const lemmas = parseHebrewLemmas(expanded);
     const root = aligned ? (rootIndex >= 0 ? rootIndex : pieces.length - 1) : 0;
     const maculaBcv = ref.alt ? toBcv(ref.book, ref.alt.chapter, ref.alt.verse) : bcv;
@@ -283,7 +309,7 @@ export function parseTahot(filePath: string, report: Report, onToken: (row: Toke
         ord: ord++,
         surface: piece,
         // maqaf 连写不加空格；其余（含 sof pasuq）词后补一个空格
-        after: isLast ? (trailing.endsWith(MAQAF) ? trailing : `${trailing} `) : '',
+        after: isLast ? (trailing.endsWith(MAQAF) ? trailing : `${trailing} `) : afters[index],
         translit: translitParts?.[index] ?? (index === root ? translit : ''),
         lemma: lemmas.get(strong) ?? '',
         strong,

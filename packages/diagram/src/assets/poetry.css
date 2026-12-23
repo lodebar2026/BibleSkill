@@ -18,6 +18,9 @@
   .poem > svg.plinks { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
   .poem > svg.plinks path { fill: none; stroke-width: 2; stroke-dasharray: 5 3; opacity: .9; }
   .strophe .chip { position: relative; }
+  /* 跨行的虚线从后面经过的成分块：只有底色半透明，字不变淡 */
+  .canvas:not(.hide-pairs) .strophe .chip.crossed { background: color-mix(in srgb, color-mix(in srgb, var(--c) 6%, var(--panel)) 68%, transparent); }
+  .canvas:not(.hide-pairs):not(.hide-focus) .strophe .chip.crossed.front { background: color-mix(in srgb, var(--hl) 68%, transparent); }
   /* 侧注、诗节标题不撑宽各列 */
   .strophe > .stag { grid-row: 1; grid-column: 1 / -1; width: 0; min-width: 100%; }
   .stag { font-size: 11px; color: var(--muted); direction: ltr; unicode-bidi: isolate; text-align: right; }

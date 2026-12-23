@@ -371,6 +371,10 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
             const anywhere = ((['conj', 'interj', 'interrog'].includes(morph.cls) || (morph.cls === 'other' && index === 0)) && clauseStarts.has(ranges[0][0]))
               || (morph.cls === 'interrog' && clauseEnds.has(end))
               || (morph.cls === 'rel' && (clauseEnds.has(end) || antecedent.some(([a]) => a === end)));
+            // 形容词译文后面、又接着本句名词的「的」是形容词的定语标记（徒 13:7a「聪明的省长」），不是关系词的；属格的「的」另算
+            if (morph.cls === 'rel' && !anywhere && plain[end - 1] === '的'
+              && row.some((item) => info.get(item.id)!.cls === 'adj' && !info.get(item.id)!.genitive && w[end - 2]?.has(item.id))
+              && row.some((item) => info.get(item.id)!.cls === 'noun' && w[end]?.has(item.id))) continue;
             const gap = anywhere || orphan ? 0 : gapTo(ranges, host);
             // 副词在中文里的位置常与原文不同（徒 10:9a τῇ ἐπαύριον「第二天」在句首）：两个字以上的说法整行都找
             if (gap <= limit || (isAdverb(word.morph ?? '') && renderingKeyOf(candidate).length >= 2)) {

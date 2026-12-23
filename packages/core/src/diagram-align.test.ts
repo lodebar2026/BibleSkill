@@ -104,6 +104,20 @@ test('补全：句首叹词取长候选（看哪），疑问的 הֲ 对句末�
   assert.equal(show('穹苍以下的水', wordCover({ renderings }, '穹苍以下的水', row3, row3)), '[穹苍=o4][以下=o3][的=o2][水=o1]');
 });
 
+test('补全：形容词后面、接着本句名词的「的」是定语标记，不归前面的关系词（徒 13:7a「聪明的省长」）', () => {
+  const row = [
+    { id: 'n1', morph: 'R-NSM', strong: 'G3739', glossZh: '他' },
+    { id: 'n2', morph: 'V-IAI-3S', strong: 'G1510', glossZh: '在' },
+    { id: 'n3', morph: 'PREP', strong: 'G4862', glossZh: '和~在一起' },
+    { id: 'n5', morph: 'N-DSM', strong: 'G0446', glossZh: '省长' },
+    { id: 'n9', morph: 'A-DSM', strong: 'G4908', glossZh: '聪明的' },
+  ];
+  const plain = '他常和聪明的省长在一起。';
+  const cover = wordCover({ renderings: [{ tokens: 'n2', zh: '在' }, { tokens: 'n5', zh: '省长' }, { tokens: 'n9', zh: '聪明' }] }, plain, row, row);
+  const at = plain.indexOf('的');
+  assert.deepEqual([cover[at].w, cover[at].g, cover[at].k], ['', 'n9', '定语']);
+});
+
 test('补全：处所介词宾语后的方位词归介词；数词后的量词、意愿式隔开的「让」记为语法', () => {
   // ἐν τῇ ἐρήμῳ → 在旷野里
   const row = [word('n1', 'PREP', 'G1722', '在'), word('n2', 'T-DSF', 'G3588'), word('n3', 'N-DSF', 'G2048', '旷野')];

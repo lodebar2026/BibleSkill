@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ClauseEntity, ClauseText, PoetryContent, Token } from '@bs/core';
-import { checkPoetryContent, mergePoetry, parsePoetry, poetryReview, parallelPairs, poetryTextIssues, splitSpansByChapter, stalePoetry, type PoetryCtx } from './poetry-check.js';
+import { checkPoetryContent, itemVerses, mergePoetry, parsePoetry, poetryReview, parallelPairs, poetryTextIssues, splitSpansByChapter, stalePoetry, type PoetryCtx } from './poetry-check.js';
 
 // 诗 1:2 的样子：8 个词，前 4 个一行、后 4 个一行；第 5 个词是带前缀的两个语素
 const BCV = 19001002;
@@ -115,4 +115,12 @@ test('诗的范围跨章时按章切开，同章的不动', () => {
   ]);
   const same = [{ first: 'o210100010011', last: 'o210100020011' }];
   assert.deepEqual(splitSpansByChapter(same, verses), same);
+});
+
+test('一项结构涉及的节：书卷号 1–9 的节号只有 7 位，也认得出', () => {
+  // 撒上 2 章的联与诗节，没有写对应（links）时只有诗行 id
+  assert.deepEqual(itemVerses({ members: ['9002001.3', '9002001.4'], links: [] }), [9002001, 9002001]);
+  assert.deepEqual(itemVerses({ first: '9002004.1', last: '9002008.6', title: '耶和华翻转人的境况' }), [9002004, 9002008]);
+  assert.deepEqual(itemVerses({ members: ['1049003a', '19001002.1'] }), [1049003, 19001002]);
+  assert.deepEqual(itemVerses('o090020010062'), [9002001]);
 });

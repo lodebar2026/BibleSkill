@@ -32,7 +32,7 @@ import {
   type Token,
 } from '@bs/core';
 import { chaptersBetween } from './args.js';
-import { checkPoetryContent, mergePoetry, parallelPairs, parsePoetry, renderedZh, splitSpansByChapter, type PoetryCtx } from './poetry-check.js';
+import { checkPoetryContent, itemVerses, mergePoetry, parallelPairs, parsePoetry, renderedZh, splitSpansByChapter, type PoetryCtx } from './poetry-check.js';
 import type { Deps } from './service.js';
 
 function verseLabel(bcv: number): string {
@@ -93,7 +93,7 @@ function genreRuns(bcvs: number[]): Array<{ verses: string; genre: string }> {
 
 /** 本范围已存的诗歌结构（只留涉及本范围的项），重新分析时参考。 */
 function existingFor(content: PoetryContent, bcvs: Set<number>): Partial<PoetryContent> | undefined {
-  const touches = (item: unknown) => (JSON.stringify(item).match(/\d{8}/g) ?? []).some((digits) => bcvs.has(Number(digits)));
+  const touches = (item: unknown) => itemVerses(item).some((bcv) => bcvs.has(bcv));
   const result: Partial<PoetryContent> = {};
   for (const key of Object.keys(content) as Array<keyof PoetryContent>) {
     const items = (content[key] as unknown[]).filter(touches);
@@ -174,11 +174,7 @@ export async function submitPoetry(deps: Deps, range: ScriptureRange, raw: unkno
   if (outside.length > 0) {
     errors.push(`spans、breaks 只能落在本次 range 内（${outside.slice(0, 3).join('、')}）`);
   }
-  const chapterOfItem = (item: unknown) => {
-    const match = JSON.stringify(item).match(/\b[on](\d{8})|\b(\d{8,})(\.\d+|[a-z]+)/);
-    const bcv = match ? Number(match[1] ?? memberBcv(`${match[2]}${match[3]}`)) : range.startBcv;
-    return chapterFromBcv(bcv);
-  };
+  const chapterOfItem = (item: unknown) => chapterFromBcv(itemVerses(item)[0] ?? range.startBcv);
   const perChapter = new Map<number, PoetryContent>();
   for (const chapter of chapters) {
     const of = <T>(items: T[]) => items.filter((item) => chapterOfItem(item) === chapter);

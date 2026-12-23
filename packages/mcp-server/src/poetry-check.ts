@@ -62,16 +62,10 @@ function memberIndex(content: Pick<PoetryContent, 'spans' | 'breaks'>, ctx: Poet
   };
 }
 
-/** 一项结构涉及哪些节（用来判断是否落在本次 range 里）。 */
-function itemVerses(item: unknown): number[] {
+/** 一项结构涉及哪些节，按出现先后（判断是否落在本次 range 里、存进哪一章）。诗行与子句 id 的节号，书卷号 1–9 的（创世记到撒母耳记上）只有 7 位。 */
+export function itemVerses(item: unknown): number[] {
   const ids = JSON.stringify(item).match(/\b([on]\d{11,12}|\d{7,}(\.\d+|[a-z]+)?)\b/g) ?? [];
-  return ids.flatMap((id) => {
-    if (/^[on]/.test(id)) {
-      const bcv = Number(id.slice(1, 9));
-      return [bcv];
-    }
-    return /^\d{8,}/.test(id) ? [memberBcv(id)] : [];
-  });
+  return ids.map((id) => (/^[on]/.test(id) ? Number(id.slice(1, 9)) : memberBcv(id)));
 }
 
 /** 成员先后：先比节，再比行号或子句字母。 */

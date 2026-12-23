@@ -235,6 +235,8 @@
   .w .gl > .g { font-size: inherit; }
   .w .m, .w .z, .w .e { font-size: 11px; color: var(--muted); line-height: 1.35; white-space: nowrap; direction: ltr; }
   .w .z { color: var(--ink); font-size: 12px; }
+  /* 没有记译法的词留空，仍占一行高（零宽字符，不画出下划线） */
+  .w .z:empty::before { content: '\200b'; }
   /* 被修饰的词：下划线画在 ::after 上，紧挨的下一个词也是被修饰的词（并列的先行词）时伸过词间空白，连成一条 */
   .w.target .g { position: relative; }
   .w.target .g::after { content: ''; position: absolute; inset-inline: 0; bottom: -3px; height: 2px; background: var(--wire); }

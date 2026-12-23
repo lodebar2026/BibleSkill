@@ -1436,7 +1436,8 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
       records.push({ tag: `其他译法·${KIND_ZH[alternative.kind] ?? alternative.kind}`, text: `${alternative.text.replace(/\n/g, '')}（${alternative.basis}）` });
     }
 
-    const targetZh = target ? targetWordIds.map((id) => words[id]?.rendering ?? tokenById.get(id)?.glossZh ?? tokenById.get(id)?.surface ?? '').join('') : null;
+    // 所修饰的词写本译的译法，没有记译法的写原文，不拿 Macula 的中文补
+    const targetZh = target ? targetWordIds.map((id) => words[id]?.rendering ?? tokenById.get(id)?.surface ?? '').join('') : null;
     const wire = labelOf(clause);
     const quote = wire === '引语';
     return {

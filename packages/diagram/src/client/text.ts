@@ -175,8 +175,11 @@ export function renderText(): void {
       const title = breaks.find((item) => item.at === 0);
       if (title) {
         target.start(title.title);
+      }
+      // 章首、所选范围的开头不是段首时（何 7:1 接 6:11 后半起的段），这一段也是以诗行开头
+      if (target.el.childNodes.length === 0) {
         target.el.classList.add('lines');
-      } else if (target.el.childNodes.length > 0) {
+      } else {
         target.el.insertAdjacentHTML('beforeend', '<br>');
       }
       target.el.insertAdjacentHTML('beforeend', `<span class="vn" data-bcv="${verse.bcv}">${verseLabel(verse)}</span>${poem}`);

@@ -467,6 +467,27 @@ export function checkRenderings(
   return issues;
 }
 
+/** 每个词最多提醒几种撞名的译法（语境简义的在前）。 */
+const TAKEN_LIMIT = 4;
+
+/**
+ * 预先提醒撞名（checkRenderings 的最后一项）：给一个词可能的几种译法，返回其中已用来译别的原文词的，如「城＝קִרְיָה」。
+ * 这个词自己已用过的译法不算，与提交时的检查一致。
+ */
+export function takenRenderings(memory: RenderingMemory): (token: Token, candidates: string[]) => string | undefined {
+  const owners = zhOwners(memory);
+  return (token, candidates) => {
+    if (/^HV.a/.test(token.morph)) return undefined;
+    const key = tokenSenseKey(token);
+    const own = renderingDistribution(memory.get(usageKey(token)));
+    const hits = [...new Set(candidates.map(renderingKey))].filter((zh) => !own.some((item) => sameRendering(item.zh, zh))).flatMap((zh) => {
+      const lemmas = new Set((owners.get(zh) ?? []).filter((owner) => owner.history.key !== key && isCollision(token, owner.history)).map((owner) => owner.history.lemma));
+      return lemmas.size > 0 ? [`${zh}＝${[...lemmas].slice(0, 3).join('、')}`] : [];
+    });
+    return hits.length > 0 ? hits.slice(0, TAKEN_LIMIT).join('；') : undefined;
+  };
+}
+
 /** 同章前后几节内算“附近”。 */
 const NEARBY_VERSES = 5;
 

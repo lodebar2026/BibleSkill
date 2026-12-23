@@ -35,6 +35,8 @@ async function call(name, args) {
     return body;
   }
 }
+/** 分节文本的 briefing 里 `## 字段名` 那一节的内容；没有时为空串。 */
+const section = (briefing, name) => briefing.split(/^## /m).find((part) => part.startsWith(name + '\n') || part.startsWith(name + ':'))?.slice(name.length + 1).trim() ?? '';
 function check(label, condition, detail = '') {
   console.log(`${condition ? 'ok  ' : 'FAIL'} ${label}${detail ? ` — ${detail}` : ''}`);
   if (!condition) failures += 1;
@@ -46,7 +48,7 @@ try {
   check('创 1:1 有 11 个语素', rows.length === 11, `${rows.length}`);
 
   const briefing = await call('build_analysis_briefing', { range: '创世记 1:1-2' });
-  check('analysis briefing 带 Macula 种子', briefing.maculaSeeds.split('\n').length > 1);
+  check('analysis briefing 带 Macula 种子', section(briefing, 'maculaSeeds').split('\n').length > 1);
 
   // 创 1:1 一句；1:2 三句（地是空虚混沌 / 渊面黑暗 / 神的灵运行在水面上）
   const analysis = await call('submit_clause_analysis', {
@@ -71,7 +73,7 @@ try {
     `${stored[0].type} ${stored[0].verbStem} ${stored[0].verbPerson} / ${stored[1].type}`);
 
   const tBriefing = await call('build_translation_briefing', { range: '创 1:1' });
-  check('translation briefing 列出实词义项', tBriefing.terms.length >= 4, `${tBriefing.terms.length}`);
+  check('translation briefing 列出实词义项', section(tBriefing, 'terms').split('\n').length >= 4, `${section(tBriefing, 'terms').split('\n').length}`);
 
   const missing = await call('submit_translation', {
     range: '创 1:1',
@@ -111,8 +113,16 @@ try {
   check('违反 locked 术语被拦', locked.writtenVerses.length === 0 && String(JSON.stringify(locked.consistency)).includes('锁定'), JSON.stringify(locked.consistency ?? locked.errors).slice(0, 120));
   const drift = await call('submit_translation', { range: '创 1:2', translations: full('神', '地') });
   check('偏离既有译法「大地」被拦', drift.writtenVerses.length === 0 && String(JSON.stringify(drift.consistency)).includes('大地'), JSON.stringify(drift.consistency ?? drift.errors).slice(0, 120));
-  const reasoned = await call('submit_translation', { range: '创 1:2', translations: full('神', '地', '此处指尚未成形的地，与 1:1 的「大地」区分') });
-  check('写明理由后放行', reasoned.writtenVerses.length === 1, JSON.stringify(reasoned.consistency ?? reasoned.errors).slice(0, 120));
+  // 退回的节暂存着：只补一条说明；术语随译文一起交
+  const reasoned = await call('submit_translation', {
+    range: '创 1:2',
+    translations: [{ clauseId: '1001002a', fix: [{ tokens: 'o010010020013', note: '此处指尚未成形的地，与 1:1 的「大地」区分' }] }],
+    glossary: [{ strong: 'H7307G', zh: '灵', lemma: 'רוּחַ' }],
+  });
+  check('术语随译文写入', reasoned.glossary?.written?.join() === 'H7307G 灵', JSON.stringify(reasoned.glossary));
+  const stale = await call('submit_translation', { range: '创 1:2', translations: [{ clauseId: '1001002a', fix: [{ tokens: 'o010010020013', zh: '大地' }] }] }).catch((error) => error.message);
+  check('写入后暂存已清，fix 被拒', /没有暂存的译文/.test(String(stale)), String(stale).slice(0, 80));
+  check('只补交说明后放行', reasoned.writtenVerses.length === 1, JSON.stringify(reasoned.consistency ?? reasoned.errors).slice(0, 120));
 
   const report = await call('consistency_report', { range: '创世记' });
   check('consistency_report 报出 אֶרֶץ 一词多译', report.oneToMany.some((item) => item.strong === 'H0776G'), `${report.senses} 个义项`);
@@ -169,9 +179,9 @@ try {
     clauses: [{ id: '62005007a', firstWordId: 'n62005007001', lastWordId: 'n62005007005', verbRange: 'n62005007003', subjectRange: 'n62005007004-n62005007005', seedDiff: '测试' }],
   });
   const plain = await call('build_translation_briefing', { range: '约一 5:7' });
-  check('默认不处理争议：briefing 不带 disputes 线索', !plain.clauses[0].disputes && plain.disputes?.enabled === false, JSON.stringify(plain.disputes));
+  check('默认不处理争议：briefing 不带 disputes 线索', !section(plain, 'clauses').includes('"disputes"') && /enabled: false/.test(section(plain, 'disputes')), section(plain, 'disputes').slice(0, 60));
   const comma = await call('build_translation_briefing', { range: '约一 5:7', disputes: true });
-  check('开启争议也不列约一 5:7 的 TR 异文', !comma.clauses[0].disputes, JSON.stringify(comma.clauses[0].disputes ?? {}).slice(0, 90));
+  check('开启争议也不列约一 5:7 的 TR 异文', /enabled: true/.test(section(comma, 'disputes')) && !section(comma, 'clauses').includes('"disputes"'), section(comma, 'clauses').slice(-90));
 
   const nt = await call('get_passage', { range: 'John 1:1' });
   const ntRows = nt.tokens.split('\n').filter((line) => line.startsWith('n'));
@@ -192,7 +202,7 @@ try {
   const styled = await call('update_style', { content: '---\nliteralness: 4\n---\n' });
   check('update_style 提示档位变了', /档位从 2/.test(styled.next), styled.next);
   const level4 = await call('build_translation_briefing', { range: '创 1:2' });
-  check('briefing 的 approach 为第 4 档', level4.approach?.literalness === 4 && level4.approach.clauseOrder === 'fluent', JSON.stringify(level4.approach));
+  check('briefing 的 approach 为第 4 档', /literalness: 4/.test(section(level4, 'approach')) && /clauseOrder: fluent/.test(section(level4, 'approach')), section(level4, 'approach').slice(0, 60));
   const otherLevel = await call('review_report', { range: '创 1:2' });
   check('review_report 列出按别的档位译的节', otherLevel.otherLevel?.ranges.join() === '创世记 1:2' && otherLevel.retranslate.length === 0, JSON.stringify(otherLevel.otherLevel));
   const bracketed = await call('submit_translation', { range: '创 1:2', translations: withSupplied });

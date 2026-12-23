@@ -69,6 +69,7 @@ import {
   listChapterDirs,
   renderingDistribution,
   addUses,
+  takenRenderings,
   textUses,
   tokenSenseKey,
   usageKey,
@@ -77,6 +78,7 @@ import {
   type WordQuery,
   type RenderingUse,
 } from './consistency.js';
+import { keepDrafts, mergeDrafts, type TranslationDrafts } from './draft.js';
 import { CLAUSE_EXAMPLE, checkClauseAnalysis, checkTranslations, readingGroups, requireObjects, type SeedOverride, type VerseError } from './validate.js';
 import { collectDisputes } from './disputes.js';
 import { buildLexicalReport, collectLexicalUses } from './lexical-stats.js';
@@ -117,6 +119,8 @@ export type Deps = {
   extLexicon?: ExtLexiconLookup; extDefinition?: ExtDefinitionLookup; reference?: ReferenceConfig; comparisonLookup?: ComparisonLookup;
   /** 扩展学术词典工具（ext.json 的 lexicon）：briefing 里告诉模型要查释义时怎么调、用哪一档。 */
   lexicon?: LexiconTool;
+  /** 退回的译文，等模型补交（draft.ts）。 */
+  drafts: TranslationDrafts;
 };
 
 /** 工作目录 config.json 里声明的扩展工具与模型（resolveConfig 的结果），都可以没有。 */
@@ -125,7 +129,7 @@ export type DepsOptions = Pick<Deps, 'criticalText' | 'lxx' | 'grammar' | 'model
 export function createDeps(db: BibleDb, store: WorkFileStore, options: DepsOptions = {}): Deps {
   db.setMorphOverrides(() => store.morphOverrides.current());
   const { criticalText, lxx, grammar, models, extLexicon, extDefinition, reference, comparisonLookup, lexicon } = options;
-  return { db, store, memory: new RenderingMemoryIndex(store, db), criticalText, lxx, grammar, models, extLexicon, extDefinition, reference, comparisonLookup, lexicon };
+  return { db, store, memory: new RenderingMemoryIndex(store, db), criticalText, lxx, grammar, models, extLexicon, extDefinition, reference, comparisonLookup, lexicon, drafts: new Map() };
 }
 
 export function groupByVerse(tokens: Token[]): Map<number, Token[]> {
@@ -529,7 +533,7 @@ export async function buildAnalysisBriefing(deps: Deps, range: ScriptureRange, o
 }
 
 /** 编辑器提交时带上读到的版本号做乐观锁；MCP 调用不带。origin 记进修改历史：MCP 提交为 ai，编辑器为 human。 */
-export type SubmitOptions = { expected?: VersionExpectation; origin?: HistoryOrigin; disputes?: boolean; poetry?: unknown };
+export type SubmitOptions = { expected?: VersionExpectation; origin?: HistoryOrigin; disputes?: boolean; poetry?: unknown; glossary?: unknown[] };
 
 /** 没写入的节，按节序列出（16:16、16:19）。 */
 function unwrittenLabel(errorVerses: number[], blocked: Set<number>): string {
@@ -582,6 +586,7 @@ export async function submitClauseAnalysis(deps: Deps, range: ScriptureRange, ra
       const acceptedVerses = new Set(result.accepted.map((clause) => parseClauseId(clause.id).bcv));
       await deps.store.replaceClauseEntitiesForVerses(range.bookName, chapter, acceptedVerses, result.accepted, options.expected);
       written.push(...[...acceptedVerses].map(verseLabel));
+      acceptedVerses.forEach((bcv) => deps.drafts.delete(bcv));
       const texts = await deps.store.readClauseTexts(range.bookName, chapter);
       translatedVerses.push(...[...new Set(texts.map((text) => text.bcv))].filter((bcv) => acceptedVerses.has(bcv)).map(verseLabel));
     }
@@ -625,6 +630,13 @@ function ubsBriefing(db: BibleDb, token: Token): { ubs?: string; ubsEntry?: stri
   if (found.sense) return { ubs: found.sense.gloss };
   const glosses = [...new Set((found.senses.length > 0 ? found.senses.map((sense) => sense.gloss) : found.entry.gloss.split(' / ')).filter(Boolean))].join(' / ');
   return { ubsEntry: glosses.length > 80 ? `${glosses.slice(0, 80)}…` : glosses };
+}
+
+/** 模型多半会想到的中文译法：Macula 的语境简义与 UBS 中文词典的简义（对得上本处义项就只取它），拆成单个的词。用来预先看有没有撞名（terms 的 taken）。 */
+export function zhCandidates(db: BibleDb, token: Token): string[] {
+  const found = ubsSenseAt(db, token);
+  const senses = (found?.sense ? [found.sense] : found?.senses ?? []).map((sense) => sense.gloss);
+  return [...new Set([token.glossZh ?? '', ...senses].join('/').replace(/（[^）]*）|《[^》]*》/g, '').split(/[；，、。/;,＞>\s]+/).map((item) => item.replace(/^~?的?/, '')))].filter((item) => item && item.length <= 6);
 }
 
 /** modifies（词 id 或 `首-末`）→ 原文词形，如「ἐδίδασκον」；没有或找不到时为 undefined。 */
@@ -701,6 +713,7 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
   const seen = new Set<string>();
   const terms: Array<Record<string, unknown>> = [];
   const frames = framesFor(deps, glossary, allTokens);
+  const taken = takenRenderings(memory);
   for (const token of allTokens) {
     // 虚词（介词、连词、小品词、否定词、代词…）本来不进 terms；lexicon.briefingBy 有规则管它们时查学术词典，
     // 词典里列了本节出处才给（只给本处义项）。前缀、后缀等功能语素（H9xxx）不查
@@ -767,6 +780,7 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
       glossary: entry ? { zh: entry.zh, level: entry.level, stem: entry.stem || undefined, note: entry.note || undefined } : undefined,
       glossaryFrames,
       // 一行写完：「听见×23（3:8a）/ 听×10（4:23b）」，每种译法只带一个出处；术语表锁定的词照条目译，不给
+      taken: entry ? undefined : taken(token, zhCandidates(deps.db, token)),
       history: distribution.length > 0 && entry?.level !== 'locked' ? historyLine(distribution) : undefined,
       preference: preference
         ? { zh: preference.zh, avoid: preference.avoid.length > 0 ? preference.avoid : undefined, note: preference.note || undefined }
@@ -904,7 +918,10 @@ async function checkStoredNeighbors(
   }
 }
 
-export async function submitTranslation(deps: Deps, range: ScriptureRange, raw: unknown[], options: SubmitOptions = {}) {
+export async function submitTranslation(deps: Deps, range: ScriptureRange, submitted: unknown[], options: SubmitOptions = {}) {
+  // 编辑器的提交不碰模型的暂存
+  const drafting = options.origin !== 'human';
+  const { items: raw, patched } = drafting ? mergeDrafts(submitted, deps.drafts, (bcv) => inRange(bcv, range)) : { items: submitted, patched: {} };
   const verses = rangeTokens(deps, range);
   const chapters = chaptersBetween(range.startBcv, range.endBcv);
   const entitiesByChapter = await chapterEntities(deps, range.bookName, chapters);
@@ -1009,20 +1026,46 @@ export async function submitTranslation(deps: Deps, range: ScriptureRange, raw: 
   if (nextOutline) {
     await deps.store.writeOutline(range.bookName, nextOutline);
   }
+  const unwritten = new Set([...structural.errors.map((error) => error.bcv), ...blocked]);
+  if (drafting) {
+    keepDrafts(deps.drafts, raw, unwritten);
+  }
+  const glossaryResult = options.glossary?.length ? await submittedGlossary(deps, options.glossary, consistency.filter((item) => blocked.has(parseClauseId(item.clauseId).bcv)).flatMap((item) => item.issues)) : undefined;
   return {
     writtenVerses: written,
+    patched: Object.keys(patched).length > 0 ? patched : undefined,
     errors: structural.errors.map((error) => ({ verse: verseLabel(error.bcv), clauseIds: error.clauseIds, messages: error.messages })),
     consistency: consistency.length > 0 ? consistency : undefined,
     readingWarnings: structural.readingWarnings.length > 0 ? structural.readingWarnings : undefined,
     poetryHints: poetryHints.length > 0 ? poetryHints : undefined,
     headingHint,
+    glossary: glossaryResult,
     next: structural.errors.length + blocked.size > 0
-      ? `未写入的节：${unwrittenLabel(structural.errors.map((error) => error.bcv), blocked)}。按 errors 修正；consistency 中的用词要么统一为既有/术语表译法，要么在该 rendering 写 note 说明理由。`
-        + '这些节全部改好后放在**一次** submit_translation 里整节重提（range 取它们的首尾即可，已写入的节不必重提），不要一节提交一次'
+      ? `未写入的节：${unwrittenLabel(structural.errors.map((error) => error.bcv), blocked)}。按 errors 修正；consistency 中的用词要么统一为既有/术语表译法，要么写 note 说明理由。`
+        + `这些节已暂存，${FIX_HINT}`
       : consistency.length > 0
         ? '已全部写入。当前档位下 consistency 只作提示：与既有译法不同处，确认是有意为之即可；确定的新术语可用 upsert_glossary 固化'
-        : '已全部写入。确定的新术语可用 upsert_glossary 固化',
+        : options.glossary?.length ? '已全部写入' : '已全部写入。确定的新术语可用 upsert_glossary 固化',
   };
+}
+
+const FIX_HINT = '只补交有问题的几处，不要整节重写：改个别词给 {clauseId, fix: [{tokens, zh?, note?}]}（只补说明就只给 note；换了 zh，译文里的旧词自动换掉，要连带改句子时同时给 text）；'
+  + '合并、漏词等要重写的，只给那几句完整的一项；没给的句子照暂存的。全部放在**一次** submit_translation 里，range 取这些节的首尾';
+
+/** 随译文一起交的术语（省单独一轮 upsert_glossary）。用词还没定下来（所在节因它退回）的词先不写，免得把没过检查的译法写成定译。 */
+async function submittedGlossary(deps: Deps, entries: unknown[], pending: ConsistencyIssue[]) {
+  const open = new Set([...deps.db.tokensByIds(pending.map((issue) => issue.tokenId)).values()].map((token) => token.strong));
+  const strongOf = (entry: unknown) => String((entry as { strong?: unknown } | null)?.strong ?? '');
+  const held = entries.filter((entry) => open.has(strongOf(entry)));
+  try {
+    const { written } = await upsertGlossary(deps, entries.filter((entry) => !held.includes(entry)));
+    return {
+      written: written.map((entry) => `${entry.strong} ${entry.zh}`),
+      held: held.length > 0 ? `${held.map(strongOf).join('、')} 的译法还没通过检查，没有写入：补交时连同定下的译法再给` : undefined,
+    };
+  } catch (error) {
+    return { error: `术语没有写入（译文不受影响）：${(error as Error).message}` };
+  }
 }
 
 // ---------------------------------------------------------------- 用词统一

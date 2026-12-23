@@ -31,7 +31,7 @@ import {
   type Token,
 } from '@bs/core';
 import { chaptersBetween } from './args.js';
-import { checkPoetryContent, mergePoetry, parsePoetry, renderedZh, type PoetryCtx } from './poetry-check.js';
+import { checkPoetryContent, mergePoetry, parallelPairs, parsePoetry, renderedZh, type PoetryCtx } from './poetry-check.js';
 import type { Deps } from './service.js';
 
 function verseLabel(bcv: number): string {
@@ -259,6 +259,12 @@ export async function translationPoetryBriefing(deps: Deps, range: ScriptureRang
   const chiasms = content.chiasms.filter((chiasm) => chiasm.elements.some((element) => inRange(/^[on]/.test(element.range) ? Number(element.range.slice(1, 9)) : memberBcv(element.range))))
     .map((chiasm) => `${chiasm.elements.map((element) => `${element.label} ${element.range}`).join(' · ')}${chiasm.note ? `（${chiasm.note}）` : ''}`);
 
+  // 判据 C：平行的相邻两句不能合并，先列出来（只有旧约有诗行）
+  const noMerge = !range.isOT ? [] : [...ctx.verses].filter(([bcv]) => inRange(bcv)).flatMap(([bcv, tokens]) => {
+    const chains = parallelPairs(clauses.filter((clause) => parseClauseId(clause.id).bcv === bcv), tokens, content);
+    return chains.length > 0 ? [`${verseLabel(bcv)} ${chains.join(' ')}`] : [];
+  });
+
   const otSource = await quoteSources(deps, content, clauses, inRange);
   if (perClause.size === 0 && strophes.length === 0 && stanzas.length === 0 && devices.length === 0 && chiasms.length === 0 && !otSource) {
     return { perClause, block: undefined };
@@ -268,6 +274,7 @@ export async function translationPoetryBriefing(deps: Deps, range: ScriptureRang
     block: {
       note: '诗歌与修辞结构，按 references/poetry-genre.md 的「翻译」保留：一诗行一中文行（子句的 lines），平行行用相同的中文句式，词对按类型处理。'
         + (range.isOT ? '第 1–3 档系统会校验诗行数与判据 C。' : ''),
+      noMerge: noMerge.length > 0 ? `用 | 隔开的相邻子句是平行的诗行，不能合并（第 1–3 档会退回）：${noMerge.join('、')}` : undefined,
       strophes: strophes.length > 0 ? strophes : undefined,
       stanzas: stanzas.length > 0 ? stanzas : undefined,
       devices: devices.length > 0 ? devices : undefined,

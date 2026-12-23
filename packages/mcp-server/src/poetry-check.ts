@@ -370,6 +370,20 @@ export function poetryTextIssues(texts: TextLike[], clauses: ClauseEntity[], tok
   return issues;
 }
 
+/** 判据 C 不许合并的相邻两句（同一个联里平行的两行），briefing 预先列出，免得译完才被退回。clauses 是一节的；连着的串起来：`a|b|c`、`d|e`。 */
+export function parallelPairs(clauses: ClauseEntity[], tokens: Token[], content: PoetryContent): string[] {
+  const own = clauses.map((clause) => parseClauseId(clause.id));
+  const chains: string[][] = [];
+  own.slice(1).forEach((next, index) => {
+    const previous = own[index];
+    const pair = [{ ...previous, span: 2, text: '' }, { ...next, span: 0, text: '' }];
+    if (!poetryTextIssues(pair, clauses, tokens, content).some((issue) => issue.kind === 'merge')) return;
+    if (chains.at(-1)?.at(-1) === previous.sub) chains.at(-1)!.push(next.sub);
+    else chains.push([previous.sub, next.sub]);
+  });
+  return chains.map((chain) => chain.join('|'));
+}
+
 /** 已有译文里每个词的中文（取 renderings）。 */
 export function renderedZh(texts: ClauseText[], verses: Map<number, Token[]>): Map<string, string> {
   const map = new Map<string, string>();

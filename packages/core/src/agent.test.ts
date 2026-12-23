@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { claudeArgs, skillMessages } from './agent.js';
+import { askWithBriefing, claudeArgs, skillMessages } from './agent.js';
 import { parseModelSpec } from './config.js';
 
 function workdir(): string {
@@ -29,6 +29,22 @@ test('skillMessages：SKILL 正文与必读 references 进系统提示，用户�
     assert.match(ot.system, /clause-type-guidance-hebrew.md 全文/);
     assert.doesNotMatch(ot.system, /disputes.md 全文/);
     assert.doesNotMatch(skillMessages(dir, 'analyze', 'x', false).system, /clause-type-guidance-hebrew.md 全文/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('skillMessages：取好的资料附在用户消息里；旧约的诗把诗歌说明并进系统提示，新约不并', () => {
+  const dir = workdir();
+  writeFileSync(path.join(dir, '.claude/skills/bible-analyze/references/poetry-genre.md'), 'poetry-genre.md 全文\n');
+  try {
+    const poem = skillMessages(dir, 'analyze', '切分 何 5:1-15。', true, undefined, '## task: analyze\n\n## poetry\ngenre: check');
+    assert.match(poem.prompt, /^切分 何 5:1-15。\n\n[\s\S]*不要再调 build_analysis_briefing[\s\S]*<briefing>\n## task: analyze[\s\S]*<\/briefing>$/);
+    assert.match(poem.system, /poetry-genre.md 全文/);
+    assert.doesNotMatch(skillMessages(dir, 'analyze', 'x', true, undefined, '## task: analyze').system, /poetry-genre.md 全文/);
+    assert.doesNotMatch(skillMessages(dir, 'analyze', 'x', false, undefined, '## poetry\nrhetoric: …').system, /poetry-genre.md 全文/);
+    // 对照纠错仍由模型自己取
+    assert.equal(askWithBriefing('compare', '对照', '资料'), '对照');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -465,3 +465,23 @@ test('状态一变成结束，改动就已记好、能撤销（做完与失败�
   assert.match(failed.error, /没有写全/);
   assert.ok(failed.endedAt);
 });
+
+test('译读先由程序取好资料附在请求里；取资料报错时这一步失败，不调模型', { skip }, async () => {
+  const config = path.join(dir, 'wd', '.mcp.json');
+  const server = path.join(ROOT, 'packages/mcp-server/dist/server.js');
+  writeFileSync(config, JSON.stringify({ mcpServers: { bibleskill: { command: process.execPath, args: [server], env: { BS_WORKDIR: path.join(dir, 'wd'), BS_DATA_DB: DB } } } }));
+  try {
+    const { json } = await call('/api/jobs', { range: '创 4:1-7', steps: ['analyze'], models: { analyze: 'claude:opus' } });
+    const turn = await waitTurn(json.sessionId, 0, 400);
+    assert.equal(turn.status, 'done', turn.error);
+    assert.match(prompts().at(-1)!.text, /^切分 [\s\S]*<briefing>\n## task: analyze[\s\S]*## tokens[\s\S]*<\/briefing>$/);
+    const count = prompts().length;
+    const { json: next } = await call('/api/jobs', { range: '创 50:1-3', steps: ['translate'], models: { translate: 'claude:opus' } });
+    const failed = await waitTurn(next.sessionId, 0, 400);
+    assert.equal(failed.status, 'failed');
+    assert.match(failed.error, /还没有子句分析/);
+    assert.equal(prompts().length, count);
+  } finally {
+    writeFileSync(config, JSON.stringify({ mcpServers: {} }));
+  }
+});

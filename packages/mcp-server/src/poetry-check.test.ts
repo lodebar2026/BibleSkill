@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ClauseEntity, ClauseText, PoetryContent, Token } from '@bs/core';
-import { checkPoetryContent, mergePoetry, parsePoetry, poetryReview, poetryTextIssues, stalePoetry, type PoetryCtx } from './poetry-check.js';
+import { checkPoetryContent, mergePoetry, parsePoetry, poetryReview, parallelPairs, poetryTextIssues, stalePoetry, type PoetryCtx } from './poetry-check.js';
 
 // 诗 1:2 的样子：8 个词，前 4 个一行、后 4 个一行；第 5 个词是带前缀的两个语素
 const BCV = 19001002;
@@ -73,6 +73,8 @@ test('译文：一个子句一行；合并时用 \\n 分行；合并同一个联
   assert.deepEqual(poetryTextIssues([{ bcv: BCV, sub: 'a', span: 1, text: '甲' }, { bcv: BCV, sub: 'b', span: 1, text: '乙' }], clauses, tokens, content), []);
   const merged = poetryTextIssues([{ bcv: BCV, sub: 'a', span: 2, text: '甲乙' }, { bcv: BCV, sub: 'b', span: 0, text: '' }], clauses, tokens, content);
   assert.deepEqual(merged.map((issue) => issue.kind), ['lines', 'merge']);
+  assert.deepEqual(parallelPairs(clauses, tokens, content), ['a|b']);
+  assert.deepEqual(parallelPairs(clauses, tokens, poem({ strophes: [] })), []);
   // 一个子句跨两行
   const long = [clause('a', id(1), id(8))];
   const issues = poetryTextIssues([{ bcv: BCV, sub: 'a', span: 1, text: '甲乙' }], long, tokens, poem({ strophes: [] }));

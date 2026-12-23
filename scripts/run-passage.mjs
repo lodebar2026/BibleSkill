@@ -23,9 +23,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  BibleDb, DEFAULT_MODELS, TASK_SKILLS, WorkFileStore, bookById, chapterFromBcv, chunkProgress, outlineCovers, outlineParts, outlineUnifyAsk, parseModelSpec, parseScriptureRange,
+  BRIEFING_TOOLS, BibleDb, DEFAULT_MODELS, TASK_SKILLS, WorkFileStore, askWithBriefing, bookById, chapterFromBcv, chunkProgress, outlineCovers, outlineParts, outlineUnifyAsk, parseModelSpec, parseScriptureRange,
   planChunks, resolveRangeText, runAgent, skillMessages, taskAsk,
 } from '../packages/core/dist/index.js';
+import { fetchBriefing } from '../packages/mcp-server/dist/ext-client.js';
 
 function usage(message) {
   if (message) {
@@ -132,14 +133,24 @@ async function runTask(task, range, tag, ownAsk) {
   console.log(`\n=== ${tag}${task}：${spec.cli}:${spec.model}${spec.effort ? `@${spec.effort}` : ''} ===\n`);
   const versions = task === 'compare' && options.versions ? options.versions.split(/[,，\s]+/).filter(Boolean) : [];
   const ask = ownAsk ?? taskAsk(task, range, options.disputes) + (versions.length > 0 ? `取 briefing 时传 versions: ${JSON.stringify(versions)}。` : '');
+  // 资料先取好、随请求一起发，模型不必自己调工具取（core/agent.ts 的 askWithBriefing）
+  let briefing;
+  if (BRIEFING_TOOLS[task]) {
+    try {
+      briefing = await fetchBriefing(workdir, BRIEFING_TOOLS[task], { range, ...(options.disputes ? { disputes: true } : {}) });
+    } catch (error) {
+      console.error(`${tag}${task} 取资料失败：${error.message}`);
+      process.exit(1);
+    }
+  }
   // claude：SKILL.md 与必读的 references 放进系统提示，几块之间走缓存
-  const { system, prompt } = skillMessages(workdir, task, ask, parseScriptureRange(range).isOT);
+  const { system, prompt } = skillMessages(workdir, task, ask, parseScriptureRange(range).isOT, undefined, briefing);
   const result = await runAgent({
     workdir,
     spec,
     prompt,
     systemPrompt: system,
-    agyPrompt: `用 ${TASK_SKILLS[task]} skill ${ask}`,
+    agyPrompt: askWithBriefing(task, `用 ${TASK_SKILLS[task]} skill ${ask}`, briefing),
     skipPermissions: options.skipPermissions,
     onOutput: (output) => process.stdout.write(output.kind === 'text' || output.kind === 'log' ? output.text : output.kind === 'tool' ? `[${output.name}]\n` : ''),
   });

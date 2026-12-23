@@ -16,7 +16,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   AGY_AGENT,
+  BRIEFING_TOOLS,
   agyAgentFile,
+  askWithBriefing,
   grammarToolHint,
   TASK_SKILLS,
   bcvToLabel,
@@ -50,6 +52,7 @@ import {
 import { normalizeQuestions } from '@bs/core/ask-user';
 import { stripThinking, thinkingChunk } from '@bs/core/chat-output';
 import { toolRawName } from '@bs/core/tool-call';
+import { fetchBriefing } from '@bs/mcp-server/ext-client';
 import { DIAGRAM_ASSETS, renderDiagramPage } from '@bs/diagram';
 import {
   SessionStore,
@@ -235,7 +238,7 @@ export class Runner {
   /** 各家会话多久算过期：config.json 写了的照写；没写的 claude 按登录方式取（订阅 60、API key 5），取到前与 agy 都按 5。 */
   private readonly reuse: Partial<Record<ModelSpec['cli'], number>>;
 
-  constructor(private readonly ws: Workspace, private readonly agents: AcpHost) {
+  constructor(private readonly ws: Workspace, private readonly agents: AcpHost, private readonly env: NodeJS.ProcessEnv = process.env) {
     this.store = new SessionStore(ws);
     this.reuse = { ...ws.config.sessionReuseMinutes };
     this.index = new AgentSessionIndex(ws.workdir, (cli) => this.reuse[cli] ?? DEFAULT_SESSION_REUSE_MINUTES);
@@ -636,12 +639,15 @@ export class Runner {
     const task = step.task as SkillTask;
     const spec = parseModelSpec(step.model!);
     const ask = taskAsk(task, range, disputes) + (task === 'compare' ? compareSourcesAsk(turn.compare) : '');
+    // 资料由程序先取好、随请求一起发（core/agent.ts 的 askWithBriefing）
+    const tool = BRIEFING_TOOLS[task];
+    const briefing = tool ? await fetchBriefing(this.ws.workdir, tool, { range, ...(disputes ? { disputes } : {}) }, { env: this.env, signal }) : undefined;
     // SKILL.md 与必读的 references 放进系统提示（跨块可缓存）：claude 与 agy 的精简 agent 都不列 skill；
     // 工作目录没装 agy 精简 agent 时 agy 用默认 agent，按名字自己加载 skill
     const leanAgy = existsSync(agyAgentFile(this.ws.workdir, AGY_AGENT));
     const messages = spec.cli === 'agy' && !leanAgy ? undefined
-      : skillMessages(this.ws.workdir, task, ask, parseScriptureRange(range).isOT, spec.cli === 'agy' ? '.agents/skills' : '.claude/skills');
-    const text = messages ? messages.prompt : `用 ${TASK_SKILLS[task]} skill ${ask}`;
+      : skillMessages(this.ws.workdir, task, ask, parseScriptureRange(range).isOT, spec.cli === 'agy' ? '.agents/skills' : '.claude/skills', briefing);
+    const text = messages ? messages.prompt : askWithBriefing(task, `用 ${TASK_SKILLS[task]} skill ${ask}`, briefing);
     log({ kind: 'prompt', text, model: step.model!, step: task });
     const { sessionId } = await this.agents.open({ spec, ...(messages ? { systemPrompt: messages.system } : {}) });
     (step.agentSessionIds ??= []).push(sessionId);

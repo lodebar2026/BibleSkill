@@ -44,7 +44,25 @@ export const outlineUnifyAsk = (book: string) => `统一 ${book} 的大纲：各
 /** SKILL.md 去掉 frontmatter：claude 不加载 skill 列表，直接把它作提示词，也省一轮 Skill 调用。 */
 const skillBody = (dir: string) => readFileSync(path.join(dir, 'SKILL.md'), 'utf8').replace(/^---\n[\s\S]*?\n---\n/, '').trim();
 
-/** 各任务「开始前先读」、与这一块经文无关的 references（旧约分析另加句型说明）。按需读的（诗歌、争议）不在这里。 */
+/** 程序先替模型取好资料的任务与工具（对照纠错、大纲仍由模型自己取）。 */
+export const BRIEFING_TOOLS: Partial<Record<AgentTask, string>> = { analyze: 'build_analysis_briefing', translate: 'build_translation_briefing' };
+
+/**
+ * 请求后面附上取好的资料。范围一开始就知道，不必让模型自己调工具取：省一轮请求；agy 把超过约 10 KB 的工具结果
+ * 存成文件、模型再读回，又多一轮（用户消息不受这个限制）。也免得模型把一块拆成几批、每批重取一次。
+ */
+export function askWithBriefing(task: AgentTask, ask: string, briefing: string | undefined): string {
+  const tool = BRIEFING_TOOLS[task];
+  if (!tool || !briefing) return ask;
+  const batches = task === 'translate' ? '，前几次刚定的译法接着沿用' : '';
+  return `${ask}\n\n${tool} 已经替你调过，整个范围的完整返回附在下面：直接从下一步做起，不要再调 ${tool}。`
+    + `整个范围一次提交；超过 25 节时可以在段首处分几次提交，仍用这份资料，不要分批重取${batches}。\n\n<briefing>\n${briefing}\n</briefing>`;
+}
+
+/** 旧约的资料带诗歌部分：这一步一定要用诗歌说明。新约每段都带修辞提示，多半用不上，仍由模型按需读。 */
+const needsPoetryGuide = (briefing: string | undefined, isOT: boolean) => isOT && /^## poetry\b/m.test(briefing ?? '');
+
+/** 各任务「开始前先读」、与这一块经文无关的 references（旧约分析另加句型说明）。按需读的（诗歌、争议）不在这里；诗歌见 needsPoetryGuide。 */
 export function taskReferences(task: AgentTask, isOT: boolean): string[] {
   if (task === 'analyze') return ['principles.md', 'analyze-task.md', ...(isOT ? ['clause-type-guidance-hebrew.md'] : [])];
   if (task === 'translate') return ['principles.md', 'literalness.md', 'translate-task.md'];
@@ -55,20 +73,21 @@ export function taskReferences(task: AgentTask, isOT: boolean): string[] {
 /**
  * 跑一步的提示词：SKILL.md 与必读的 references 全文放进系统提示（追加在 Claude Code / agy 精简 agent 的系统提示后面），用户消息只写这一块的请求。
  * skillsRoot：claude 用 .claude/skills，agy 用 .agents/skills（内容相同，模型要读别的 references 时按这个目录找）。
+ * briefing：程序先取好的资料，附在用户消息里；旧约的诗另把诗歌说明并进系统提示。
  * 系统提示在缓存前缀里、与范围无关：同一本书连着做几块时，后面几块直接读缓存（约 0.1 倍），
  * 不像让模型自己 Read 那样每个会话重新写入缓存（1.25 倍），也省掉读文件那一轮。
  */
-export function skillMessages(workdir: string, task: AgentTask, ask: string, isOT: boolean, skillsRoot = '.claude/skills'): { system: string; prompt: string } {
+export function skillMessages(workdir: string, task: AgentTask, ask: string, isOT: boolean, skillsRoot = '.claude/skills', briefing?: string): { system: string; prompt: string } {
   const dir = path.join(workdir, skillsRoot, TASK_SKILLS[task]);
-  const files = taskReferences(task, isOT).filter((file) => existsSync(path.join(dir, 'references', file)));
+  const files = [...taskReferences(task, isOT), ...(needsPoetryGuide(briefing, isOT) ? ['poetry-genre.md'] : [])].filter((file) => existsSync(path.join(dir, 'references', file)));
   const attached = files.map((file) => `<reference path="references/${file}">\n${readFileSync(path.join(dir, 'references', file), 'utf8').trim()}\n</reference>`);
   const system = [
     skillBody(dir),
     `（skill 目录：${dir}；文中 references/ 等相对路径都相对这个目录。下面已附上 ${files.map((file) => `references/${file}`).join('、')} 的全文，`
-      + '不要再读这几个文件；其他 references（如诗歌、争议）按上文说的，需要时再读。）',
+      + '不要再读这几个文件；其他 references（如争议）按上文说的，需要时再读。）',
     ...attached,
   ].join('\n\n');
-  return { system, prompt: ask };
+  return { system, prompt: askWithBriefing(task, ask, briefing) };
 }
 
 function workdirConfig(workdir: string): { hideTools?: Record<string, string[]> } {

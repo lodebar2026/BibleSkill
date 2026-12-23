@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { GlossaryEntrySchema, verbStem, type GlossaryEntry, type Token } from '@bs/core';
-import { addUses, buildConsistencyReport, checkRenderings, glossaryFor, textUses, usageKey, type RenderingMemory } from './consistency.js';
+import { addUses, buildConsistencyReport, checkRenderings, glossaryFor, takenRenderings, textUses, usageKey, type RenderingMemory } from './consistency.js';
 
 // 创 30:38–41 יָחַם：38 节 Qal、41 节 Piel
 function token(bcv: number, word: number, morph: string, strong = 'H3179', sense: string | null = null): Token {
@@ -83,4 +83,14 @@ test('一致性报告：同一词不同词干分列', () => {
   const report = buildConsistencyReport(memoryOf([qal, '交配'], [token(1030039, 5, 'HVqi3fp'), '配合'], [piel, '使交配']));
   assert.equal(report.oneToMany.length, 1);
   assert.equal(report.oneToMany[0].stem, 'qal');
+});
+
+test('预先提醒撞名：与提交时的检查一致，自己用过的译法不提', () => {
+  const city = { ...token(1030041, 8, 'HNcfsa', 'H5892'), lemma: 'עיר' };
+  const town = { ...token(1030038, 8, 'HNcfsa', 'H7151'), lemma: 'קריה' };
+  const memory = memoryOf([town, '城']);
+  assert.equal(takenRenderings(memory)(city, ['城', '城镇']), '城＝קריה');
+  assert.equal(check(city, '城', memory).length, 1);
+  assert.equal(takenRenderings(memory)(town, ['城']), undefined);
+  assert.equal(takenRenderings(memoryOf([town, '城'], [city, '城']))(city, ['城']), undefined);
 });

@@ -67,7 +67,7 @@ export function createStudio(options: StudioOptions): { server: Server; close():
     const agents = new AcpHost(ws.workdir, env, claudeMinutes === undefined ? {} : { claudeCacheTtl: claudeMinutes > cacheTtlMinutes('5m') ? '1h' : '5m' });
     const next: Opened = {
       ws, ext, comparison: new Comparison(ws, ext), lexicon: new Lexicon(ws, ext), grammar: new Grammar(ws, ext), background: new Background(ws, ext), agents, translator: new Translator(ws, agents),
-      runner: new Runner(ws, agents), watcher: new WorkdirWatcher(ws.workdir),
+      runner: new Runner(ws, agents, env), watcher: new WorkdirWatcher(ws.workdir),
     };
     void closeOpened(opened);
     opened = next;

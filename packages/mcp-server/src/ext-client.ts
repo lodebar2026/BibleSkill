@@ -26,7 +26,7 @@ export function workdirServer(workdir: string, name: string): McpServerConfig | 
 
 export type ExtClient = {
   /** 调一个工具，返回各段文本拼起来的结果；工具报错时抛出。 */
-  callText(tool: string, args: Record<string, unknown>): Promise<string>;
+  callText(tool: string, args: Record<string, unknown>, options?: { signal?: AbortSignal; timeout?: number }): Promise<string>;
   close(): Promise<void>;
 };
 
@@ -41,8 +41,8 @@ export async function connectExt(server: McpServerConfig, options: { cwd: string
   const client = new Client({ name: options.name ?? 'bibleskill-ext-client', version: '0' });
   await client.connect(transport);
   return {
-    async callText(tool, args) {
-      const result = await client.callTool({ name: tool, arguments: args });
+    async callText(tool, args, callOptions) {
+      const result = await client.callTool({ name: tool, arguments: args }, undefined, callOptions);
       const text = (result.content as Array<{ type: string; text?: string }>).map((item) => item.text ?? '').join('\n');
       if (result.isError) {
         throw new Error(text || `${tool} 调用失败`);
@@ -51,4 +51,22 @@ export async function connectExt(server: McpServerConfig, options: { cwd: string
     },
     close: () => client.close(),
   };
+}
+
+/** 取资料的时限：翻译资料要逐词查扩展学术词典，长的范围可能超过 MCP 默认的 60 秒。 */
+const BRIEFING_TIMEOUT = 10 * 60_000;
+
+/**
+ * 译读开跑前替模型取资料：按工作目录 .mcp.json 启动 bibleskill（与模型用的同一个服务器、同样的配置），调一次工具就关掉。
+ * 没登记 bibleskill 时返回 undefined（由模型自己取）；工具报错（还没有子句分析、学术词典查询出错等）时抛出，这一步不必再调模型。
+ */
+export async function fetchBriefing(workdir: string, tool: string, args: Record<string, unknown>, options: { env?: NodeJS.ProcessEnv; signal?: AbortSignal } = {}): Promise<string | undefined> {
+  const server = workdirServer(workdir, 'bibleskill');
+  if (!server) return undefined;
+  const client = await connectExt(server, { cwd: workdir, env: options.env, name: 'bibleskill-briefing-prefetch' });
+  try {
+    return await client.callText(tool, args, { signal: options.signal, timeout: BRIEFING_TIMEOUT });
+  } finally {
+    await client.close();
+  }
 }

@@ -72,6 +72,27 @@ function liftOutOfEncloser(ordered: Clause[]): void {
   }
 }
 
+/**
+ * 段首（小标题、段前空隙）画在哪个子句前面：键是图上的子句，值是它前面要开的段。
+ * 段首子句的分词句、从句可能提到了它上方（徒 18:18b 排在 18a 之上），原文里却在段首之后，属于这一段：
+ * 段首跟着移到这些子句之前，不夹在它们与段首子句之间。段首在节中时，原文在它前面的子句不动。
+ */
+function paragraphStarts(ordered: Clause[]): Map<string, NonNullable<Clause['paragraph']>> {
+  const starts = new Map<string, NonNullable<Clause['paragraph']>>();
+  const inPoem = (clause: Clause) => poemMode && poemWords.has(firstWord(clause));
+  ordered.forEach((clause, index) => {
+    if (!clause.paragraph) {
+      return;
+    }
+    let at = index;
+    while (at > 0 && !inPoem(clause) && !inPoem(ordered[at - 1]) && firstWord(ordered[at - 1]).localeCompare(firstWord(clause)) > 0) {
+      at -= 1;
+    }
+    starts.set(ordered[at].id, clause.paragraph);
+  });
+  return starts;
+}
+
 export function renderForest(): void {
   const forest = $('#forest');
   forest.classList.toggle('ot-forms', mainline && D.clauses.some((clause) => formOf(clause)));
@@ -103,13 +124,15 @@ export function renderForest(): void {
       renderPoem(colons.splice(0, count), forest);
     }
   };
+  const starts = paragraphStarts(ordered);
   let lastVerse = '';
   for (const clause of ordered) {
     const verse = clause.id.replace(/[a-z]+$/, '');
     if (poemMode && poemWords.has(firstWord(clause))) {
-      if (clause.paragraph?.title) {
+      const title = starts.get(clause.id)?.title;
+      if (title) {
         flush(firstWord(clause));
-        forest.insertAdjacentHTML('beforeend', `<div class="ptitle">${esc(clause.paragraph.title)}</div>`);
+        forest.insertAdjacentHTML('beforeend', `<div class="ptitle">${esc(title)}</div>`);
       }
       continue;
     }
@@ -130,7 +153,7 @@ export function renderForest(): void {
       renderBox(clause, row, false).classList.add('side');
     } else {
       // 段首：有小标题时先加标题行，没有时方框上方多留一点空
-      const paragraph = clause.paragraph ?? null;
+      const paragraph = starts.get(clause.id) ?? null;
       if (paragraph?.title) {
         forest.insertAdjacentHTML('beforeend', `<div class="ptitle">${esc(paragraph.title)}</div>`);
       }

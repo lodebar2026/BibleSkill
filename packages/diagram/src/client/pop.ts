@@ -131,23 +131,33 @@ function placePop(): void {
   }
 }
 
-/** 词的悬停与词卡；结构图重画（切换诗行视图）后对新画的词再挂一次。 */
+/** 正选着文字（词卡里选的不算）：对照阅读里这时不弹词卡，免得挡住要选的字和编辑器的选字工具条。 */
+function selectingText(): boolean {
+  const selection = getSelection();
+  return Boolean(selection && !selection.isCollapsed && !$('#pop').contains(selection.anchorNode));
+}
+
+/** 词的悬停与词卡（对照阅读的原文、结构图都有）；结构图重画（切换诗行视图）后对新画的词再挂一次。 */
 export function bindWords(root?: ParentNode): void {
   for (const el of $$('[data-id]', root)) {
-    el.addEventListener('mouseenter', () => markWords([el.dataset.id!]));
-    el.addEventListener('mouseleave', clearWords);
-    if (!el.closest('#canvas')) {
-      continue;
-    }
+    // 对照阅读里指针常只是路过，停得久一点才弹
+    const inText = !el.closest('#canvas');
+    const show = () => {
+      if (!inText || !selectingText()) showPop(el.dataset.id!, el);
+    };
     el.addEventListener('mouseenter', () => {
+      markWords([el.dataset.id!]);
       clearTimeout(popTimer);
-      popTimer = window.setTimeout(() => showPop(el.dataset.id!, el), 120);
+      popTimer = window.setTimeout(show, inText ? 300 : 120);
     });
-    el.addEventListener('mouseleave', hidePopSoon);
+    el.addEventListener('mouseleave', () => {
+      clearWords();
+      hidePopSoon();
+    });
     // 触屏没有悬停，点一下照样弹出
     el.addEventListener('click', (event) => {
       event.stopPropagation();
-      showPop(el.dataset.id!, el);
+      show();
     });
   }
 }
@@ -204,6 +214,12 @@ export function setupPop(): void {
       hidePop();
     }
   }, { capture: true, signal });
+  // 对照阅读里开始选字：收起词卡
+  document.addEventListener('selectionchange', () => {
+    if (popAnchor?.closest('#textCard') && selectingText()) {
+      hidePop();
+    }
+  }, { signal });
   addEventListener('resize', placePop, { signal });
   document.addEventListener('click', hidePop, { signal });
   document.addEventListener('keydown', (event) => {

@@ -42,5 +42,7 @@ body.mode-read #textCard { --o-size: 22px; --zh-size: 20px; --line: 36px; }
 body.mode-read .bs-diagram.ot #textCard { --o-size: 26px; --line: 42px; }
 body.mode-read #textCard .text-line { font-size: var(--o-size); line-height: var(--line); }
 body.mode-read #textCard .trans { font-size: var(--zh-size); line-height: var(--line); }
+/* 两端对齐；段末、诗行末（<br> 前）的那一行不拉开 */
+body.mode-read #textCard .text-line, body.mode-read #textCard .trans { text-align: justify; }
 body.mode-read #textCard .vn { font-size: 12px; line-height: 0; }  /* 上标不撑高所在的行 */
 body.mode-read #rows .vzh.trans { margin-top: 4px; }

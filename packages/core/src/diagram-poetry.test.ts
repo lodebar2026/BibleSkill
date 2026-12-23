@@ -57,3 +57,19 @@ test('诗行视图：成分块按行切开、按对应再切；中文按换行�
 test('诗行视图：没有诗行、联与引用时不给', () => {
   assert.equal(buildPoetryView({ poetry: emptyPoetry(), tokens, clauses: [clause], texts: [text], diagramClauses: [diagramClause] }), undefined);
 });
+
+test('诗行视图：引子的成分块标 intro，不标字母，也不算后一行省略的成分', () => {
+  const poetry = {
+    ...emptyPoetry(),
+    spans: [{ first: 'o010040230121', last: 'o010040230173' }],
+    breaks: ['o010040230153'],
+    strophes: [{
+      members: ['1004023.1', '1004023.2'],
+      intro: 'o010040230121-o010040230141',
+      links: [{ a: 'o010040230151-o010040230153', b: 'o010040230171-o010040230173', kind: 'synonym' as const }],
+    }],
+  };
+  const view = buildPoetryView({ poetry, tokens, clauses: [clause], texts: [text], diagramClauses: [diagramClause] })!;
+  assert.deepEqual(view.colons[0].chips.map((item) => [item.role, item.intro ?? false, item.label]), [['conj', true, null], ['o', true, null], ['v', true, null], ['adv', false, 'a']]);
+  assert.deepEqual(view.strophes[0].gaps, [[], []]);
+});

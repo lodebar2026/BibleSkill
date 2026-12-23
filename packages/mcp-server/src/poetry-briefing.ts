@@ -246,6 +246,7 @@ export async function translationPoetryBriefing(deps: Deps, range: ScriptureRang
         links: strophe.links.length > 0
           ? strophe.links.map((link) => `${labelOf(link.a)} ${rangeText(link.a)} ↔ ${labelOf(link.b)} ${rangeText(link.b)}（${WORD_PAIR_LABELS[link.kind]}${link.ballast ? '，补偿成分' : ''}）`)
           : undefined,
+        intro: strophe.intro ? `${rangeText(strophe.intro)}：引子，在平行之外` : undefined,
         note: strophe.note,
       };
     });

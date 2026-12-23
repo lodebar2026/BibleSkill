@@ -64,6 +64,8 @@ export const StropheSchema = z.object({
   kind: z.enum(STROPHE_KINDS).optional(),
   pattern: z.enum(STROPHE_PATTERNS).optional(),
   links: z.array(PoetryLinkSchema).default([]),
+  /** 引子（anacrusis）：首行开头、在平行之外的几个词，如拿 2:4 的 וַאֲנִי אָמַרְתִּי「而我说」。仍留在首行里，不参与对应。 */
+  intro: TokenRange.optional(),
   note: z.string().optional(),
 });
 export type Strophe = z.infer<typeof StropheSchema>;

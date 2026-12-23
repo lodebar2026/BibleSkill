@@ -53,6 +53,15 @@ function cells(colon: Colon): Cell[] {
   const result: Cell[] = [];
   let pending: Chip[] = [];
   for (const chip of colon.chips) {
+    // 引子的几块合成一格
+    if (chip.intro) {
+      if (result.length > 0) {
+        result[0].chips.push(chip);
+      } else {
+        result.push({ letter: null, chips: [chip] });
+      }
+      continue;
+    }
     if (!chip.label && chip.role === 'conj') {
       pending.push(chip);
       continue;
@@ -145,7 +154,20 @@ function cellEl(chips: HTMLElement[], colon: Colon): HTMLElement {
   return cell;
 }
 
-const chipEls = (chips: Chip[], colon: Colon) => chips.map((chip) => chipEl(chip, colon.strophe));
+/** 一格里的成分块；引子（平行之外的行首词）合成一组，淡色，下面标「引子」。 */
+function chipEls(chips: Chip[], colon: Colon): HTMLElement[] {
+  const intro = chips.filter((chip) => chip.intro);
+  const rest = chips.filter((chip) => !chip.intro).map((chip) => chipEl(chip, colon.strophe));
+  if (intro.length === 0) {
+    return rest;
+  }
+  const group = document.createElement('div');
+  group.className = 'intro';
+  group.title = '引子：放在行首、在平行之外的词（anacrusis）';
+  group.innerHTML = '<div class="ichips"></div><span class="il">引子</span>';
+  group.querySelector('.ichips')!.append(...intro.map((chip) => chipEl(chip, colon.strophe)));
+  return [group, ...rest];
+}
 
 /** 单独排的一行。 */
 function lineEl(colon: Colon, strophe: DiagramStrophe | null): HTMLElement {

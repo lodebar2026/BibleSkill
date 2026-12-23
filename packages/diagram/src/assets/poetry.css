@@ -41,6 +41,13 @@
   .cgrid { display: grid; grid-template-rows: subgrid; align-items: start; }
   .cgrid > .ccell { margin-inline-end: 6px; justify-self: start; }
   .cgrid > .ccell.lead { justify-self: end; }
+  /* 引子：平行之外的行首词，淡色，与后面的成分隔开 */
+  .intro { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-inline-end: 10px; }
+  .intro > .ichips { display: flex; gap: 4px; align-items: flex-start; opacity: .6; }
+  .intro > .il { align-self: stretch; text-align: center; font-size: 11px; line-height: 1.4; color: var(--muted); border-top: 1px dashed var(--muted); direction: ltr; }
+  .hide-pairs .intro { margin-inline-end: 0; }
+  .hide-pairs .intro > .ichips { opacity: 1; }
+  .hide-pairs .intro > .il { display: none; }
   .ctail { display: flex; flex-direction: column; gap: 2px; padding-top: 4px; direction: ltr; unicode-bidi: isolate; }
   .czh { font-size: 14px; color: var(--ink); }
   .cnote { font-size: 11px; color: var(--muted); }

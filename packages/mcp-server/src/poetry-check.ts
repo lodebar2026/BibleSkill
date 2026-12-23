@@ -178,6 +178,20 @@ export function checkPoetryContent(content: PoetryContent, ctx: PoetryCtx, touch
         errors.push(`${where}.links[${k}]：a 要在前一行、b 在后一行（${link.a} → ${link.b}）`);
       }
     });
+    if (strophe.intro) {
+      const [first, last] = tokenOk(strophe.intro) ? parseTokenRange(strophe.intro) : ['', ''];
+      if (!first) {
+        errors.push(`${where}.intro：${strophe.intro} 不是本范围内的词 id 或「首id-末id」`);
+      } else if (kinds.has('clause')) {
+        errors.push(`${where}.intro：引子只用于成员是诗行的联`);
+      } else if (memberWords[0][0] !== first || !memberWords[0].includes(last)) {
+        errors.push(`${where}.intro：引子要从首行的第一个词起、不出首行`);
+      } else if (memberWords[0].at(-1) === last) {
+        errors.push(`${where}.intro：整行都是引子时单独成一行，不标 intro`);
+      } else if (strophe.links.some((link) => tokenOk(link.a) && parseTokenRange(link.a)[0] <= last && parseTokenRange(link.a)[1] >= first)) {
+        errors.push(`${where}.intro：引子在平行之外，不能又标对应（links）`);
+      }
+    }
     if (strophe.members.length === 1 && strophe.links.length > 0) {
       errors.push(`${where}：只有一行的联不标对应`);
     }

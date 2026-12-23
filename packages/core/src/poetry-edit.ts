@@ -98,7 +98,9 @@ export function applyPoetryOp(content: PoetryContent, op: Exclude<PoetryOp, { ki
       const kept = overlapping.flatMap((strophe) => strophe.links).filter((link) => inside(link.a) && inside(link.b));
       next.strophes = next.strophes.filter((strophe) => !overlapping.includes(strophe));
       const kind = overlapping.length === 1 ? overlapping[0].kind : undefined;
-      next.strophes.push({ members, links: kept, ...(kind ? { kind } : {}) });
+      // 引子在首行开头：首行没变就照留
+      const intro = overlapping.find((strophe) => strophe.members[0] === members[0])?.intro;
+      next.strophes.push({ members, links: kept, ...(intro ? { intro } : {}), ...(kind ? { kind } : {}) });
       next.strophes.sort((a, b) => a.members[0].localeCompare(b.members[0], undefined, { numeric: true }));
       return next;
     }

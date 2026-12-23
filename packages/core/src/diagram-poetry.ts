@@ -26,6 +26,8 @@ export type DiagramColonChip = {
   chain: number | null;
   /** 动词前的前置成分；属于交错时不标（是交错造成的语序，不一定是强调）。 */
   fronted?: true;
+  /** 引子：在平行之外的行首词（strophe.intro）。 */
+  intro?: true;
 };
 
 export type DiagramColon = {
@@ -179,6 +181,14 @@ export function buildPoetryView(input: PoetryViewInput): DiagramPoetry | undefin
     const [first, last] = parseTokenRange(range);
     tokens.filter((token) => token.id >= first && token.id <= last).forEach((token) => linkGroup.set(token.id, group));
   });
+  const introWords = new Set<string>();
+  strophes.flatMap((strophe) => strophe.intro ?? []).forEach((range) => {
+    const [first, last] = parseTokenRange(range);
+    tokens.filter((token) => token.id >= first && token.id <= last).forEach((token) => {
+      introWords.add(token.id);
+      linkGroup.set(token.id, -1);
+    });
+  });
   const splitChip = (chip: DiagramColonChip): DiagramColonChip[] => {
     const runs: string[][] = [];
     let current: number | undefined;
@@ -193,12 +203,13 @@ export function buildPoetryView(input: PoetryViewInput): DiagramPoetry | undefin
     return runs.map((wordIds, i) => ({ ...chip, wordIds, ...(i > 0 ? { fronted: undefined } : {}) }))
       .map(({ fronted, ...rest }) => (fronted ? { ...rest, fronted } : rest));
   };
-  const colonChips = new Map(cola.map((colon) => [colon.id, chipsOf(colon).flatMap(splitChip)]));
+  const colonChips = new Map(cola.map((colon) => [colon.id, chipsOf(colon).flatMap(splitChip)
+    .map((chip) => (chip.wordIds.every((id) => introWords.has(id)) ? { ...chip, intro: true as const } : chip))]));
   const stropheOf = new Map<string, [number, number]>();
   const viewStrophes: DiagramStrophe[] = strophes.map((strophe, index) => {
     const unit = parseColonId(strophe.members[0]) ? 'colon' as const : 'clause' as const;
     const members = strophe.members.map((id) => {
-      const chips = unit === 'colon' ? (colonChips.get(id) ?? []).filter((chip) => chip.role !== 'conj') : [];
+      const chips = unit === 'colon' ? (colonChips.get(id) ?? []).filter((chip) => chip.role !== 'conj' && !chip.intro) : [];
       return {
         id,
         words: memberWords(id),

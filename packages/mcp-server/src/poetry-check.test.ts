@@ -94,3 +94,13 @@ test('审校：诗行数对不上要改译，词对译法只作提示，失效�
   assert.deepEqual(stalePoetry(poem(), { ...ctx, clauses: [] }), []);
   assert.equal(stalePoetry(poem({ strophes: [{ members: [`${BCV}a`, `${BCV}b`], links: [] }] }), { ...ctx, clauses: [] }).length, 1);
 });
+
+test('引子：从首行第一个词起、不出首行、不占整行、不又标对应', () => {
+  const strophe = { members: [`${BCV}.1`, `${BCV}.2`], links: [{ a: id(3), b: id(7), kind: 'synonym' as const }] };
+  const errorsOf = (intro: string) => checkPoetryContent(poem({ strophes: [{ ...strophe, intro }] }), ctx).errors.join('\n');
+  assert.equal(errorsOf(`${id(1)}-${id(2)}`), '');
+  assert.match(errorsOf(id(2)), /第一个词起/);
+  assert.match(errorsOf(`${id(1)}-${id(6)}`), /不出首行/);
+  assert.match(errorsOf(`${id(1)}-${id(4)}`), /单独成一行/);
+  assert.match(errorsOf(`${id(1)}-${id(3)}`), /不能又标对应/);
+});

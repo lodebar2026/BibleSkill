@@ -329,7 +329,12 @@ export class BibleDb {
     return this.db.prepare('select 1 from paragraph where bcv between ? and ? limit 1').get(low, low + 999_999) !== undefined;
   }
 
+  /** 词法代码的英文展开；两个词合写的（`CONJ + D-APM`）各段展开以「 + 」相连，有一段认不得就不给。 */
   morphExpansion(code: string): string | null {
+    if (code.includes(' + ')) {
+      const parts = code.split(' + ').map((part) => this.morphExpansion(part));
+      return parts.every((part) => part !== null) ? parts.join(' + ') : null;
+    }
     const row = this.db.prepare('select expansion from morph_code where code = ?').get(code) as { expansion: string } | undefined;
     return row?.expansion ?? null;
   }

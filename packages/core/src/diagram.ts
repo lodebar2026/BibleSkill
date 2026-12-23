@@ -148,6 +148,11 @@ export function isFrameClause(words: Array<Pick<Token, 'id' | 'strong' | 'sense'
 }
 
 export function greekMorph(morph: string): { gcase: GreekCase | null; tense: GreekTense | null; mood: GreekMood | null; voice: GreekVoice | null } {
+  // 两个词合写的（κἀκείνους `CONJ + D-APM`）：取带格或时态的那一段
+  if (morph.includes(' + ')) {
+    const parts = morph.split(' + ').map(greekMorph);
+    return parts.find((part) => part.gcase || part.tense) ?? parts[0];
+  }
   const verb = morph.match(/^V-2?([PIFARL])([A-Z])([ISOMNP])(?:-([NGDAV])?)?/);
   if (verb) {
     return {

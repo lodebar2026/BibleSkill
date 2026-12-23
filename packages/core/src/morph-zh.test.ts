@@ -25,3 +25,8 @@ test('没有展开时返回 null，认不得的值照原文保留', () => {
   assert.equal(morphZh(null), null);
   assert.equal(morphZh('Function=Something new'), 'Something new');
 });
+
+test('两个词合写：两段之间用加号（徒 18:19 κἀκείνους）', () => {
+  assert.equal(morphZh('Function=Conjunction + Function=Demonstrative pronoun; Case=Accusative; Number=Plural; Gender=Masculine'),
+    '连词 + 指示代词 · 宾格 · 复数 · 阳性');
+});

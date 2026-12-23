@@ -122,9 +122,10 @@ function stemNote(hence: Map<string, string>): string {
   return notes.length > 0 ? `（${notes.join('·')}）` : '';
 }
 
-/** 英文词法展开译成中文；没有展开（代码不在表里）时返回 null。 */
+/** 英文词法展开译成中文；没有展开（代码不在表里）时返回 null。两个词合写的（各段以「 + 」相连）逐段译，仍以「 + 」相连。 */
 export function morphZh(expansion: string | null | undefined): string | null {
   if (!expansion) return null;
+  if (expansion.includes(' + ')) return expansion.split(' + ').map(morphZh).join(' + ');
   const list = fields(expansion);
   const func = list.find((field) => field.key === 'Function')?.value ?? '';
   const isVerb = func === 'Verb';

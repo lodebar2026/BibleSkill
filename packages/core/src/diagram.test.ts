@@ -275,6 +275,11 @@ test('Robinson 词法：格、时态、语气', () => {
   assert.deepEqual(greekMorph('V-2LAI-3S'), { gcase: null, tense: 'plpf', mood: 'ind', voice: null });
   assert.deepEqual(greekMorph('V-AAM-2S'), { gcase: null, tense: 'aor', mood: 'impv', voice: null });
   assert.deepEqual(greekMorph('V-PAN'), { gcase: null, tense: 'pres', mood: 'inf', voice: null });
+  // 两个词合写：κἀκείνους（徒 18:19b）、κἀγώ、κατακύψας、κἀκεῖ
+  assert.equal(greekMorph('CONJ + D-APM').gcase, 'acc');
+  assert.equal(greekMorph('P-1NS + CONJ').gcase, 'nom');
+  assert.deepEqual(greekMorph('PREP + V-AAP-NSM'), { gcase: 'nom', tense: 'aor', mood: 'ptcp', voice: null });
+  assert.equal(greekMorph('CONJ + ADV').gcase, null);
 });
 
 /** 手写的短语树：nodes 按从根到叶给出，词挂在最后一个结点下。 */

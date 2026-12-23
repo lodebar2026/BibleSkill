@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { parseTahot, type TokenRow } from './stepbible.js';
+import { parseTahot, splitStrongGrammar, type TokenRow } from './stepbible.js';
 
 /** TAHOT 一行：引用、原文、音译、译文、dStrongs、词法，第 12 列是展开的 Strong。 */
 function parse(...cols: string[]): { rows: TokenRow[]; reports: string[] } {
@@ -44,4 +44,10 @@ test('一个专名分写成两段仍是一个词；普通的前后缀与词尾�
   assert.deepEqual(name.map((row) => [row.surface, row.strong]), [['פְּדָה צֽוּר', 'H6301']]);
   const plain = parse('Gen.1.1#07=L', 'הָ/אָֽרֶץ\\׃', "ha./'A.retz", 'the/ earth', 'H9009/{H0776G}\\H9016', 'HTd/Ncbsa').rows;
   assert.deepEqual(plain.map((row) => [row.surface, row.after, row.strong]), [['הָ', '', 'H9009'], ['אָֽרֶץ', '׃ ', 'H0776G']]);
+});
+
+test('新约两个词合写：Strong 取第一个词，词法各段都留（徒 18:19 κἀκείνους 的宾格在后一段）', () => {
+  assert.deepEqual(splitStrongGrammar('G2532=CONJ + G1565=D-APM'), { strong: 'G2532', morph: 'CONJ + D-APM' });
+  assert.deepEqual(splitStrongGrammar('G3972G=N-NSM-P'), { strong: 'G3972G', morph: 'N-NSM-P' });
+  assert.deepEqual(splitStrongGrammar(''), { strong: '', morph: '' });
 });

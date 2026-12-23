@@ -404,6 +404,15 @@ export function fillMissingLemmas(rows: TokenRow[], report: Report): void {
   }
 }
 
+/**
+ * Strong 与词法列：`G1565=D-APM`。两个词合写的（κἀκείνους，`G2532=CONJ + G1565=D-APM`）Strong 取第一个词的，
+ * 词法各段都留，写成 `CONJ + D-APM`——格、数往往在后一个词上。
+ */
+export function splitStrongGrammar(value: string): { strong: string; morph: string } {
+  const parts = value.split(' + ').map((part) => part.split('=').map((item) => item.trim()));
+  return { strong: parts[0][0], morph: parts.map(([, morph]) => morph).filter(Boolean).join(' + ') };
+}
+
 type TagntRow = {
   ref: ParsedRef;
   bcv: number;
@@ -538,13 +547,13 @@ export function parseTagnt(filePath: string, report: Report, onToken: (row: Toke
       flush();
     }
     const [, greek = '', english = '', strongGrammar = '', lemmaGloss = '', editions = '', meaningVar, spellingVar] = cols;
-    const [strong = '', morph = ''] = strongGrammar.split('=');
+    const { strong, morph } = splitStrongGrammar(strongGrammar);
     const [lemma = ''] = lemmaGloss.split('=');
     const cell = splitGreekCell(greek);
     const inNa28 = editionNames(editions).includes('NA28');
     const alternative = inNa28 ? null
-      : na28Alternative(meaningVar, `${cell.surface} (${cell.translit}) ${english.trim()} - ${strong.trim()}=${morph.trim()} in: ${editions}`);
-    verse.push({ ref, bcv, english, strong: strong.trim(), morph: morph.trim(), lemma: lemma.trim(), editions, meaningVar, spellingVar, inNa28, alternative, ...cell });
+      : na28Alternative(meaningVar, `${cell.surface} (${cell.translit}) ${english.trim()} - ${strongGrammar.trim()} in: ${editions}`);
+    verse.push({ ref, bcv, english, strong, morph, lemma: lemma.trim(), editions, meaningVar, spellingVar, inNa28, alternative, ...cell });
   }
   flush();
 }

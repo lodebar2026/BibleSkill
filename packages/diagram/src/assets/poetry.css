@@ -54,7 +54,8 @@
   /* 子句树上的对应：词底下一道同色粗线 */
   .w.pw { box-shadow: inset 0 -3px 0 var(--pc); }
   .w.pw.anti { box-shadow: inset 0 -3px 0 var(--anti); }
-  .w.dv { text-decoration: underline dotted var(--accent); }
+  /* 修辞手法只在原文下画线；中文下的虚线只表示有译注（.w.noted .z） */
+  .w.dv .gl { text-decoration: underline dotted var(--accent); }
   .bh .mk.rh { border-color: var(--accent); }
   .bh .mk.qt { border-style: solid; border-color: var(--logic); color: var(--logic); }
   .anti-key { outline: 2px solid var(--anti); padding: 0 3px; border-radius: 3px; }

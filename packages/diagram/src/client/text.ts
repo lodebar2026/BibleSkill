@@ -1,6 +1,6 @@
 /**
  * 页首的原文与译文：按段落分成 <p>，段前有小标题时译文里加标题；段首可在节中。
- * 两边各分各的段：原文按分段数据（sourceStarts），译文按译文行的段首。
+ * 两边各分各的段：原文按自己的段首（sourceStarts：旧约抄本的开放段 פ，新约分段数据）；封闭段 ס 在行内空开，译文按译文行的段首。
  * 另画一份逐节上下对照（rows.ts），默认不显示，编辑器的对照阅读可切过去。
  */
 import { createFlow, linesByWord } from './cite.js';
@@ -40,7 +40,7 @@ export function verseLabel(verse: Verse): string {
   const prefix = chapter(verse.through) === chapter(verse.bcv) ? '' : `${chapter(verse.through)}:`;
   return `${verse.verse}-${prefix}${verse.through % 1000}`;
 }
-/** 原文的段首词：分段数据给的；没有分段数据时退回译文行的段首。 */
+/** 原文的段首词；新约没有分段数据时退回译文行的段首。 */
 export const sourceStarts = (verse: Verse): string[] => verse.sourceStarts ?? (verse.paragraphs ?? []).map((item) => item.wordId);
 
 type Colons = Map<number, NonNullable<typeof D.poetry>['colons']>;
@@ -88,6 +88,16 @@ export function appendWord(el: HTMLElement, id: string): void {
   if (mark) el.append(mark);
   if (word.qere || word.ketiv) {
     el.insertAdjacentHTML('beforeend', qereMarks(word));
+  }
+  // 旧约的段落标记 פ / ס：小字，ס 后面空开一段（样式）
+  const section = /^(.*?)([פס])(\s*)$/u.exec(word.after);
+  if (section) {
+    const letter = document.createElement('span');
+    letter.className = `pesamekh${section[2] === 'ס' ? ' closed' : ''}`;
+    letter.title = section[2] === 'ס' ? '封闭段（סתומה）：行内空开' : '开放段（פתוחה）：另起一行';
+    letter.textContent = section[2];
+    el.append(section[1], letter, section[3]);
+    return;
   }
   el.append(document.createTextNode(word.after));
 }

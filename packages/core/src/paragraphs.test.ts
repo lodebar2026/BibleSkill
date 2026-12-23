@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { paraTitleText, paragraphStarts } from './paragraphs.js';
+import { masoreticStarts, paraTitleText, paragraphStarts } from './paragraphs.js';
 
 // 徒 8:1：8:1a 结束上一段，8:1b（Ἐγένετο）起新段、带小标题；8:1c 嵌在 8:1b 里
 const clauses = [
@@ -33,4 +33,9 @@ test('paraTitleText：null 非段首，"[]" 段首无标题', () => {
   assert.equal(paraTitleText(null), undefined);
   assert.equal(paraTitleText('[]'), null);
   assert.equal(paraTitleText(JSON.stringify([{ text: '扫罗迫害教会' }])), '扫罗迫害教会');
+});
+
+test('masoreticStarts：开放段 פ 后面的词是段首，封闭段 ס 不是', () => {
+  const afters = [' ', '׃ פ ', ' ', ' ס ', '־', '׃ ', '', '׃ ס '];
+  assert.deepEqual(masoreticStarts(afters.map((after, index) => ({ id: `o${index}`, after }))), ['o2']);
 });

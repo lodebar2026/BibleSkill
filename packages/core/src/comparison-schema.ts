@@ -75,12 +75,15 @@ export type ComparisonPart = { call: number; entries: ComparisonEntry[]; referen
 
 /**
  * 整章取译本的工具（comparison.chapter）返回的一个译本：JSON `{ entries: [...] }`。
- * hasLayout：带这个译本自己的分段，start 标另起一段 / 诗行另起一行的节；merged：这一节并进了前一节（text 为空）。
+ * parts：照译本页面原样的几段文字，start 标另起一段（paragraph 散文、stanza 诗行）或另起一行（line），headings 是这段文字前面的小标题；
+ * merged：这一节并进了前一节（parts 为空）；hasLayout：页面带散文分段（没有时各节首段没有 start 不表示「不分段」）。
  */
+export type ChapterVersePart = { text: string; start?: 'paragraph' | 'stanza' | 'line'; headings?: string[] };
+
 export type ChapterEntry = {
   version: string;
   label: string;
-  verses: Array<{ bcv: number; text: string; start?: 'paragraph' | 'line'; merged?: boolean }>;
+  verses: Array<{ bcv: number; parts: ChapterVersePart[]; merged?: boolean }>;
   hasLayout?: boolean;
   error?: string;
 };

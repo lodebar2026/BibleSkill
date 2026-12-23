@@ -120,7 +120,7 @@ export function setupRefPicker(openRange: (range: string) => void): void {
     button.addEventListener('click', () => { if (button.dataset.range) onOpen(button.dataset.range); });
   }
   document.addEventListener('mousedown', (event) => {
-    if (!pop().hidden && !root().contains(event.target as Node)) close();
+    if (!pop().hidden && (!root().contains(event.target as Node) || $('#versionPick').contains(event.target as Node))) close();
   });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !pop().hidden) { event.stopPropagation(); close(); }

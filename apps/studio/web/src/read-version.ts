@@ -2,10 +2,11 @@
  * 对照阅读里换译本：译文栏默认是本译，可换成扩展整章取的别的译本（config.json 的 comparison.chapter；没配就没有这个菜单）。
  *
  * - 点开菜单时各来源把这一章的译本一次取齐，列出有这一章的；换译本直接用取到的，不逐节去取。选了哪个记在界面偏好（prefs.ts），换章、重开都沿用。
- * - 只换译文栏里的字，原文栏不动。左右两栏时译文按那个译本自己的分段、诗行排；它没有分段信息时照原文栏的。本译的小标题不显示。
+ * - 只换译文栏里的字，原文栏不动。别的译本照它自己页面的原样：小标题、分段、诗行（含节内换行）；页面没有散文分段时，左右两栏的段首照原文栏。
+ *   本译的小标题收起。
  * - 换上去的不是本译：没有词级对照，不能就地改译（quote.ts 看 shownVersion）。
  */
-import type { ChapterEntry, ChapterPart } from '@bs/core/comparison-schema';
+import type { ChapterEntry, ChapterPart, ChapterVersePart } from '@bs/core/comparison-schema';
 import { api } from './api.js';
 import { $, $$, esc, toast } from './dom.js';
 import { getPref, setPref } from './prefs.js';
@@ -61,7 +62,7 @@ function swap(el: HTMLElement, html: string): void {
   el.innerHTML = html;
 }
 
-function newTarget(className: string, id?: string): HTMLElement {
+function newTarget(className: string, id = ''): HTMLElement {
   const el = document.createElement('div');
   el.className = className;
   if (id) el.id = id;
@@ -79,20 +80,22 @@ function chapterSpans(): Array<{ start: number; end: number }> {
   return [...spans.values()];
 }
 
+const chapterKey = (call: number, span: { start: number; end: number }, version: string) => `${call}|${span.start}-${span.end}|${version}`;
+
 /** 一个来源的一章；不给 version 时把这个来源的译本全取来。 */
 async function fetchChapter(call: number, span: { start: number; end: number }, version?: string): Promise<{ entries: ChapterEntry[]; error?: string }> {
-  const keyOf = (code: string) => `${call}|${span.start}-${span.end}|${code}`;
-  const cached = version ? chapters.get(keyOf(version)) : undefined;
+  const cached = version ? chapters.get(chapterKey(call, span, version)) : undefined;
   if (cached) return { entries: [cached] };
   const query = `start=${span.start}&end=${span.end}&call=${call}${version ? `&version=${encodeURIComponent(version)}` : ''}`;
   const part = await api<ChapterPart>(`/api/compare/chapter?${query}`).catch((error: Error) => ({ entries: [], error: error.message }));
-  part.entries.filter((entry) => !entry.error).forEach((entry) => chapters.set(keyOf(entry.version), entry));
+  part.entries.filter((entry) => !entry.error).forEach((entry) => chapters.set(chapterKey(call, span, entry.version), entry));
   return part;
 }
 
-const verseHtml = (verse: Verse | undefined) => (verse?.text ? esc(verse.text) : `<span class="other-missing">（${verse?.merged ? '并入上节' : '无'}）</span>`);
+const missingHtml = (verse: Verse | undefined) => `<span class="other-missing">（${verse?.merged ? '并入上节' : '无'}）</span>`;
+const headingHtml = (headings: string[] = []) => headings.map((heading) => `<div class="ptitle">${esc(heading)}</div>`).join('');
 
-/** 逐节对照：每组（合译的几节在一组）的译文换成这几节的，多节时标节号。 */
+/** 逐节对照：每组（合译的几节在一组）的译文换成这几节的，多节时标节号；节内换行照译本，开头的小标题插在这组前面。 */
 function fillRows(verses: Map<number, Verse>): void {
   for (const row of $$<HTMLElement>('#rows .vrow')) {
     const group = $$<HTMLElement>('.vsrc .vn[data-bcv]', row).map((vn) => Number(vn.dataset.bcv));
@@ -101,11 +104,24 @@ function fillRows(verses: Map<number, Verse>): void {
       target = newTarget('vzh trans');
       row.append(target);
     }
-    swap(target, group.map((bcv) => `${group.length > 1 ? `<span class="vn">${bcv % 1000}</span>` : ''}${verseHtml(verses.get(bcv))}`).join(' '));
+    for (const heading of verses.get(group[0])?.parts[0]?.headings ?? []) {
+      const title = newTarget('ptitle other');
+      title.textContent = heading;
+      row.before(title);
+    }
+    swap(target, group.map((bcv, at) => {
+      const verse = verses.get(bcv);
+      const number = group.length > 1 ? `<span class="vn">${bcv % 1000}</span>` : '';
+      const text = (verse?.parts ?? []).map((part, index) => {
+        if (index === 0) return `${at > 0 ? headingHtml(part.headings) : ''}${number}${esc(part.text)}`;
+        return `${part.headings ? headingHtml(part.headings) : part.start ? '<br>' : ' '}${esc(part.text)}`;
+      }).join('');
+      return text || `${number}${missingHtml(verse)}`;
+    }).join(' '));
   }
 }
 
-/** 左右两栏：按译本自己的分段、诗行；没有分段信息时照原文栏的段首与诗行（节中的段首对不到译文里，不断）。 */
+/** 左右两栏：照译本自己的小标题、分段、诗行；页面没有散文分段的，各节开头照原文栏的段首与诗行。 */
 function fillColumns(verses: Map<number, Verse>, hasLayout: boolean): void {
   const source = $('#textCard #text');
   let target = document.querySelector<HTMLElement>('#textCard #trans');
@@ -113,24 +129,39 @@ function fillColumns(verses: Map<number, Verse>, hasLayout: boolean): void {
     target = newTarget('trans', 'trans');
     source.after(target);
   }
-  const startOf = (vn: HTMLElement): Verse['start'] => {
-    if (hasLayout) return verses.get(Number(vn.dataset.bcv))?.start;
+  const sourceStart = (vn: HTMLElement): ChapterVersePart['start'] => {
     if (vn.closest('.para')?.querySelector('.tok, .vn') === vn) return 'paragraph';
     return vn.previousElementSibling?.matches('.cl') ? 'line' : undefined;
   };
   let html = '';
+  const add = (text: string, start: ChapterVersePart['start'], headings?: string[]) => {
+    if (!html || headings || start === 'paragraph' || start === 'stanza') {
+      html += `${html ? '</p>' : ''}${headingHtml(headings)}<p class="para${start === 'stanza' || start === 'line' ? ' lines' : ''}">`;
+    } else html += start === 'line' ? '<br>' : ' ';
+    html += text;
+  };
   for (const vn of $$<HTMLElement>('.vn[data-bcv]', source)) {
     const bcv = Number(vn.dataset.bcv);
-    const start = startOf(vn);
-    if (!html || start === 'paragraph') html += `${html ? '</p>' : ''}<p class="para${start === 'line' ? ' lines' : ''}">`;
-    else html += start === 'line' ? '<br>' : ' ';
-    html += `<span class="vn" data-bcv="${bcv}">${bcv % 1000}</span>${verseHtml(verses.get(bcv))}`;
+    const verse = verses.get(bcv);
+    const number = `<span class="vn" data-bcv="${bcv}">${bcv % 1000}</span>`;
+    if (!verse?.parts.length) add(number + missingHtml(verse), undefined);
+    verse?.parts.forEach((part, index) => {
+      const start = part.start ?? (index === 0 && !hasLayout ? sourceStart(vn) : undefined);
+      add(`${index === 0 ? number : ''}${esc(part.text)}`, start, part.headings);
+    });
   }
   swap(target, `${html}</p>`);
 }
 
-/** 把选中的译本填进译文栏；选本译时恢复原样。 */
-async function apply(): Promise<void> {
+/** 刚挂图、所选译本还没取到：译文栏先只写「载入中」，不先显示本译再换掉。 */
+function fillLoading(): void {
+  $$<HTMLElement>('#rows .vrow .vzh').forEach((el) => swap(el, '<span class="other-missing">载入中…</span>'));
+  const target = document.querySelector<HTMLElement>('#textCard #trans');
+  if (target) swap(target, '<p class="para other-missing">载入中…</p>');
+}
+
+/** 把选中的译本填进译文栏；选本译时恢复原样。mounted：刚挂图，译文栏里是本译。 */
+async function apply(mounted = false): Promise<void> {
   const id = ++ticket;
   const item = choice;
   const spans = chapterSpans();
@@ -140,6 +171,10 @@ async function apply(): Promise<void> {
     setShown(null);
     refit();
     return;
+  }
+  if (mounted && !spans.every((span) => chapters.has(chapterKey(item.call, span, item.version)))) {
+    fillLoading();
+    setShown(item);
   }
   $('#versionName').textContent = `${item.label} 载入中…`;
   const parts = await Promise.all(spans.map((span) => fetchChapter(item.call, span, item.version)));
@@ -208,6 +243,6 @@ export function setupReadVersion(): void {
   addEventListener('bs:diagram-mounted', () => {
     ours = new Map();
     added = [];
-    if (choice) void apply(); else setShown(null);
+    if (choice) void apply(true); else setShown(null);
   });
 }

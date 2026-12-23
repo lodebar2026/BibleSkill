@@ -62,6 +62,8 @@
   .trans .para.lines { text-indent: 0; }  /* 以诗行开头的段：各行都顶格 */
   /* 段落与段前小标题：页首原文、译文与结构图共用 */
   .para { margin: 0 0 4px; }
+  .pesamekh { font-size: .7em; color: var(--muted); }  /* 旧约原文的段落标记；封闭段 ס 不换行，后面空开 */
+  .pesamekh.closed { margin-inline-end: 3em; }
   .ptitle { font-weight: 600; font-size: 15px; color: var(--ink); margin: 10px 0 2px; font-family: sans-serif; direction: ltr; text-align: left; }
   .text-line > .ptitle:first-child, .trans > .ptitle:first-child { margin-top: 0; }
   .forest > .ptitle { margin: 6px 0 -14px; }

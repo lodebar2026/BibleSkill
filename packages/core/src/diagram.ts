@@ -15,7 +15,7 @@ import { parseTokenRange, parseTokenRanges } from './ids.js';
 import { chapterFromBcv, parseClauseId, toBcv, type ScriptureRange } from './ref.js';
 import { LOGIC_LABELS } from './logic.js';
 import { morphZh } from './morph-zh.js';
-import { paraTitleText } from './paragraphs.js';
+import { masoreticStarts, paraTitleText } from './paragraphs.js';
 import { LITERALNESS_LEVELS, type ClauseEntity, type ClauseText } from './schemas.js';
 import { ADDED_STYLE, clauseNote, parseFormatted, type Segment } from './segments.js';
 import type { WorkFileStore } from './store.js';
@@ -296,7 +296,7 @@ export type DiagramText = Array<{
 /**
  * 一节的原文与译文。paragraphs：本节译文的段首（可在节中）：wordId 为段首子句的首词，
  * at 为译文从 translation 的第几段起属于新段。
- * sourceStarts：原文自己的段首词（分段数据），原文只按它断段、不跟译文走；这卷书没有分段数据时不给，原文才退回 paragraphs 的 wordId。
+ * sourceStarts：原文自己的段首词（旧约是抄本的开放段 פ，新约是分段数据），原文只按它断段、不跟译文走；新约没有分段数据时不给，原文才退回 paragraphs 的 wordId。
  * through：合译跨到后面的节、那几节自己没有译文时（徒 15:17c–18a，18 节整节并进 17 节），译文译到的最后一节的 bcv；
  * 阅读时把这几节并成一组，标「17-18」。
  * lines：新约引诗的排法（diagram-cite.ts），没有引诗时不给。
@@ -487,7 +487,7 @@ export type DiagramInput = {
   alignments?: Map<string, WordCell[]>;
   /** 新约引诗的排法（db.verseLinesInRange）。 */
   verseLines?: VerseLine[];
-  /** 原文的段首词（db.paragraphsInRange）；这卷书没有分段数据时不给。 */
+  /** 原文的段首词：旧约 masoreticStarts，新约 db.paragraphsInRange；新约没有分段数据时不给。 */
   sourceStarts?: string[];
 };
 
@@ -1624,7 +1624,9 @@ export async function loadDiagram(db: BibleDb, store: WorkFileStore, range: Scri
     morphExpansion: (code) => db.morphExpansion(code),
     alignments,
     verseLines: db.verseLinesInRange(range.startBcv, range.endBcv),
-    ...(db.hasParagraphs(range.bookId) ? { sourceStarts: db.paragraphsInRange(range.startBcv, range.endBcv).map((item) => item.tokenId) } : {}),
+    // 旧约的分段数据来自译本，只用在译文上；原文只照抄本自己的段落标记
+    ...(range.isOT ? { sourceStarts: masoreticStarts(tokens) }
+      : db.hasParagraphs(range.bookId) ? { sourceStarts: db.paragraphsInRange(range.startBcv, range.endBcv).map((item) => item.tokenId) } : {}),
   });
   const quoteTranslations = new Map<string, string[]>();
   for (const quote of poetry.quotes) {

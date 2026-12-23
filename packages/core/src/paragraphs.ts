@@ -49,3 +49,8 @@ export function paraTitleText(paraTitle: string | null): string | null | undefin
     return paraTitle.trim() || null;
   }
 }
+
+/** 旧约原文自己的段首：抄本的开放段标记 פ（记在词后的 after 里）后面的那个词，节中的也算。封闭段 ס 不换行，只在行内空开（同 tanach.us 的排法）。 */
+export function masoreticStarts(tokens: Array<{ id: string; after: string }>): string[] {
+  return tokens.filter((_, index) => index > 0 && /(^|\s)פ(?=\s|$)/u.test(tokens[index - 1].after)).map((token) => token.id);
+}

@@ -989,6 +989,24 @@ test('名词句没有谓语时以主语定子句结点：创 30:33c כֹּל א�
   assert.deepEqual(chips.map((chip) => `${chip.role}:${chip.wordIds.map((id) => Number(id.slice(-4, -1))).join(',')}`), ['null:1,2', 'adv:3', 's:4', 'p:5,6,7']);
 });
 
+test('没有动词、没有主语的关系从句：关系词不算在内，取从句自己的子句结点，介词短语是表语，不沿用先行词在母句里的成分（撒上 30:4b אֲשֶׁר־אִתּוֹ）', () => {
+  const ot = (word: number, surface: string, morph: string, after = ' '): Token => ({
+    ...token(word, surface, morph), id: `o09030004${String(word).padStart(3, '0')}1`, bcv: 9030004, after,
+  });
+  const words = [ot(1, 'וַיִּשָּׂא', 'HVqw3ms'), ot(2, 'הָעָם', 'HNcmsa'), ot(3, 'אֲשֶׁר', 'HTr', '־'), ot(4, 'אִתּ', 'HR', ''), ot(5, 'וֹ', 'HSp3ms')];
+  const main = node(1, 'cl', null, 'V-S-O');
+  const people = node(2, 'np', 's', 'NpRelp');
+  const rel = node(3, 'relp', null, 'relCL');
+  const nominal = node(4, 'cl', null, 'P2CL');
+  const phrase = node(5, 'pp', 'p', 'PrepNp');
+  const paths: SyntaxNode[][] = [[main], [main, people], [main, people, rel], ...[4, 5].map(() => [main, people, rel, nominal, phrase])];
+  const syntax = new Map(words.map((word, i) => [word.id, { role: i === 0 ? 'v' : null, path: paths[i] }]));
+  const parent = { ...clause('9030004a', 1, 2), firstWordId: words[0].id, lastWordId: words[1].id, type: 'wayyiqtol', verbRange: words[0].id, subjectRange: words[1].id };
+  const relative = { ...clause('9030004b', 3, 5), firstWordId: words[2].id, lastWordId: words[4].id, type: 'NmCl', parentId: parent.id, modifies: words[1].id, verbRange: null, subjectRange: null };
+  const chips = buildDiagram({ title: '', isOT: true, clauses: [parent, relative], texts: [], tokens: words, morphExpansion: () => null, syntax }).clauses[1].chips;
+  assert.deepEqual(chips.map((chip) => `${chip.role}:${chip.wordIds.map((id) => Number(id.slice(-4, -1))).join(',')}`), ['conj:3', 'p:4,5']);
+});
+
 test('wayyiqtol、weqatal 的 וַ / וְ 与动词同块，不单列连词；其他句型句首的 וְ 照旧单列', () => {
   const ot = (word: number, surface: string, morph: string, after = ' '): Token => ({
     ...token(word, surface, morph), id: `o01030033${String(word).padStart(3, '0')}1`, bcv: 1030033, after,

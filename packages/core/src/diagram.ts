@@ -558,8 +558,9 @@ function nodeWords(syntax: Map<string, TokenSyntax>): Map<number, Set<string>> {
  * 返回结点所在的祖先链与位置；没有时为 null。
  */
 function ownClauseNode(words: Token[], syntax: Map<string, TokenSyntax>, covered: Map<number, Set<string>>): { path: SyntaxNode[]; index: number } | null {
-  // 句首连词（δέ、καί）常挂在并列结点上，不在子句结点里，不算
-  const inClause = new Set(words.filter((word) => !isConjunction(word, false) && !isConjunction(word, true)).map((word) => word.id));
+  // 句首连词（δέ、καί）常挂在并列结点上，不在子句结点里，不算；旧约的关系词（אֲשֶׁר）同理，挂在子句结点之上的 relCL，
+  // 算进去就会取到母句的结点，介词短语成了母句的主语、宾语（撒上 30:2b אֲשֶׁר־בָּהּ、30:4b אֲשֶׁר־אִתּוֹ 应是表语）
+  const inClause = new Set(words.filter((word) => !isConjunction(word, false) && !isConjunction(word, true) && !/^[HA]Tr$/.test(word.morph)).map((word) => word.id));
   let best: { path: SyntaxNode[]; index: number } | null = null;
   let size = 0;
   for (const word of words) {

@@ -763,6 +763,22 @@ test('引语：徒 15:15b καθὼς γέγραπται 后是逗号，指向 �
   assert.equal(wire('44007018d'), '引语');
 });
 
+test('引语（旧约）：排在 אמר 之前的时间从句（撒上 17:55a וְכִרְאוֹת שָׁאוּל）不是引语，之后的 55d 才是', () => {
+  const surfaces: Array<[string, string, string]> = [
+    ['כִרְאוֹת', 'HVqcc', 'H7200G'], ['שָׁאוּל', 'HNpm', 'H7586'], ['אָמַר', 'HVqp3ms', 'H0559'], ['אַבְנֵר', 'HNpm', 'H0074'],
+    ['בֶּן־', 'HNcmsc', 'H1121A'], ['מִי', 'HTi', 'H4310'],
+  ];
+  const tokens = surfaces.map(([surface, morph, strong], i) => token(i + 1, surface, morph, { strong }));
+  const data = buildDiagram({ title: '', isOT: true, tokens, morphExpansion: () => null, texts: [], clauses: [
+    clause('44007018a', 1, 2, { type: 'InfC', parentId: '44007018b', modifies: 'n44007018003', verbRange: 'n44007018001', subjectRange: 'n44007018002' }),
+    clause('44007018b', 3, 4, { type: 'Qtl0', verbRange: 'n44007018003' }),
+    clause('44007018c', 5, 6, { type: 'NmCl', parentId: '44007018b', modifies: 'n44007018003' }),
+  ] });
+  const show = (id: string) => { const c = data.clauses.find((item) => item.id === id)!; return `${c.wireLabel}|${c.link}`; };
+  assert.equal(show('44007018a'), 'null|修饰“אָמַר”');
+  assert.equal(show('44007018c'), '引语|“אָמַר”的内容');
+});
+
 test('引语：徒 18:27c ἔγραψαν 下的状语分词 27b、不定式 27d 不是引语，27d 是「宾语」', () => {
   const surfaces: Array<[string, string, string]> = [
     ['προτρεψάμενοι', 'V-AMP-NPM', 'G4389'], ['οἱ', 'T-NPM', 'G3588'], ['ἀδελφοὶ', 'N-NPM', 'G0080'], ['ἔγραψαν', 'V-2AAI-3P', 'G1125'],

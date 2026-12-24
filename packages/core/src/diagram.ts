@@ -1298,8 +1298,10 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
         // 指向说话动词、说话人排在动词后面的（徒 10:19b εἶπεν αὐτῷ τὸ πνεῦμα· 后的 19c–20b）
         || writing
         || targetWordIds.some((id) => SPEECH.test(tokenById.get(id)?.strong ?? ''))));
-    // 旧约：挂在 אמר、דבר 下的是话语内容（创 30:31c וַיֹּאמֶר יַעֲקֹב 下的 31d–33d）；关系从句、只有说话动词的 לֵאמֹר 框架不算
-    const otQuote = isOT && target !== undefined && SPEECH_OT.test(target.strong) && !(lead && /^[HA]Tr/.test(lead.morph))
+    // 旧约：挂在 אמר、דבר 下的是话语内容（创 30:31c וַיֹּאמֶר יַעֲקֹב 下的 31d–33d）；关系从句、只有说话动词的 לֵאמֹר 框架不算；
+    // 排在说话动词之前的是时间、条件从句（撒上 17:55a「看见……的时候」、3:9d「他若呼唤你」），也不算
+    const otQuote = isOT && target !== undefined && SPEECH_OT.test(target.strong)
+      && tokens.indexOf(target) < tokens.findIndex((token) => token.id === clause.firstWordId) && !(lead && /^[HA]Tr/.test(lead.morph))
       && !own.filter((word) => !/^H9/.test(word.strong)).every((word) => SPEECH_OT.test(word.strong));
     if (quote || otQuote) return '引语';
     if (argument) return ARGUMENT_LABELS[argument].role;

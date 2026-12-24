@@ -76,7 +76,7 @@ export function mergeDrafts(raw: unknown[], drafts: TranslationDrafts, inRange: 
   const items = raw.map((item) => {
     if (!isItem(item) || item.fix === undefined) return item;
     const base = known(bcvOf(item.clauseId))?.get(item.clauseId);
-    if (!base) throw new Error(`${item.clauseId} 没有暂存的译文，也没有按当前档位写入过的译文：fix 只用来改交过的句子，请给这一节每个子句完整的一项`);
+    if (!base) throw new Error(`${item.clauseId} 没有暂存的译文，也没有写入过的译文：fix 只用来改交过的句子，请给这一节每个子句完整的一项`);
     const merged = applyFix(base, item);
     patched[item.clauseId] = String(merged.text);
     return merged;

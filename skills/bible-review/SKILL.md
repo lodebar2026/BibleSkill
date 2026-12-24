@@ -17,11 +17,10 @@ description: 圣经译文的审校。当用户要求「审校」「复查」「�
      - `structure`：子句分析在翻译之后改过，译文对不上（缺译子句、子句 id 变了、rendering 越界、实词缺 rendering 等）
      - `dispute`（开启争议时）：子句后来标成了 ambiguous，但译文还没有处理
      - `glossary`：违反当前术语表
-     - `poetry`：旧约诗的译文行数与诗行对不上，或合并了平行的诗行（1–3 档）
+     - `poetry`：旧约诗的译文行数与诗行对不上，或合并了平行的诗行
    - **需要人工复核的子句**（`humanReview`）：needs-review 写明推翻 Macula 的理由，ambiguous（开启争议时）列出各种读法。这些由用户判断，不要替用户定。用户认可理由的，用 `pnpm clause-review <经节+子句字母>` 标记复核通过（`pnpm clause-review <范围>` 列出原因）；用户也可以在结构图编辑器（原文读经.app）的「复核」页逐条看原因、点复核通过。需要改切分时，按用户的意见用 bible-analyze 重新分析这些节，再回来跑审校。
-   - 报告带 `poetry` 时：`hints`（4、5 档的诗行问题、词对译法，如重复的词译法不同、同义词对译成同一个词）作为可选建议列给用户；`stale` 是子句改过后失效的诗歌结构，建议用 bible-analyze 重提这些节的 poetry。
+   - 报告带 `poetry` 时：`hints`（词对译法，如重复的词译法不同、同义词对译成同一个词）作为可选建议列给用户；`stale` 是子句改过后失效的诗歌结构，建议用 bible-analyze 重提这些节的 poetry。
    - `untranslated` 只是进度信息，简单提一句即可。
-   - `otherLevel`：这些节是按别的翻译档位译的（工作目录后来改了 `literalness`）。它们按原来的档位复查，不算问题；告诉用户，用户想统一成当前档位时，再把这些范围交给 bible-translate 重译。
    - `legacy`：这些节的补词还以 `[ ]` 字符存在正文里（旧格式）。请用户在 BibleSkill 目录运行 `pnpm migrate:segments --workdir <工作目录>` 转换；不要为此重译。
    - 报告带 `style`（个人风格）时，可以另列几处明显不合风格的译文作为**可选建议**；不要因此把节放进需要改译的范围。
 3. 用户同意后，按 `retranslate` 按经文顺序逐个范围走 bible-translate 的流程（一个范围全部写入再做下一个，一次只发一个提交，不要并行提交）（`build_translation_briefing` → `submit_translation`，开启争议时都传 `disputes: true`）整节重提。`structure` 问题提示“没有子句分析”的，先按 bible-analyze 完成分析再翻译。

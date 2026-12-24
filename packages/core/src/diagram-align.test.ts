@@ -40,7 +40,7 @@ test('词法要点：两约的词类、人称数、属格 / 附属形、体、�
   assert.equal(morphInfo({ id: 'o1', morph: 'HVqj3ms' }).volitive, true);
   assert.equal(morphInfo({ id: 'o1', morph: 'HVNi3ms' }).passive, true);
   assert.equal(morphInfo({ id: 'o1', morph: 'HNcfsc' }).construct, true);
-  assert.deepEqual(morphInfo({ id: 'o1', morph: 'HSp3mp' }), { testament: 'ot', cls: 'suffix', person: '3', plural: true, genitive: true });
+  assert.deepEqual(morphInfo({ id: 'o1', morph: 'HSp3mp' }), { testament: 'ot', cls: 'suffix', person: '3', plural: true, gender: 'm', genitive: true });
   assert.deepEqual(morphInfo({ id: 'n1', morph: 'P-1GP' }), { testament: 'nt', cls: 'pron', person: '1', genitive: true, nounCase: 'G', plural: true });
   assert.equal(morphInfo({ id: 'n1', morph: 'V-2AAI-1S' }).aspect, 'perfective');
   assert.equal(morphInfo({ id: 'n1', morph: 'V-APP-GSM' }).passive, true);
@@ -173,6 +173,14 @@ test('补全：与格的「向」、「把」提出宾格、名词化的「的�
   const plain6 = '“看哪，我女仆辟拉在这里，';
   assert.equal(show(plain6, wordCover({ renderings: [{ tokens: 'o2', zh: '女仆' }, { tokens: 'o4', zh: '辟拉' }] }, plain6, row6, row6)),
     '“[看哪=o1]，[我=o3][女仆=o2][辟拉=o4][在这里=o1]，');
+});
+
+test('补全：代词按性对「他、她」「你、妳」', () => {
+  // 一行里「他」「她」都有时，各对性相同的词尾；阴性第二人称的动词带出「妳」
+  const row = [word('o1', 'HVqp3ms', 'H5414', '给'), word('o2', 'HSp3fs', 'H9034'), word('o3', 'HR', 'H9005', '给'), word('o4', 'HSp3ms', 'H9033')];
+  assert.equal(show('交她他', wordCover({ renderings: [{ tokens: 'o1', zh: '交' }] }, '交她他', row, row)), '[交=o1][她=o2][他=o4]');
+  const row2 = [word('o1', 'HVqi2fs', 'H1980', '去')];
+  assert.equal(show('妳去', wordCover({ renderings: [{ tokens: 'o1', zh: '去' }] }, '妳去', row2, row2)), '{妳<o1}[去=o1]');
 });
 
 test('补全：表方向的 ה、לְ 加不定式、方位词前的「在」、属格后的方位词、不定指、分词的「以后」、与格的「和」「在…身上」、整行没有挂靠词', () => {

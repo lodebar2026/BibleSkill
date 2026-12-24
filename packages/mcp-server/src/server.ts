@@ -171,7 +171,7 @@ const server = new McpServer(
   { name: 'bibleskill', version: '0.1.0' },
   {
     instructions:
-      '圣经原文中文翻译工作流：outline（按原文列全卷大纲与小标题）→ analyze（子句切分）→ translate（按工作目录设定的档位翻译，1 逐字…2 直译…5 意译，见 briefing 的 approach）。每步先调 build_*_briefing，再 submit_*。'
+      '圣经原文中文翻译工作流：outline（按原文列全卷大纲与小标题）→ analyze（子句切分）→ translate（逐子句翻译）。每步先调 build_*_briefing，再 submit_*。'
       + '数据来自 STEPBible（TAHOT/TAGNT）与 Macula；词 id 只用 briefing 里给出的 id。',
   },
 );
@@ -232,7 +232,7 @@ server.registerTool('submit_clause_analysis', {
 })));
 
 server.registerTool('build_translation_briefing', {
-  description: `翻译任务简报：翻译档位（approach）、子句与实词、每个实词义项的术语表条目与既有译法、前文译文。${DISPUTES_HINT}`,
+  description: `翻译任务简报：子句与实词、每个实词义项的术语表条目与既有译法、前文译文。${DISPUTES_HINT}`,
   inputSchema: loose({ range, disputes }),
   annotations: { readOnlyHint: true },
   _meta: { ...LARGE_RESULT, ...EAGER },
@@ -240,8 +240,8 @@ server.registerTool('build_translation_briefing', {
 
 server.registerTool('submit_translation', {
   description:
-    '提交译文。translations 为 JSON 数组，每个子句一项 {clauseId, span, merge?, text, renderings:[{tokens, zh, note?}], supplied?:[{text, note}], paraTitle?}；span>1 时 merge 写合并理由 reorder | constituent（第 4、5 档另可 meaning）。'
-    + 'text 里补出的词用 [ ] 标出（第 4、5 档不用），supplied 给补词写说明。'
+    '提交译文。translations 为 JSON 数组，每个子句一项 {clauseId, span, merge?, text, renderings:[{tokens, zh, note?}], supplied?:[{text, note}], paraTitle?}；span>1 时 merge 写合并理由 reorder | constituent。'
+    + 'text 里补出的词用 [ ] 标出，supplied 给补词写说明。'
     + '按节校验结构与用词统一；未通过的节在 errors / consistency 返回并暂存，只补交有问题的几处：{clauseId, fix:[{tokens, zh?, note?}]} 改个别词，或给那一句完整的一项，没给的句子照暂存的；已写入的节也可以这样改，没给的句子照已存的。'
     + '本段新确定的专名与术语放在 glossary 里一起交（字段同 upsert_glossary 的 entries），不必另调。'
     + 'disputes 与取 briefing 时传的一致（开启时才检查争议是否处理）。'
@@ -333,7 +333,7 @@ server.registerTool('consistency_report', {
 server.registerTool('review_report', {
   description:
     '审校报告：按当前子句分析与术语表复查已写入的译文，列出需要整节改译的范围（retranslate：译文与子句对不上、违反术语表；开启争议时另有未处理的争议）'
-    + '和需要人工复核的子句（needs-review；开启争议时另有 ambiguous）。每节按它写入时的档位复查，按别的档位译的节列在 otherLevel。'
+    + '和需要人工复核的子句（needs-review；开启争议时另有 ambiguous）。'
     + `range 给书卷名审整卷，给经文范围只审该范围，不给审全部。${DISPUTES_HINT}`,
   inputSchema: loose({ range, disputes }),
   annotations: { readOnlyHint: true },
@@ -341,7 +341,7 @@ server.registerTool('review_report', {
 
 server.registerTool('update_style', {
   description:
-    '整体改写工作目录的个人风格 style.md（content 为完整 Markdown，可带 --- frontmatter 选项 literalness: 1-5（翻译档位，默认 2 直译）、clauseOrder: fluent|source、disputes: off|on（解经争议，默认 off 不处理））。'
+    '整体改写工作目录的个人风格 style.md（content 为完整 Markdown，可带 --- frontmatter 选项 disputes: off|on（解经争议，默认 off 不处理））。'
     + '风格是偏好级：原文两种译法都成立时才采用。先 build_translation_briefing 或 review_report 看 style 现状，在其基础上增改。',
   inputSchema: loose({ content: z.string().optional() }),
 }, async (args) => {

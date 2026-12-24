@@ -90,7 +90,7 @@ test('审校：诗行数对不上要改译，词对译法只作提示，失效�
     text('a', '甲乙\n丙', [{ tokens: id(2), zh: '律法' }, { tokens: id(3), zh: '思想' }]),
     text('b', '丁戊', [{ tokens: id(6), zh: '律法' }, { tokens: id(7), zh: '默想' }]),
   ];
-  const review = poetryReview(poem(), texts, ctx, 2);
+  const review = poetryReview(poem(), texts, ctx);
   assert.equal(review.issues.length, 1);
   assert.equal(review.hints.length, 2);
   assert.deepEqual(stalePoetry(poem(), { ...ctx, clauses: [] }), []);

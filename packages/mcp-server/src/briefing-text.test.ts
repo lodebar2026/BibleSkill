@@ -8,7 +8,7 @@ test('briefingText：单行值写在节名后，多行字符串原样，二级�
     skipped: undefined,
     tokens: 'id\ttext\n# 42:1\no1\tוַ',
     style: { text: '# 个人风格\n\n## 动词形态\n\n- 分词', priority: '偏好' },
-    approach: { literalness: 3, name: '平衡' },
+    disputes: { enabled: false, note: '不处理' },
     paragraphStarts: ['42:1 节首（新段）', '42:6 节首（新段）'],
   });
   assert.equal(text, [
@@ -18,7 +18,7 @@ test('briefingText：单行值写在节名后，多行字符串原样，二级�
     '',
     '## style\n### text\n# 个人风格\n\n##### 动词形态\n\n- 分词\n### priority: 偏好',
     '',
-    '## approach\nliteralness: 3\nname: 平衡',
+    '## disputes\nenabled: false\nnote: 不处理',
     '',
     '## paragraphStarts\n42:1 节首（新段）\n42:6 节首（新段）',
   ].join('\n'));

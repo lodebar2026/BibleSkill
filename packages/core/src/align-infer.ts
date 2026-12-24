@@ -263,7 +263,7 @@ const renderingKeyOf = (candidate: string) => candidate.replace(/…/g, '');
 
 function pronounCandidates(info: MorphInfo): string[] {
   if (info.cls !== 'pron' && info.cls !== 'suffix') return [];
-  const base = info.person === '1' ? ['我'] : info.person === '2' ? ['你'] : ['他', '她', '它'];
+  const base = info.person === '1' ? ['我'] : info.person === '2' ? (info.gender === 'f' ? ['妳', '你'] : ['你', '妳']) : info.gender === 'f' ? ['她', '他', '它'] : info.gender === 'n' ? ['它', '他', '她'] : ['他', '她', '它'];
   const plural = info.plural ? base.map((item) => `${item}们`) : [];
   return [...plural, ...base, ...(info.person === '3' || !info.person ? ['其'] : []), '自己'];
 }
@@ -713,7 +713,7 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
     const subject = morph.cls === 'verb' && morph.participle && morph.nounCase === 'N' ? { ...morph, person: finite?.person ?? '3' as const } : morph;
     return { word, morph: subject, runs: runsOf(w, word.id) };
   }).filter((item) => item.morph.cls === 'verb' && item.morph.person && item.runs.length > 0);
-  const PERSON: Record<string, string> = { 我: '1', 你: '2', 他: '3', 她: '3', 它: '3' };
+  const PERSON: Record<string, string> = { 我: '1', 你: '2', 妳: '2', 他: '3', 她: '3', 它: '3' };
   for (let k = 0; k < plain.length; k += 1) {
     if (!free(k) || !PERSON[plain[k]]) continue;
     const plural = plain[k + 1] === '们' && free(k + 1);

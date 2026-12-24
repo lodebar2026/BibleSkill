@@ -17,7 +17,6 @@ import {
   RenderingSchema,
   TranslationAlternativeSchema,
   isContentWord,
-  isMeaningBased,
   isTokenId,
   markupToSegments,
   parseClauseId,
@@ -25,9 +24,7 @@ import {
   parseTokenRanges,
   containsRendering,
   resolveAlignment,
-  DEFAULT_LITERALNESS,
   DISPUTE_KINDS,
-  LITERALNESS_LEVELS,
   type ClauseEntity,
   type ClauseText,
   type SeedClause,
@@ -72,7 +69,7 @@ const nullableClauseId = z.preprocess((value) => (isNullish(value) ? null : cano
 /** 格式错误时按出错字段附上正确写法，免得模型反复猜。 */
 const FORMAT_HINTS: Record<string, string> = {
   span: 'span 是整数，不是原文：不合并为 1；合并 N 个连续子句时首句写 N，其后各句写 0、text 为 ""（只有下一节开头没有谓词的子句可以并进本节末句，两节一起提交）',
-  merge: 'merge 是合并理由（只写在 span>1 的首句上）：reorder（中文调换了语序）、constituent（断开会切在一个成分中间，note 写明切在哪两个成分之间）；第 4、5 档另可用 meaning（按意思合并）',
+  merge: 'merge 是合并理由（只写在 span>1 的首句上）：reorder（中文调换了语序）、constituent（断开会切在一个成分中间，note 写明切在哪两个成分之间）',
   tokens: 'tokens 是一个字符串：单个词 id（如 o010010010012、n40001001001）或连续范围「首id-末id」；不连续的几个词分成几条 rendering，不要用逗号或数组',
   zh: 'zh 是这个（些）词在本行译文里的中文，必须原样出现在去掉 [ ] 的 text 中；被别的词隔开时用「…」连接各段（παθεῖν 在「受多少苦」里写「受…苦」）',
   kind: `kind 只能是 ${DISPUTE_KINDS.join('、')}`,
@@ -687,7 +684,7 @@ export const SubmittedTranslationSchema = z.object({
   clauseId: clauseIdString,
   span: z.coerce.number().int().nonnegative().default(1),
   /** span>1 时的合并理由，见 FORMAT_HINTS.merge。 */
-  merge: z.enum(['reorder', 'constituent', 'meaning']).optional(),
+  merge: z.enum(['reorder', 'constituent']).optional(),
   text: translationText.default(''),
   renderings: z.array(RenderingSchema).default([]),
   /** 争议处的其他译法。 */
@@ -702,8 +699,6 @@ export const SubmittedTranslationSchema = z.object({
   })).default([]),
   paraTitle: nullableString.default(null),
   sources: z.array(z.string()).default(['ai']),
-  /** 这条译文所用的档位。只在编辑器提交（保留原译文的档位）时采用，见 TranslationCheckOptions。 */
-  literalness: z.coerce.number().int().min(1).max(5).optional(),
 }).loose();
 
 /**
@@ -785,15 +780,12 @@ function checkParagraphs(rowsByVerse: Map<number, ClauseText[]>, paragraphs: Map
 
 export type TranslationCheck = { accepted: ClauseText[]; errors: VerseError[]; readingWarnings: string[] };
 
-/**
- * level：当前翻译档位（style.md 的 literalness）。
- * itemLevels：每条按它自带的 literalness 校验（编辑器改旧译文、审校复查时用，旧数据没有就按 2）。
- */
+/** saved：编辑器改旧译文、审校复查已存的译文，不查合并理由（存盘时没有记）。 */
 /** disputes：是否检查争议（ambiguous、关联读法是否处理），默认检查；工作目录关闭争议时传 false。 */
 /**
  * paragraphs：本书有分段数据时，按它定段首（见 core/paragraphs.ts）；不给时 paraTitle 由模型自拟，只查通用规则。
  */
-export type TranslationCheckOptions = { level?: number; itemLevels?: boolean; disputes?: boolean; paragraphs?: Map<string, ParagraphStart> };
+export type TranslationCheckOptions = { saved?: boolean; disputes?: boolean; paragraphs?: Map<string, ParagraphStart> };
 
 /**
  * 译文结构校验（用词统一检查另在 consistency.ts）：
@@ -802,9 +794,9 @@ export type TranslationCheckOptions = { level?: number; itemLevels?: boolean; di
  *   两节要一起提交，有一节退回另一节也退回
  * - 模型提交的合并（span>1）须写 merge 理由；写 reorder 却各行与子句一一对应、顺序同原文的，拒绝（应拆开）
  * - span>0 的子句 text 非空；span=0 的 text 必须为空
- * - text 里的 [ ] 是补词，拆成 styleName=added 的段；第 4、5 档不用补词，第 1 档不合并子句
+ * - text 里的 [ ] 是补词，拆成 styleName=added 的段
  * - renderings 的词落在所覆盖子句内，zh 必须出现在去掉 [ ] 的译文里；存盘时补上 at（zh 在译文中的位置）
- * - 覆盖子句内每个实词都要有 rendering；∅（不译）在第 1–3 档须写 note
+ * - 覆盖子句内每个实词都要有 rendering；∅（不译）须写 note
  * - 争议：子句分析为 ambiguous → 必须给 alternatives 并在 note 写主译理由；
  *   options.disputes=false 时不查这几项
  * - 段首（paraTitle 非 null）：不能是 span=0 的子句，前一子句的译文要收住句子；
@@ -889,7 +881,6 @@ export function checkTranslations(
       const clause = clauses[index];
       const item = verse.get(clause.id)!;
       const sub = parseClauseId(clause.id).sub;
-      const level = (options.itemLevels ? item.literalness : undefined) ?? options.level ?? DEFAULT_LITERALNESS;
       if (item.span === 0) {
         if (item.text.trim() !== '' || item.renderings.length > 0 || item.alternatives.length > 0) {
           fail(bcv, clause.id, 'span=0（已并入前句）时 text、renderings、alternatives 必须为空（写在首句上）');
@@ -931,9 +922,6 @@ export function checkTranslations(
           fail(bcv, clause.id, '已被前面的合并覆盖，span 应为 0');
         }
       }
-      if (level === 1 && item.span > 1) {
-        fail(bcv, clause.id, `第 1 档（${LITERALNESS_LEVELS[1].name}）不合并子句，span 只能是 1`);
-      }
       if (item.text.trim() === '') {
         fail(bcv, clause.id, 'text 为空');
       }
@@ -945,9 +933,6 @@ export function checkTranslations(
       } catch (error) {
         fail(bcv, clause.id, (error as Error).message);
         segments = [{ text: text.replace(/[[\]]/g, '') }];
-      }
-      if (isMeaningBased(level) && segments.some((segment) => segment.styleName)) {
-        fail(bcv, clause.id, `第 ${level} 档（${LITERALNESS_LEVELS[level as 4 | 5].name}）不用 [ ] 标补词：去掉括号，把补出的词直接写进译文`);
       }
       const plain = segments.map((segment) => segment.text).join('');
       // 末句可能嵌在首句中间，末词取覆盖子句里最靠后的
@@ -961,7 +946,7 @@ export function checkTranslations(
           fail(bcv, clause.id, `rendering ${rendering.tokens} 不在本句（含合并句）范围内`);
         }
         if (rendering.zh === NOT_TRANSLATED) {
-          if (!rendering.note && !isMeaningBased(level)) {
+          if (!rendering.note) {
             fail(bcv, clause.id, `rendering ${rendering.tokens} 标为不译（∅）时必须写 note`);
           }
         } else if (!containsRendering(plain, rendering.zh)) {
@@ -971,7 +956,7 @@ export function checkTranslations(
       }
       const unrendered = span.filter((token) => isContentWord(token.morph, token.strong) && !renderedIds.has(token.id));
       if (unrendered.length > 0) {
-        fail(bcv, clause.id, `实词缺 rendering: ${unrendered.map((token) => `${token.id}(${token.surface} ${token.glossEn})`).join('、')}；${isMeaningBased(level) ? `几个词合译时用 \`首-末\` 区间对应整个短语；确实不译的写 zh="${NOT_TRANSLATED}"` : `若该词确实不译，给 rendering 写 zh="${NOT_TRANSLATED}" 并加 note`}`);
+        fail(bcv, clause.id, `实词缺 rendering: ${unrendered.map((token) => `${token.id}(${token.surface} ${token.glossEn})`).join('、')}；若该词确实不译，给 rendering 写 zh="${NOT_TRANSLATED}" 并加 note`);
       }
       const coveredDisputes = covered.map((c) => disputes.get(c.id)).filter((d): d is ClauseDisputes => d !== undefined);
       if (coveredDisputes.some((d) => d.analysis.length > 0)) {
@@ -990,11 +975,10 @@ export function checkTranslations(
         fail(bcv, clause.id, '给了 alternatives 时须在 note 写明主译的取舍理由');
       }
       const positions = resolveAlignment(plain, item.renderings);
-      // 合并理由：编辑器、审校复查提交的旧译文（itemLevels）、用已存译文补齐的句子（stored）不查
-      if (item.span > 1 && level > 1 && !options.itemLevels && item.stored !== true) {
-        const allowed = isMeaningBased(level) ? ['reorder', 'constituent', 'meaning'] : ['reorder', 'constituent'];
-        if (!item.merge || !allowed.includes(item.merge)) {
-          fail(bcv, clause.id, `span=${item.span} 要写 merge 说明合并理由：${allowed.join('、')}。中文顺序与原文相同、断开处也不在一个成分中间的，不合并，拆开各自 span=1`);
+      // 合并理由：编辑器、审校复查提交的旧译文（saved）、用已存译文补齐的句子（stored）不查
+      if (item.span > 1 && !options.saved && item.stored !== true) {
+        if (!item.merge) {
+          fail(bcv, clause.id, `span=${item.span} 要写 merge 说明合并理由：reorder、constituent。中文顺序与原文相同、断开处也不在一个成分中间的，不合并，拆开各自 span=1`);
         } else if (item.merge === 'constituent' && !note) {
           fail(bcv, clause.id, 'merge=constituent 时在 note 写明断开会切在哪两个成分之间（如主语从句与谓语之间；动词与宾语从句之间不算，拆开各自成句）');
         } else if (item.merge === 'reorder' && sameOrder(plain, item.renderings, positions, covered, span)) {
@@ -1013,7 +997,6 @@ export function checkTranslations(
         alternatives: item.alternatives,
         sources: item.sources,
         version: 0,
-        literalness: level,
       });
     }
     rowsByVerse.set(bcv, rows);

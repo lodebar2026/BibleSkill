@@ -82,7 +82,7 @@ export async function editClauseAnalysis(deps: Deps, bookName: string, chapter: 
   };
 }
 
-/** 编辑器提交的译文行（存盘形态）→ submit_translation 的提交格式，按每行自己的档位校验，修改历史记为 human。 */
+/** 编辑器提交的译文行（存盘形态）→ submit_translation 的提交格式，修改历史记为 human。 */
 export async function editTranslation(deps: Deps, bookName: string, chapter: number, texts: ClauseText[], expected: VersionExpectation) {
   if (texts.length === 0) {
     throw new Error('没有要保存的译文');

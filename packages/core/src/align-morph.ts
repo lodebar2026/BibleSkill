@@ -16,6 +16,8 @@ export type MorphInfo = {
   cls: WordClass;
   person?: '1' | '2' | '3';
   plural?: boolean;
+  /** 代词、代词词尾的性：阳、阴、中（通性不记）；对「他、她、它」「你、妳」用。 */
+  gender?: 'm' | 'f' | 'n';
   /** 新约属格；旧约代词词尾（「他的」）。 */
   genitive?: boolean;
   /** 新约名词性词与分词的格：N 主格、G 属格、D 与格、A 宾格、V 呼格。 */
@@ -41,6 +43,8 @@ const HEBREW_VOLITIVE = new Set(['j', 'h', 'v']);
 const HEBREW_PARTICIPLE = new Set(['r', 's']);
 /** niphal、pual、hophal（以及亚兰文的被动词干）按被动算。 */
 const HEBREW_PASSIVE_STEMS = new Set(['N', 'P', 'H', 'Q', 'M', 'O']);
+
+const genderOf = (code: string | undefined): Pick<MorphInfo, 'gender'> => (code === 'm' || code === 'f' || code === 'n' ? { gender: code } : {});
 
 function hebrew(morph: string): MorphInfo {
   const body = morph.slice(1);
@@ -80,13 +84,14 @@ function hebrew(morph: string): MorphInfo {
       if (/[123]/.test(body[2] ?? '')) {
         info.person = body[2] as MorphInfo['person'];
         info.plural = plural(body[4]);
+        Object.assign(info, genderOf(body[3]));
       } else {
         info.plural = plural(body[3]);
       }
       return info;
     case 'S':
       if (body[1] === 'p') {
-        Object.assign(info, { cls: 'suffix', person: body[2], plural: plural(body[4]), genitive: true });
+        Object.assign(info, { cls: 'suffix', person: body[2], plural: plural(body[4]), ...genderOf(body[3]), genitive: true });
       } else if (body[1] === 'd') {
         info.cls = 'dir';
       } else if (body[1] === 'h' || body[1] === 'n') {
@@ -145,6 +150,7 @@ function greek(morph: string): MorphInfo {
     info.genitive = rest[0] === 'G';
     if (/^[NGDAV]/.test(rest)) info.nounCase = rest[0] as MorphInfo['nounCase'];
     info.plural = rest[1] === 'P';
+    if (info.cls === 'pron') Object.assign(info, genderOf(rest[2]?.toLowerCase()));
     return info;
   }
   if (head === 'PREP') info.cls = 'prep';

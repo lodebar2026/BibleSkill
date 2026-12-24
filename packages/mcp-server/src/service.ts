@@ -16,16 +16,12 @@ import {
   LAST_OT_BOOK_ID,
   clauseWords,
   fullWidthDeep,
-  DEFAULT_LITERALNESS,
   embedSlots,
-  LITERALNESS_LEVELS,
-  effectiveClauseOrder,
   formattedMarkup,
   grammarToolHint,
   isAppositive,
   type LexiconTool,
   isContentWord,
-  isMeaningBased,
   parseSegments,
   segmentsText,
   suppliedNotes,
@@ -47,7 +43,6 @@ import {
   type ClauseEntity,
   type ClauseText,
   type HistoryOrigin,
-  type Literalness,
   type Outline,
   type ScriptureRange,
   type SeedClause,
@@ -153,7 +148,7 @@ export function rangeTokens(deps: Deps, range: ScriptureRange): Map<number, Toke
   return verses;
 }
 
-const STYLE_PRIORITY = '个人风格是偏好：只在原文两种译法都成立时采用；与当前档位的翻译原则、术语表冲突时以原则和术语表为准。';
+const STYLE_PRIORITY = '个人风格是偏好：只在原文两种译法都成立时采用；与翻译原则、术语表冲突时以原则和术语表为准。';
 
 /** style.md 里标题含「切分」的 ## 小节：子句分析只用得到这些。 */
 function segmentationSections(text: string): string {
@@ -162,7 +157,7 @@ function segmentationSections(text: string): string {
 
 /**
  * briefing 里的个人风格（工作目录 style.md）；没有时不给。
- * analyze 只给切分偏好；translate 不重复 approach 已给的选项；full（修改历史学习）给全文与选项。
+ * analyze 只给切分偏好；translate 只给正文；full（修改历史学习）给全文与选项。
  */
 async function styleBriefing(deps: Deps, scope: 'analyze' | 'translate' | 'full') {
   const style = await deps.store.readStyle();
@@ -176,11 +171,6 @@ async function styleBriefing(deps: Deps, scope: 'analyze' | 'translate' | 'full'
   return { options: scope === 'full' ? style.options : undefined, text: style.text || undefined, priority: STYLE_PRIORITY };
 }
 
-/** 当前翻译档位（style.md 的 literalness；没有 style.md 时为 2）。 */
-async function currentLevel(deps: Deps): Promise<Literalness> {
-  return (await deps.store.readStyle())?.options.literalness ?? DEFAULT_LITERALNESS;
-}
-
 /** 是否处理解经争议：工具参数 disputes 优先，否则看 style.md（默认不处理）。 */
 async function disputesEnabled(deps: Deps, override?: boolean): Promise<boolean> {
   return override ?? (await deps.store.readStyle())?.options.disputes === 'on';
@@ -191,13 +181,6 @@ function disputesBriefing(enabled: boolean) {
   return enabled
     ? { enabled, note: '本次处理解经争议：读 references/disputes.md，按其中规则标出。' }
     : { enabled, note: '本次不处理解经争议：不标 ambiguous、不列争议读法、不为争议查资料。用户要求时再开（工具参数 disputes: true 或 style.md 的 disputes: on）。' };
-}
-
-/** briefing 里的翻译档位：总是给出。 */
-export async function approachBriefing(deps: Deps) {
-  const options = (await deps.store.readStyle())?.options ?? { clauseOrder: 'fluent' as const, literalness: DEFAULT_LITERALNESS, disputes: 'off' as const };
-  const { name, summary } = LITERALNESS_LEVELS[options.literalness];
-  return { literalness: options.literalness, name, summary, clauseOrder: effectiveClauseOrder(options), rules: 'references/literalness.md' };
 }
 
 /** 术语偏好按 senseKey > strong > lemma 匹配。 */
@@ -527,7 +510,6 @@ export async function buildAnalysisBriefing(deps: Deps, range: ScriptureRange, o
     existingClauses: existing.length > 0 ? existing : undefined,
     poetry: await analysisPoetryBriefing(deps, range, verses),
     rules: rules.length > 0 ? rules : undefined,
-    approach: await approachBriefing(deps),
     style: await styleBriefing(deps, 'analyze'),
     submit: `submit_clause_analysis：range + clauses（JSON 数组）+ 可选 poetry（诗行与修辞结构，见 references/poetry-genre.md；给了就整体替换本 range 内原有的）。每节子句首尾相接覆盖全部词，夹在句中的从句可嵌入（范围落在外层之内）；id 为 bcv+字母（如 1001001a）${midParagraphs.length > 0 ? '；paragraphStarts 里标「节中」的段首词必须是某个子句的首词（段落界线不切在子句中间）' : ''}。`,
   };
@@ -828,18 +810,16 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
           renderings: text.renderings,
           alternatives: text.alternatives.length > 0 ? text.alternatives : undefined,
           supplied: supplied.length > 0 ? supplied : undefined,
-          literalness: text.literalness,
         };
       })
       : undefined,
     rules: rules.length > 0 ? rules : undefined,
-    approach: await approachBriefing(deps),
     style: await styleBriefing(deps, 'translate'),
-    submit: `submit_translation：translations（JSON 数组），每个子句一项 {clauseId, span, text, renderings:[{tokens, zh, note?}], alternatives?:[{text, kind, basis}], note?, supplied?:[{text, note}], paraTitle?}；按 approach 的档位翻译；${paragraphs
+    submit: `submit_translation：translations（JSON 数组），每个子句一项 {clauseId, span, text, renderings:[{tokens, zh, note?}], alternatives?:[{text, kind, basis}], note?, supplied?:[{text, note}], paraTitle?}；${paragraphs
       ? '段首由系统按分段数据设定（带 paragraph 的子句），只有它们能给 paraTitle；段首前一子句的译文要收住句子；'
       : 'paraTitle 给在自然段开头；'}${outlined
       ? '小标题照大纲（paragraph.heading），不写 paraTitle 就自动用它，只有用词与译文对不上时才给改过的；'
-      : '还没有大纲：译完后按自己的译文给每个新场景、新话题的段首拟小标题，写进 paraTitle，与译文同次提交；'}text 里补出的词用 [ ]（第 4、5 档不用），补词说明写进 supplied；renderings 的 zh 与 at 按去掉 [ ] 的译文算；contentTokens 里的每个实词都要有 rendering${withDisputes ? '；status 为 ambiguous 的子句须给 alternatives 并在 note 写主译理由，有 disputes.textual 的须给 textual alternative 或 note' : ''}。`,
+      : '还没有大纲：译完后按自己的译文给每个新场景、新话题的段首拟小标题，写进 paraTitle，与译文同次提交；'}text 里补出的词用 [ ]，补词说明写进 supplied；renderings 的 zh 与 at 按去掉 [ ] 的译文算；contentTokens 里的每个实词都要有 rendering${withDisputes ? '；status 为 ambiguous 的子句须给 alternatives 并在 note 写主译理由，有 disputes.textual 的须给 textual alternative 或 note' : ''}。`,
   };
 }
 
@@ -924,11 +904,10 @@ async function checkStoredNeighbors(
   }
 }
 
-/** 已存的译文 → 补交时可用的底稿：只取按当前档位译的节（别的档位的句子混不到一起）。 */
-function storedDrafts(texts: ClauseText[], level: number): TranslationDrafts {
+/** 已存的译文 → 补交时可用的底稿。 */
+function storedDrafts(texts: ClauseText[]): TranslationDrafts {
   const drafts: TranslationDrafts = new Map();
-  const otherLevel = new Set(texts.filter((text) => text.translationSpan > 0 && (text.literalness ?? DEFAULT_LITERALNESS) !== level).map((text) => text.bcv));
-  for (const text of texts.filter((item) => !otherLevel.has(item.bcv))) {
+  for (const text of texts) {
     const item = { ...fullWidthDeep(toSubmission(text)), stored: true };
     drafts.set(text.bcv, (drafts.get(text.bcv) ?? new Map()).set(item.clauseId, item));
   }
@@ -939,10 +918,9 @@ export async function submitTranslation(deps: Deps, range: ScriptureRange, submi
   // 编辑器的提交不碰模型的暂存
   const drafting = options.origin !== 'human';
   const chapters = chaptersBetween(range.startBcv, range.endBcv);
-  const level = await currentLevel(deps);
   const stored = (await Promise.all(chapters.map((chapter) => deps.store.readClauseTexts(range.bookName, chapter)))).flat();
   const { items: merged, patched } = drafting
-    ? mergeDrafts(fullWidthDeep(submitted).map(tidySubmitted), deps.drafts, (bcv) => inRange(bcv, range), storedDrafts(stored, level))
+    ? mergeDrafts(fullWidthDeep(submitted).map(tidySubmitted), deps.drafts, (bcv) => inRange(bcv, range), storedDrafts(stored))
     : { items: submitted, patched: {} };
   const verses = rangeTokens(deps, range);
   const entitiesByChapter = await chapterEntities(deps, range.bookName, chapters);
@@ -956,7 +934,6 @@ export async function submitTranslation(deps: Deps, range: ScriptureRange, submi
   }
   const withDisputes = await disputesEnabled(deps, options.disputes);
   const disputes = withDisputes ? collectDisputes([...clausesByVerse.values()].flat()) : new Map();
-  // 编辑器改旧译文时沿用它原来的档位，不因 style.md 换了档位就拒收
   const paragraphs = paragraphStartsFor(deps, range, [...clausesByVerse.values()].flat());
   // 范围后面紧接的一节也给校验看（跨节合并只能并进它；没一起提交时提示两节一起交）
   const checkClauses = new Map(clausesByVerse);
@@ -964,9 +941,8 @@ export async function submitTranslation(deps: Deps, range: ScriptureRange, submi
   if (after !== undefined && chapterFromBcv(after) === chapterFromBcv(range.endBcv)) {
     checkClauses.set(after, [...entitiesByChapter.values()].flat().filter((clause) => parseClauseId(clause.id).bcv === after));
   }
-  const structural = checkTranslations(raw, checkClauses, verses, disputes, { level, itemLevels: options.origin === 'human', disputes: withDisputes, paragraphs });
+  const structural = checkTranslations(raw, checkClauses, verses, disputes, { saved: options.origin === 'human', disputes: withDisputes, paragraphs });
   await checkStoredNeighbors(deps, range, entitiesByChapter, structural);
-  const poetryHints: string[] = [];
   if (range.isOT) {
     const poetryByChapter = new Map(await Promise.all(chapters.map(async (chapter) => [chapter, await deps.store.readPoetry(range.bookName, chapter)] as const)));
     for (const bcv of new Set(structural.accepted.map((text) => text.bcv))) {
@@ -978,12 +954,8 @@ export async function submitTranslation(deps: Deps, range: ScriptureRange, submi
       if (issues.length === 0) {
         continue;
       }
-      if (isMeaningBased(rows[0].literalness ?? level)) {
-        poetryHints.push(...issues.map((issue) => `${verseLabel(bcv)} ${issue.message}`));
-      } else {
-        structural.errors.push({ bcv, clauseIds: [...new Set(issues.flatMap((issue) => issue.clauseIds))], messages: issues.map((issue) => issue.message) });
-        structural.accepted = structural.accepted.filter((text) => text.bcv !== bcv);
-      }
+      structural.errors.push({ bcv, clauseIds: [...new Set(issues.flatMap((issue) => issue.clauseIds))], messages: issues.map((issue) => issue.message) });
+      structural.accepted = structural.accepted.filter((text) => text.bcv !== bcv);
     }
   }
   const submittedVerses = new Set(structural.accepted.map((text) => text.bcv));
@@ -1000,10 +972,7 @@ export async function submitTranslation(deps: Deps, range: ScriptureRange, submi
     const issues = checkRenderings(text, tokens, range.bookName, glossary, memory, framesFor(deps, glossary, tokens), batch);
     if (issues.length > 0) {
       consistency.push({ verse: verseLabel(text.bcv), clauseId: `${text.bcv}${text.sub}`, issues });
-      // 第 4、5 档用词统一只作提示：只有违反 locked 才拦
-      if (!isMeaningBased(text.literalness ?? level) || issues.some((issue) => issue.severity === 'error')) {
-        blocked.add(text.bcv);
-      }
+      blocked.add(text.bcv);
     }
   }
   // 跨节合译的两节一起进退
@@ -1057,15 +1026,12 @@ export async function submitTranslation(deps: Deps, range: ScriptureRange, submi
     errors: structural.errors.map((error) => ({ verse: verseLabel(error.bcv), clauseIds: error.clauseIds, messages: error.messages })),
     consistency: consistency.length > 0 ? consistency : undefined,
     readingWarnings: structural.readingWarnings.length > 0 ? structural.readingWarnings : undefined,
-    poetryHints: poetryHints.length > 0 ? poetryHints : undefined,
     headingHint,
     glossary: glossaryResult,
     next: structural.errors.length + blocked.size > 0
       ? `未写入的节：${unwrittenLabel(structural.errors.map((error) => error.bcv), blocked)}。按 errors 修正；consistency 中的用词要么统一为既有/术语表译法，要么写 note 说明理由。`
         + `这些节已暂存，${FIX_HINT}`
-      : consistency.length > 0
-        ? '已全部写入。当前档位下 consistency 只作提示：与既有译法不同处，确认是有意为之即可；确定的新术语可用 upsert_glossary 固化'
-        : options.glossary?.length ? '已全部写入' : '已全部写入。确定的新术语可用 upsert_glossary 固化',
+      : options.glossary?.length ? '已全部写入' : '已全部写入。确定的新术语可用 upsert_glossary 固化',
   };
 }
 
@@ -1191,12 +1157,10 @@ export async function reviewReport(deps: Deps, target: { range?: ScriptureRange;
     ? chaptersBetween(range.startBcv, range.endBcv).map((chapter) => ({ bookName: range.bookName, chapter }))
     : listChapterDirs(deps.store, target.books);
   const glossary = await deps.store.readGlossary();
-  const level = await currentLevel(deps);
   const issues: Array<ReviewIssue & { bookName: string }> = [];
   const humanReview: HumanReviewItem[] = [];
   const retranslate: string[] = [];
   const untranslated: string[] = [];
-  const otherLevel: string[] = [];
   const legacy: string[] = [];
   const poetryHints: string[] = [];
   const poetryStale: string[] = [];
@@ -1217,7 +1181,6 @@ export async function reviewReport(deps: Deps, target: { range?: ScriptureRange;
       tokensByVerse: groupByVerse(chapterTokens),
       glossary,
       frames: framesFor(deps, glossary, chapterTokens),
-      level,
       disputes,
       paragraphs: paragraphStartsFor(deps, { isOT: bookFromBcv(startBcv) <= LAST_OT_BOOK_ID, bookId: bookFromBcv(startBcv), startBcv, endBcv }, entities),
     });
@@ -1225,7 +1188,7 @@ export async function reviewReport(deps: Deps, target: { range?: ScriptureRange;
     if (poetryContent.spans.length + poetryContent.strophes.length + poetryContent.quotes.length > 0) {
       const book = bookFromBcv(startBcv);
       const { ctx } = await chapterContext(deps, { bookId: book, bookName, isOT: book <= LAST_OT_BOOK_ID, startBcv, endBcv });
-      const poetry = poetryReview(poetryContent, texts, ctx, level);
+      const poetry = poetryReview(poetryContent, texts, ctx);
       review.issues.push(...poetry.issues.filter((issue) => keep(issue.bcv)).map((issue) => ({ kind: 'poetry' as const, ...issue })));
       poetryHints.push(...poetry.hints.map((hint) => `${bookName} ${hint}`));
       poetryStale.push(...poetry.stale.map((message) => `${bookName} ${chapter} 章 ${message}`));
@@ -1234,7 +1197,6 @@ export async function reviewReport(deps: Deps, target: { range?: ScriptureRange;
     humanReview.push(...review.humanReview);
     retranslate.push(...verseRanges(bookName, review.issues.map((issue) => issue.bcv)));
     untranslated.push(...verseRanges(bookName, review.untranslated));
-    otherLevel.push(...verseRanges(bookName, review.otherLevel));
     legacy.push(...verseRanges(bookName, review.legacy));
   }
 
@@ -1262,9 +1224,6 @@ export async function reviewReport(deps: Deps, target: { range?: ScriptureRange;
     verses: [...verses.values()].slice(0, REVIEW_VERSE_LIMIT),
     humanReview: humanReview.length > 0 ? humanReview : undefined,
     untranslated: untranslated.length > 0 ? untranslated : undefined,
-    otherLevel: otherLevel.length > 0
-      ? { literalness: level, ranges: otherLevel, note: '这些节是按别的档位译的，按各自的档位复查，不算问题；要统一成当前档位，把范围交给 bible-translate 重译' }
-      : undefined,
     legacy: legacy.length > 0
       ? { ranges: legacy, note: '这些节的补词还以 [ ] 字符存在译文里（旧格式），请用户在 BibleSkill 目录运行 pnpm migrate:segments --workdir <工作目录> 转成补词段' }
       : undefined,
@@ -1272,10 +1231,9 @@ export async function reviewReport(deps: Deps, target: { range?: ScriptureRange;
       ? {
         hints: poetryHints.length > 0 ? poetryHints.slice(0, 40) : undefined,
         stale: poetryStale.length > 0 ? poetryStale.slice(0, 40) : undefined,
-        note: 'hints 只作提示（4、5 档的诗行问题、词对的译法），由用户决定；stale 是子句改过后失效的诗歌结构，要用 bible-analyze 重提这些节的 poetry',
+        note: 'hints 只作提示（词对的译法），由用户决定；stale 是子句改过后失效的诗歌结构，要用 bible-analyze 重提这些节的 poetry',
       }
       : undefined,
-    approach: await approachBriefing(deps),
     style: await styleBriefing(deps, 'translate'),
     next: retranslate.length > 0
       ? 'retranslate 中的范围按 bible-translate 流程整节重提（structure 里提示没有子句分析或子句对不上的，先 analyze）；humanReview 逐条列给用户复核'
@@ -1288,15 +1246,11 @@ export async function reviewReport(deps: Deps, target: { range?: ScriptureRange;
 // ---------------------------------------------------------------- 个人风格、术语偏好、规则
 
 export async function updateStyle(deps: Deps, content: string) {
-  const before = await currentLevel(deps);
   const style = await deps.store.writeStyle(content);
-  const changed = style.options.literalness !== before;
   return {
     options: style.options,
     length: style.text.length,
-    next: changed
-      ? `翻译档位从 ${before}（${LITERALNESS_LEVELS[before].name}）改为 ${style.options.literalness}（${LITERALNESS_LEVELS[style.options.literalness].name}），对之后的 briefing 生效。已译经文不会自动改写：review_report 的 otherLevel 列出按旧档位译的节，需要时交给 bible-translate 重译`
-      : '新风格对之后的 briefing 生效；已译经文不会自动按风格改写',
+    next: '新风格对之后的 briefing 生效；已译经文不会自动按风格改写',
   };
 }
 

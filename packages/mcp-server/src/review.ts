@@ -3,14 +3,11 @@
  *
  * 提交时的检查只在那一刻生效；之后术语表改了、子句重新切分了，旧译文不会自动复查。
  * 这里把已存的 ClauseText 还原成提交格式，重跑 checkTranslations 与 checkRenderings。
- * 每节按它写入时的档位（ClauseText.literalness，旧数据按 2）复查；与当前档位不同的只列出来，不要求重译。
  */
 import {
-  DEFAULT_LITERALNESS,
   chapterFromBcv,
   clauseNote,
   hasLegacyBrackets,
-  isMeaningBased,
   parseClauseId,
   parseSegments,
   segmentsMarkup,
@@ -27,7 +24,7 @@ import { checkTranslations } from './validate.js';
 
 /**
  * structure 译文与当前子句分析对不上 / dispute 有未处理的争议 / glossary 违反当前术语表 /
- * poetry 诗行数与译文行数对不上、合并了平行的诗行（1–3 档）。都要整节改译。
+ * poetry 诗行数与译文行数对不上、合并了平行的诗行。都要整节改译。
  */
 export type ReviewIssue = { kind: 'structure' | 'dispute' | 'glossary' | 'poetry'; bcv: number; message: string };
 
@@ -39,8 +36,6 @@ export type ChapterReview = {
   humanReview: HumanReviewItem[];
   /** 已分析但整节没有译文的节。 */
   untranslated: number[];
-  /** 写入时的档位与当前档位不同的节（只作提示）。 */
-  otherLevel: number[];
   /** 补词还以 [ ] 字符存在普通段里的节（旧数据，跑 pnpm migrate:segments）。 */
   legacy: number[];
 };
@@ -58,7 +53,6 @@ export function toSubmission(text: ClauseText) {
     supplied: suppliedNotes(segments),
     paraTitle: text.paraTitle,
     sources: text.sources,
-    literalness: text.literalness ?? DEFAULT_LITERALNESS,
   };
 }
 
@@ -72,7 +66,7 @@ function translationMessages(
   paragraphs: Map<string, ParagraphStart> | undefined,
 ): Array<{ bcv: number; message: string }> {
   try {
-    return checkTranslations(texts.map(toSubmission), clausesByVerse, tokensByVerse, disputes, { itemLevels: true, disputes: checkDisputes, paragraphs })
+    return checkTranslations(texts.map(toSubmission), clausesByVerse, tokensByVerse, disputes, { saved: true, disputes: checkDisputes, paragraphs })
       .errors.flatMap((error) => error.messages.map((message) => ({ bcv: error.bcv, message })));
   } catch (error) {
     return [{ bcv: texts[0].bcv, message: (error as Error).message }];
@@ -85,8 +79,6 @@ export function reviewChapter(input: {
   texts: ClauseText[];
   tokensByVerse: Map<number, Token[]>;
   glossary: GlossaryEntry[];
-  /** 当前档位。 */
-  level?: number;
   /** 是否复查争议（未处理的 ambiguous，人工复核列 ambiguous）；默认复查。 */
   disputes?: boolean;
   /** 本书有分段数据时的段首（core/paragraphs.ts）；复查 paraTitle 是否与之相符。 */
@@ -95,7 +87,6 @@ export function reviewChapter(input: {
   frames?: Map<string, string[]>;
 }): ChapterReview {
   const { bookName, entities, texts, tokensByVerse, glossary } = input;
-  const level = input.level ?? DEFAULT_LITERALNESS;
   const checkDisputes = input.disputes ?? true;
   const clausesByVerse = new Map<number, ClauseEntity[]>();
   for (const clause of entities) {
@@ -139,11 +130,7 @@ export function reviewChapter(input: {
     const tokens = group.flatMap((bcv) => tokensByVerse.get(bcv) ?? []);
     for (const text of groupTexts) {
       const bcv = text.bcv;
-      const meaningBased = isMeaningBased(text.literalness ?? DEFAULT_LITERALNESS);
       for (const issue of checkRenderings(text, tokens, bookName, glossary, new Map(), input.frames)) {
-        if (meaningBased && issue.severity !== 'error') {
-          continue;
-        }
         issues.push({ kind: 'glossary', bcv, message: `${text.bcv}${text.sub}: ${issue.surface}（${issue.tokenId}）译作「${issue.zh}」，${issue.message}` });
       }
     }
@@ -167,9 +154,8 @@ export function reviewChapter(input: {
 
   const untranslated = [...clausesByVerse.keys()].filter((bcv) => !textsByVerse.has(bcv)).sort((a, b) => a - b);
   const spoken = texts.filter((text) => text.translationSpan > 0);
-  const otherLevel = [...new Set(spoken.filter((text) => (text.literalness ?? DEFAULT_LITERALNESS) !== level).map((text) => text.bcv))].sort((a, b) => a - b);
   const legacy = [...new Set(spoken.filter((text) => hasLegacyBrackets(parseSegments(text.formatted))).map((text) => text.bcv))].sort((a, b) => a - b);
-  return { issues, humanReview, untranslated, otherLevel, legacy };
+  return { issues, humanReview, untranslated, legacy };
 }
 
 /** 本章有子句分析的节里，bcv 的上一节。 */

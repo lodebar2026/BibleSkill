@@ -202,7 +202,5 @@ export function renderText(): void {
   renderRows();
   if (!trans.textContent) {
     trans.remove();
-  } else if (D.literalness) {
-    trans.insertAdjacentHTML('beforeend', `<p class="para hint">（${esc(D.literalness)}）</p>`);
   }
 }

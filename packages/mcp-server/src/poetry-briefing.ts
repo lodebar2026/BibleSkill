@@ -276,8 +276,8 @@ export async function translationPoetryBriefing(deps: Deps, range: ScriptureRang
     perClause,
     block: {
       note: '诗歌与修辞结构，按 references/poetry-genre.md 的「翻译」保留：一诗行一中文行（子句的 lines），平行行用相同的中文句式，词对按类型处理。'
-        + (range.isOT ? '第 1–3 档系统会校验诗行数与判据 C。' : ''),
-      noMerge: noMerge.length > 0 ? `用 | 隔开的相邻子句是平行的诗行，不能合并（第 1–3 档会退回）：${noMerge.join('、')}` : undefined,
+        + (range.isOT ? '系统会校验诗行数与判据 C。' : ''),
+      noMerge: noMerge.length > 0 ? `用 | 隔开的相邻子句是平行的诗行，不能合并（会退回）：${noMerge.join('、')}` : undefined,
       strophes: strophes.length > 0 ? strophes : undefined,
       stanzas: stanzas.length > 0 ? stanzas : undefined,
       devices: devices.length > 0 ? devices : undefined,

@@ -11,8 +11,6 @@ body.mode-read #diagramCard { display: none; }
 #textCard > h2 { display: none; }
 /* 「结构图」标题栏不要：工具栏的选项搬到了顶栏的设置面板（settings.ts） */
 #diagramCard > h2 { display: none; }
-/* 译文末尾的直译程度说明（「（第 3 档「平衡」）」）不要 */
-#textCard .trans > .para.hint { display: none; }
 body.mode-diagram #textCard { display: none; }
 
 /* 逐节上下对照：只显示 #rows，限制行宽便于阅读 */

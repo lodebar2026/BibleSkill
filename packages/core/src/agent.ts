@@ -65,7 +65,7 @@ const needsPoetryGuide = (briefing: string | undefined, isOT: boolean) => isOT &
 /** 各任务「开始前先读」、与这一块经文无关的 references（旧约分析另加句型说明）。按需读的（诗歌、争议）不在这里；诗歌见 needsPoetryGuide。 */
 export function taskReferences(task: AgentTask, isOT: boolean): string[] {
   if (task === 'analyze') return ['principles.md', 'analyze-task.md', ...(isOT ? ['clause-type-guidance-hebrew.md'] : [])];
-  if (task === 'translate') return ['principles.md', 'literalness.md', 'translate-task.md'];
+  if (task === 'translate') return ['principles.md', 'translate-task.md'];
   if (task === 'outline') return ['outline-task.md'];
   return ['compare-task.md', 'principles.md'];
 }

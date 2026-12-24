@@ -16,7 +16,7 @@ import { chapterFromBcv, parseClauseId, toBcv, type ScriptureRange } from './ref
 import { LOGIC_LABELS } from './logic.js';
 import { morphZh } from './morph-zh.js';
 import { masoreticStarts, paraTitleText } from './paragraphs.js';
-import { LITERALNESS_LEVELS, type ClauseEntity, type ClauseText } from './schemas.js';
+import { type ClauseEntity, type ClauseText } from './schemas.js';
 import { ADDED_STYLE, clauseNote, parseFormatted, type Segment } from './segments.js';
 import type { WorkFileStore } from './store.js';
 import { placeVerseLines, type DiagramVerseLine } from './diagram-cite.js';
@@ -473,8 +473,6 @@ export type DiagramData = {
   isOT: boolean;
   /** 新约叙事书卷（福音书、使徒行传、启示录）：顶层主句按时态串成主线。 */
   narrative: boolean;
-  /** 译文档位，如「第 3 档「平衡」」；没有译文时为 null。 */
-  literalness: string | null;
   verses: DiagramVerse[];
   words: Record<string, DiagramWord>;
   clauses: DiagramClause[];
@@ -1549,11 +1547,6 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     }
   });
 
-  const level = input.texts.find((text) => text.translationSpan > 0)?.literalness;
-  const literalness = input.texts.some((text) => text.translationSpan > 0)
-    ? `第 ${level ?? 2} 档「${LITERALNESS_LEVELS[(level ?? 2) as keyof typeof LITERALNESS_LEVELS].name}」`
-    : null;
-
   // wayyiqtol、weqatal 的 וַ / וְ 已并进动词块（chipsOf）：着色随动词，显示时与动词连成一个词
   for (const clause of clauses) {
     const [lead, verb] = clause.chips.find((chip) => chip.role === 'v')?.wordIds ?? [];
@@ -1577,7 +1570,7 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
   for (const word of Object.values(words)) {
     if (word.renderingNote) word.renderingNote = readable(word.renderingNote);
   }
-  return { title: input.title, isOT, narrative: !isOT && input.narrative === true, literalness, verses, words, clauses };
+  return { title: input.title, isOT, narrative: !isOT && input.narrative === true, verses, words, clauses };
 }
 
 /** 经文范围的简写：`7`、`7:17`、`7:17-18`、`7:17-8:3`。 */

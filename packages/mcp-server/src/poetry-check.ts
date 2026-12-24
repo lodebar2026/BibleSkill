@@ -18,7 +18,6 @@ import {
   parseMemberRange,
   parseScriptureRange,
   parseTokenRange,
-  isMeaningBased,
   segmentsText,
   type ClauseEntity,
   type ClauseText,
@@ -326,7 +325,7 @@ export type PoetryTextIssue = { bcv: number; clauseIds: string[]; message: strin
 type TextLike = { bcv: number; sub: string; span: number; text: string };
 
 /**
- * 旧约诗行的译文检查（只查 1–3 档要求的形式）：
+ * 旧约诗行的译文检查：
  * - 诗行保留：一个子句（或一组合并的子句）覆盖几个诗行，译文就用 \n 分几行；
  * - 判据 C：合并不能跨越同一个联的两行。
  */
@@ -414,16 +413,16 @@ export function renderedZh(texts: ClauseText[], verses: Map<number, Token[]>): M
 }
 
 export type PoetryReview = {
-  /** 要改译的（1–3 档的诗行数、判据 C）。 */
+  /** 要改译的（诗行数、判据 C）。 */
   issues: Array<{ bcv: number; message: string }>;
-  /** 只作提示：4、5 档的诗行问题，词对的译法。 */
+  /** 只作提示：词对的译法。 */
   hints: string[];
   /** 子句改过后失效的诗歌结构：要重新分析。 */
   stale: string[];
 };
 
 /** 审校一章已存译文的诗歌部分。 */
-export function poetryReview(content: PoetryContent, texts: ClauseText[], ctx: PoetryCtx, level: number): PoetryReview {
+export function poetryReview(content: PoetryContent, texts: ClauseText[], ctx: PoetryCtx): PoetryReview {
   const review: PoetryReview = { issues: [], hints: [], stale: stalePoetry(content, ctx) };
   const byVerse = new Map<number, ClauseText[]>();
   texts.forEach((text) => byVerse.set(text.bcv, [...(byVerse.get(text.bcv) ?? []), text]));
@@ -431,11 +430,7 @@ export function poetryReview(content: PoetryContent, texts: ClauseText[], ctx: P
     const clauses = ctx.clauses.filter((clause) => parseClauseId(clause.id).bcv === bcv);
     const issues = poetryTextIssues(rows.map((text) => ({ bcv, sub: text.sub, span: text.translationSpan, text: segmentsText(text.formatted) })), clauses, ctx.verses.get(bcv) ?? [], content);
     for (const issue of issues) {
-      if (isMeaningBased(rows[0].literalness ?? level)) {
-        review.hints.push(`${verseLabel(bcv)} ${issue.message}`);
-      } else {
-        review.issues.push({ bcv, message: issue.message });
-      }
+      review.issues.push({ bcv, message: issue.message });
     }
   }
   const zh = renderedZh(texts, ctx.verses);

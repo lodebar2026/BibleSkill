@@ -61,7 +61,7 @@ function render(): void {
   };
   const covered = verse.slice(verse.indexOf(row), verse.indexOf(row) + row.translationSpan).map((text) => clauseLabel(keyOf(text)));
   panel().innerHTML = `
-    <h3>${esc(covered.join('、'))} <span class="muted small">第 ${row.literalness ?? 2} 档 · ${esc(row.sources.join(' · '))}</span></h3>
+    <h3>${esc(covered.join('、'))} <span class="muted small">${esc(row.sources.join(' · '))}</span></h3>
     <p class="verse">${verse.filter((text) => text.translationSpan > 0).map((text) => `<span class="${text === row ? 'cur' : ''}">${esc(markupOf(text.formatted))}</span>`).join(' ')}</p>
     <form id="textForm" class="fields">
       <label>译文（补出的词用 [ ] 标出） <textarea name="markup" rows="3">${esc(segmentsMarkup(segments))}</textarea></label>

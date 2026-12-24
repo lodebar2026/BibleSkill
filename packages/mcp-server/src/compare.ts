@@ -6,7 +6,7 @@
  * - comparison_report：列出待处理的差异与要重做的范围；
  * - set_comparison_status：人确认后标 accepted / dismissed。
  *
- * 只列重要差异：连词、虚字、近义词、语序、档位造成的直译意译之别都不报（prompts/compare-task.md）；校验另外挡掉只差虚字的用词条目。
+ * 只列重要差异：连词、虚字、近义词、语序、直译意译之别都不报（prompts/compare-task.md）；校验另外挡掉只差虚字的用词条目。
  */
 import {
   COMPARISON_KINDS,
@@ -39,7 +39,7 @@ import {
 import { chaptersBetween } from './args.js';
 import { listChapterDirs } from './consistency.js';
 import { verseRanges } from './review.js';
-import { approachBriefing, inRange, rangeTokens, tokenColumns, tokenText, tokensTsv, verseLabel, type Deps } from './service.js';
+import { inRange, rangeTokens, tokenColumns, tokenText, tokensTsv, verseLabel, type Deps } from './service.js';
 
 /** 一次 briefing 取各译本时同时发出的请求数（外站逐节抓取，不宜太多）。 */
 const VERSION_CONCURRENCY = 4;
@@ -201,7 +201,6 @@ export async function buildComparisonBriefing(deps: Deps, range: ScriptureRange,
     task: 'compare',
     range: `${range.bookName} ${verseLabel(translated[0])}-${verseLabel(translated.at(-1)!)}`,
     rules: 'references/compare-task.md',
-    approach: await approachBriefing(deps),
     sources: {
       projects: sources.projects.map((project) => ({ name: project.name, label: project.label, note: projectNotes[project.name] })),
       versions: sources.versions.length > 0 ? sources.versions : undefined,

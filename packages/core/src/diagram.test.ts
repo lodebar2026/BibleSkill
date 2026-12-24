@@ -40,9 +40,9 @@ const CLAUSES = [
 
 const TEXTS: ClauseText[] = [
   { bcv: 44007018, sub: 'a', translationSpan: 1, formatted: JSON.stringify([{ text: '直到另一个王\n兴起治理埃及，', note: '取状语' }]), paraTitle: null,
-    renderings: [{ tokens: 'n44007018004', zh: '王' }], alternatives: [], sources: ['ai'], version: 0, literalness: 3 },
+    renderings: [{ tokens: 'n44007018004', zh: '王' }], alternatives: [], sources: ['ai'], version: 0 },
   { bcv: 44007018, sub: 'b', translationSpan: 1, formatted: JSON.stringify([{ text: '他', styleName: 'added', note: '补出主语' }, { text: '不认识约瑟。' }]), paraTitle: null,
-    renderings: [], alternatives: [{ text: '他不顾念约瑟。', kind: 'lexical', basis: 'οἶδα 的顾念义' }], sources: ['ai'], version: 0, literalness: 3 },
+    renderings: [], alternatives: [{ text: '他不顾念约瑟。', kind: 'lexical', basis: 'οἶδα 的顾念义' }], sources: ['ai'], version: 0 },
 ];
 
 /** 节译文片段去掉出处（row、at），只比文字与标注。 */
@@ -77,7 +77,6 @@ test('挂接：连线从首词指到母句里被修饰的词；修饰名词的�
   assert.equal(relative.link, '修饰“王”');
   assert.deepEqual(relative.records.map((record) => record.tag), ['另一种分析', '补词', '其他译法·词义']);
   assert.equal(relative.records[1].text, '[他]：补出主语');
-  assert.equal(data.literalness, '第 3 档「平衡」');
   // 页首段落：整句的说明在句末标点前放注标
   // 片段记着出自哪一行、行内从哪起（句末标点从注标后接着算）
   assert.deepEqual(data.verses[0].translation.map((part) => [part.row, part.at]), [
@@ -187,7 +186,7 @@ test('常规说明：过渡用的 וַיְהִי 译作 ∅ 的说明只列在�
   const clauses = [clause('1038001a', 1, 3, { firstWordId: tokens[0].id, lastWordId: tokens[2].id, verbRange: tokens[1].id })];
   const texts: ClauseText[] = [{ bcv: 1038001, sub: 'a', translationSpan: 1, formatted: JSON.stringify([{ text: '在那时候，' }]), paraTitle: null,
     renderings: [{ tokens: tokens[1].id, zh: '∅', note: 'וַיְהִי 作时间标记，不单译' }, { tokens: tokens[2].id, zh: '时候', note: '指那段时期', at: 2 }],
-    alternatives: [], sources: ['ai'], version: 0, literalness: 3 }];
+    alternatives: [], sources: ['ai'], version: 0 }];
   const data = buildDiagram({ title: '', isOT: true, clauses, texts, tokens, morphExpansion: () => null });
   assert.equal(data.words[tokens[1].id].renderingNote, undefined);
   assert.deepEqual(data.clauses[0].records.map((record) => record.tag).filter((tag) => tag !== '异文'), ['用词（常规）', '用词']);
@@ -635,7 +634,7 @@ test('论元子句：徒 8:30b αὐτοῦ ἀναγινώσκοντος … �
   const question = node(4, 'cl', 'o', 'V-O');
   const syntax = syntaxOf([[1, 'v', [heard]], [2, 's', [heard, reading]], [3, 'v', [heard, reading]], [4, null, []], [5, 'v', [said]], [6, 'v', [said, question]]]);
   const texts: ClauseText[] = [{ bcv: 44007018, sub: 'a', translationSpan: 1, formatted: JSON.stringify([{ text: '听见' }]), paraTitle: null,
-    renderings: [{ tokens: 'n44007018001', zh: '听见' }, { tokens: 'n44007018005', zh: '说' }], alternatives: [], sources: ['ai'], version: 0, literalness: 3 }];
+    renderings: [{ tokens: 'n44007018001', zh: '听见' }, { tokens: 'n44007018005', zh: '说' }], alternatives: [], sources: ['ai'], version: 0 }];
   const data = buildDiagram({ title: '', isOT: false, tokens, morphExpansion: () => null, syntax, texts, clauses: [
     clause('44007018a', 1, 1, { verbRange: 'n44007018001' }),
     clause('44007018b', 2, 3, { parentId: '44007018a', modifies: 'n44007018001', verbRange: 'n44007018003', subjectRange: 'n44007018002' }),
@@ -659,7 +658,7 @@ test('论元子句：引导词另成一层（徒 16:19c ὅτι ἐξῆλθεν
   const hope = node(4, 'np', 's', 'DetNP');
   const syntax = syntaxOf([[1, 'v', [seeing]], [2, null, [seeing, that]], [3, 'v', [seeing, that, went]], [4, null, [seeing, that, went, hope]], [5, null, [seeing, that, went, hope]]]);
   const texts: ClauseText[] = [{ bcv: 44007018, sub: 'a', translationSpan: 1, formatted: JSON.stringify([{ text: '看见' }]), paraTitle: null,
-    renderings: [{ tokens: 'n44007018001', zh: '看见' }], alternatives: [], sources: ['ai'], version: 0, literalness: 3 }];
+    renderings: [{ tokens: 'n44007018001', zh: '看见' }], alternatives: [], sources: ['ai'], version: 0 }];
   const data = buildDiagram({ title: '', isOT: false, tokens, morphExpansion: () => null, syntax, texts, clauses: [
     clause('44007018a', 1, 1, { verbRange: 'n44007018001' }),
     clause('44007018b', 2, 5, { parentId: '44007018a', modifies: 'n44007018001', verbRange: 'n44007018003', subjectRange: 'n44007018004-n44007018005' }),

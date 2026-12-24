@@ -38,8 +38,8 @@ const cleanTexts = [
   text('b', '神大地', [{ tokens: id(3), zh: '神' }, { tokens: id(4), zh: '大地' }]),
 ];
 
-function review(entities: ClauseEntity[], texts: ClauseText[], glossary: GlossaryEntry[] = [], level?: number, disputes?: boolean) {
-  return reviewChapter({ bookName: '创世记', entities, texts, tokensByVerse: new Map([[BCV, tokens]]), glossary, level, disputes });
+function review(entities: ClauseEntity[], texts: ClauseText[], glossary: GlossaryEntry[] = [], disputes?: boolean) {
+  return reviewChapter({ bookName: '创世记', entities, texts, tokensByVerse: new Map([[BCV, tokens]]), glossary, disputes });
 }
 
 test('与当前分析、术语表一致时没有问题', () => {
@@ -74,7 +74,7 @@ test('子句后来改成 ambiguous、译文没给 alternatives → dispute，并
   assert.ok(result.issues.every((issue) => issue.kind === 'dispute'));
   assert.deepEqual(result.humanReview, [{ clauseId: '1001001a', status: 'ambiguous', detail: '另一断句' }]);
   // 关闭争议时既不报 dispute，也不列 ambiguous
-  const off = review(ambiguous, cleanTexts, [], undefined, false);
+  const off = review(ambiguous, cleanTexts, [], false);
   assert.deepEqual(off.issues, []);
   assert.deepEqual(off.humanReview, []);
 });
@@ -91,15 +91,6 @@ test('needs-review 子句列入人工复核；已处理的争议不报', () => {
     cleanTexts[1],
   ];
   assert.deepEqual(review(ambiguous, handled).issues, []);
-});
-
-test('档位：每节按写入时的档位复查，与当前档位不同的列入 otherLevel', () => {
-  const preferred: GlossaryEntry[] = [{ strong: 'H0430G', senseKey: null, lemma: '', zh: '上帝', level: 'preferred', note: '', scope: 'all', version: 0 }];
-  const level4 = cleanTexts.map((item) => ({ ...item, literalness: 4 }));
-  assert.deepEqual(review(twoClauses, level4, preferred, 4).issues, []);
-  assert.deepEqual(review(twoClauses, cleanTexts, preferred, 4).issues.map((issue) => issue.kind), ['glossary']);
-  assert.deepEqual(review(twoClauses, cleanTexts, [], 4).otherLevel, [BCV]);
-  assert.deepEqual(review(twoClauses, cleanTexts).otherLevel, []);
 });
 
 test('补词：分段存储的复查不报问题；括号还在正文里的旧数据列入 legacy', () => {

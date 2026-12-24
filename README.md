@@ -1,11 +1,11 @@
 # BibleSkill
 
-把**希伯来文旧约**和**希腊文新约**译成**中文**的 AI 工作流：一组可公开的 skill，加一个基于开放数据（STEPBible、Macula、UBS 中文词典）的 MCP server。模型先做子句分析，再逐子句翻译，并检查用词统一；按需标出解经争议（默认关闭，省 token），不列经文异文。译文贴近原文形式还是偏重意义分 5 档（逐字、直译、平衡、意义对等、意译），按工作目录设定，默认直译。同一份 skill 可在 Claude Code、Gemini CLI、agy（Google Antigravity CLI）、Codex 中使用，因此可以选用 Claude、Gemini、GPT 等模型。
+把**希伯来文旧约**和**希腊文新约**译成**中文**的 AI 工作流：一组可公开的 skill，加一个基于开放数据（STEPBible、Macula、UBS 中文词典）的 MCP server。模型先做子句分析，再逐子句翻译，并检查用词统一；按需标出解经争议（默认关闭，省 token），不列经文异文。译文保留原文的意象、重要结构和代词的性，句式按中文调整。同一份 skill 可在 Claude Code、Gemini CLI、agy（Google Antigravity CLI）、Codex 中使用，因此可以选用 Claude、Gemini、GPT 等模型。
 
 工作流分四步，另有一个从修改历史学习的步骤：
 
 1. **analyze**：把经文切分为子句并确定从属关系。Macula 句法树作为第二意见，不当作标准答案。
-2. **translate**：按设定的档位逐子句翻译，同时给出实词的译法对照，并检查用词统一。
+2. **translate**：逐子句翻译，同时给出实词的译法对照，并检查用词统一。
 3. **consistency**：汇总一词多译、多词一译，把判定结果固化进术语表。
 4. **review**：按当前子句分析与术语表复查已写入的译文，列出需要整节改译的范围和需要人工复核的子句。
 5. **learn**：汇总人工修改历史，整理成术语偏好、个人风格和项目规则，经用户确认后写入；可以批量替换不一致的译词。
@@ -16,7 +16,7 @@
 
 结果用脚本画成原文结构图（单文件交互 HTML）：主句、从句与修饰关系，附译文。
 
-> **English summary.** BibleSkill is an open-source AI workflow for translating the Hebrew Bible (Old Testament) and the Greek New Testament into Chinese. It ships agent skills (`bible-analyze`, `bible-translate`, `bible-consistency`, `bible-review`, `bible-learn`, `bible-compare`) and a Model Context Protocol (MCP) server built only from openly licensed data: STEPBible TAHOT/TAGNT, Clear Bible's Macula Hebrew/Greek syntax trees, and the UBS Chinese Hebrew and Greek dictionaries. The model first segments each passage into clauses, then translates clause by clause at one of five literalness levels (word-for-word, literal, balanced, dynamic equivalence, paraphrase), records a rendering for every content word, enforces a shared glossary, and, on request (off by default to save tokens), flags interpretive disputes (textual variants are not listed: the New Testament follows the UBS5/NA28 text, the Old Testament the Leningrad Codex read with Qere) with alternative renderings. The same skills run in Claude Code, Gemini CLI, Google Antigravity CLI (agy), and OpenAI Codex. Results are rendered by a script as an interactive source-text structure diagram (standalone HTML). MIT licensed.
+> **English summary.** BibleSkill is an open-source AI workflow for translating the Hebrew Bible (Old Testament) and the Greek New Testament into Chinese. It ships agent skills (`bible-analyze`, `bible-translate`, `bible-consistency`, `bible-review`, `bible-learn`, `bible-compare`) and a Model Context Protocol (MCP) server built only from openly licensed data: STEPBible TAHOT/TAGNT, Clear Bible's Macula Hebrew/Greek syntax trees, and the UBS Chinese Hebrew and Greek dictionaries. The model first segments each passage into clauses, then translates clause by clause, staying close to the form of the original, records a rendering for every content word, enforces a shared glossary, and, on request (off by default to save tokens), flags interpretive disputes (textual variants are not listed: the New Testament follows the UBS5/NA28 text, the Old Testament the Leningrad Codex read with Qere) with alternative renderings. The same skills run in Claude Code, Gemini CLI, Google Antigravity CLI (agy), and OpenAI Codex. Results are rendered by a script as an interactive source-text structure diagram (standalone HTML). MIT licensed.
 
 ## 数据来源
 
@@ -78,30 +78,11 @@ pnpm data:build --step ../STEPBible-Data --macula-hebrew ../macula-hebrew \
 
 **agy 无头模式**（`agy -p`）不能弹出权限确认。需要在 `~/.gemini/antigravity-cli/settings.json` 的 `permissions.allow` 里加入 `mcp(bibleskill/<工具名>)`，工具名见下表。
 
-## 翻译档位
+## 翻译原则
 
-在工作目录的 `style.md` 里用 frontmatter 选项 `literalness` 设定档位（不写时为 2）：
-
-```markdown
----
-literalness: 4   # 1 逐字 / 2 直译 / 3 平衡 / 4 意义对等 / 5 意译
----
-（下面是个人风格正文，可以不写）
-```
-
-| 档 | 名称 | 做法 | 校验 |
-|---|---|---|---|
-| 1 | 逐字 | 原文语序与词数，一个原文词对应一个译词 | 不能合并子句（span 只能为 1） |
-| 2 | 直译（默认） | 形式对等，中文不能成句时才调整语序、合并子句 | 原有规则 |
-| 3 | 平衡 | 保留意象与重要结构，句式按中文调整 | 同 2 |
-| 4 | 意义对等 | 按意思重组句子，比喻、成语、度量衡可译出其意，可补主语 | 不用 `[ ]`；∅ 不必写 note；偏离既有译法或 `preferred` 只提示不拦 |
-| 5 | 意译 | 释义，可补出读者理解所需的隐含信息，但不加原文没有的论断 | 同 4 |
-
-各档通用：依据原文、不照搬其他译本、开启争议时争议必须标出、每个实词都要给 rendering（第 4、5 档可以用 `首-末` 区间对应整个短语）、`locked` 术语必须照用。各档的细则见 [prompts/literalness.md](prompts/literalness.md)。briefing 的 `approach` 把当前档位告诉模型。
+照原文的思维译：保留原文的意象、重要结构、语态与重复，句式按中文调整到通顺。代词的性照原文的语法性，不按人与物分：希伯来文、亚兰文没有中性，不用“它”，阳性写“他”、阴性写“她”，第二人称阴性写“妳”；希腊文三性分别写“他”“她”“它”。补出的词用 `[ ]` 标出，每个实词都要给 rendering，`locked` 术语必须照用。细则见 [prompts/principles.md](prompts/principles.md) 与 [prompts/translate-task.md](prompts/translate-task.md)。
 
 合并子句的译文（span）不跨节，只有一种例外：下一节开头的子句没有谓词、只是本节某个成分的修饰语（分析因“子句不跨节”才单独切出）时，本节末句的合并可以延到它，如徒 15:17c–18a“使这些[事]从历世以来就显明的主说”（18a `γνωστὰ ἀπ᾽ αἰῶνος` 写 span=0）。两节要一起提交、一起退回；只改其中一节时提示连同另一节一起交，审校也把这两节合成一组复查。结构图里合译的一行显示在首句那一节。
-
-一个工作目录用一个档位。想要另一档的译本，另开一个工作目录。中途换档位时，已译的经文不会被改写：每条译文记下写入时的档位（`literalness`），审校按各自的档位复查，并在 `otherLevel` 里列出与当前档位不同的节。`clauseOrder`（后置状语从句合并前置还是保留原文语序）只在第 2、3 档起作用；第 1 档固定保留原文语序，第 4、5 档固定按中文语序。
 
 ## 使用
 
@@ -249,7 +230,7 @@ macOS 桌面应用，`scripts/install.sh` 在装了 Rust（cargo）时构建并�
 | `get_passage` | 逐词数据（TSV）、词法说明 |
 | `lookup_lexicon` | 查一个词的释义：配置了学术词典（`lexicon.briefing`）时由本服务器转查扩展，一次一部；否则给 UBS 中文词典 + TBESH/TBESG |
 | `build_analysis_briefing` / `submit_clause_analysis` | 子句切分 |
-| `build_translation_briefing` / `submit_translation` | 翻译（按档位） |
+| `build_translation_briefing` / `submit_translation` | 翻译 |
 | `upsert_glossary` / `consistency_report` | 术语表与用词统一报告 |
 | `review_report` | 审校：复查已写入的译文，列出需要改译的范围与需要人工复核的子句 |
 | `build_comparison_briefing` / `submit_comparison` | 对照纠错：对照参照项目与译本，提交重要差异 |
@@ -286,7 +267,7 @@ macOS 桌面应用，`scripts/install.sh` 在装了 Rust（cargo）时构建并�
 config.json                        数据库路径
 glossary.json                      术语表 {strong, senseKey, frame?, lemma, zh, level: locked|preferred, note, scope}
 rules.json                         分析/翻译规则 {id, task, pattern, resolution, examples}（手工维护，或由 bible-learn 写入）
-style.md                           翻译档位与个人风格：Markdown，可带 frontmatter 选项（literalness: 1-5，clauseOrder: fluent|source，disputes: off|on）
+style.md                           个人风格：Markdown，可带 frontmatter 选项（disputes: off|on）
 terms.yaml                         术语偏好 [{lemma, strong?, senseKey?, zh, avoid?, note?}]，可写注释
 morph-overrides.json               词法覆盖 [{token, morph, note}]（pnpm morph 维护）
 <中文书名>/chNN/clause_entities.json  子句分析
@@ -300,7 +281,7 @@ morph-overrides.json               词法覆盖 [{token, morph, note}]（pnpm mo
 `clause_entities.json`（`ClauseEntity`）与 `clauses.json`（`ClauseText`）的字段保持稳定，新功能只追加字段：
 
 - 子句：`status`（accepted / ambiguous / needs-review）、`alternatives`（其他切法与依据）、`seedDiff`、`reviewReasons`（needs-review 时被推翻的 Macula 检查，校验写入）、`sources`、`note`
-- 译文：`renderings`（每条可带 `at`：译词在本行译文中的位置，存盘时自动定位）、`alternatives`（其他译法 `{text, kind, basis}`）、`sources`、`literalness`（写入时的档位，旧数据没有，按 2 算）
+- 译文：`renderings`（每条可带 `at`：译词在本行译文中的位置，存盘时自动定位）、`alternatives`（其他译法 `{text, kind, basis}`）、`sources`
 - `formatted` 是 `TranslationSegment[]`（`{text, styleName?, note?}`）的 JSON 字符串。补出的词单独成段，`styleName: "added"`，`text` 不带括号，`note` 是补词的说明；主译的取舍理由在最后一个普通段的 note 上。模型提交时仍在 `text` 里写 `[ ]`、用 `supplied: [{text, note}]` 写补词说明，由系统拆成段；briefing、文本视图里再拼回 `[ ]`。`renderings` 的 `zh`、`at` 按不带括号的纯文本计算。HTML 视图和结构图里补词加点状下划线（不带括号），悬停可看补词说明。
 
   旧版本把 `[ ]` 直接写在正文里。转换成补词段（文字不变，对齐位置随之调整，不记修改历史）：
@@ -320,7 +301,7 @@ morph-overrides.json               词法覆盖 [{token, morph, note}]（pnpm mo
 - **译法对照**：提交译文时，每个实词（名词、动词、形容词）都要给出 `renderings`。这些对照构成译法记忆，不另外落盘，扫描工作目录实时汇总。它们同时就是词级对齐：`zh` 在译文里出现不止一处、或落在别的译词里（「地」在「大地」里）时，存盘时按「给定的 `at` → 长词优先 → 词序」定到具体位置，结构图与对照阅读据此做原文与译文的双向加亮（见上文「原文与译文对照」）。
 - **提交检查**：
   - 违反 `locked` 术语 → 拒绝该节。
-  - 偏离 `preferred` 术语或既有主导译法、又没写 `note` → 拒绝该节，并列出既有译法（第 4、5 档只列出，不拒绝）。只差被动 / 使动标记或介词「在」、方位词与体貌助词的算同一译法（被听见 / 听见、使起誓 / 起誓、天上 / 天、坐下 / 坐、在旁边 / 旁边、赶出去 / 赶出）；不译（∅）不算既有译法；数词与系动词（הָיָה、εἰμί、γίνομαι）不查一词多译。撞名（不同原文词同译）不算同根词：希伯来文比词根骨架，希腊文比前 4 个字母，复合词先去掉介词前缀（βάλλω / ἐπιβάλλω、δέχομαι / παραδέχομαι）。退回的节在 `next` 里列出，要求改好后一次重提。
+  - 偏离 `preferred` 术语或既有主导译法、又没写 `note` → 拒绝该节，并列出既有译法。只差被动 / 使动标记或介词「在」、方位词与体貌助词的算同一译法（被听见 / 听见、使起誓 / 起誓、天上 / 天、坐下 / 坐、在旁边 / 旁边、赶出去 / 赶出）；不译（∅）不算既有译法；数词与系动词（הָיָה、εἰμί、γίνομαι）不查一词多译。撞名（不同原文词同译）不算同根词：希伯来文比词根骨架，希腊文比前 4 个字母，复合词先去掉介词前缀（βάλλω / ἐπιβάλλω、δέχομαι / παραδέχομαι）。退回的节在 `next` 里列出，要求改好后一次重提。
   - 写了理由 → 放行。
 - **用词审校**：`consistency_report` 列出一词多译和多词一译，供 `bible-consistency` skill 判定后写入术语表。只问一个词时给 `tokenId`（或 `strong`、`senseKey`）：只返回这个词各义项的全部译法、所在子句、术语偏好，以及同一中文词还译了哪些别的原文词（几百字；整卷报告可达几十万字，agy 要存成文件分段读回，多好几轮）。报告里的 `lexical` 按词义统计（见下面「词级对照与词义统计」），一词多译、多词一译以它为准。
 - **词级对照与词义统计**：结构图、对照阅读用的词级对照（见上文「原文与译文对照」）存在各章的 `alignment.json`，每行译文一行：`segments` 依次拼起来就是这一行的纯文本，每段的 `w` 是所译的原文词、`g` 是由哪些词的语法带出、`k` 是语法的来源；`inferred` 是没有 rendering、靠推断对上的词；`hash` 是译文、renderings 与这一行所译的词（子句切分）的指纹。读取时按指纹核对：对不上的行重算（译文不论从哪条路径改的都一样），对得上的照旧，所以推断规则改进后已存的结果不变，统计可以前后比较。`manual: true` 的行是人工改正过的，指纹对不上时不重算、标 `stale` 等人看。生成结构图（`pnpm view`、编辑器）时会核对并写回；`consistency_report` 是只读的，过期的行只在内存里重算。补生成与报告用命令：
@@ -364,13 +345,13 @@ morph-overrides.json               词法覆盖 [{token, morph, note}]（pnpm mo
 - **子句结构**（`core/structure-diff.ts`）：切分、挂靠（母句）、修饰对象、子句类型不同之处。只差连词、冠词等非实词归前句还是后句的不报；一方把关系从句、不定式、说话动词单切成一句、另一方留在母句里的（切分粗细不同、读法相同）不报；一方没标修饰对象或类型的不比；类型只比动词形式（XQtl / Qtl0 / QtlX 算同一种）。
 - **用词**（`core/rendering-diff.ts`）：本项目每个实词的译词对参照项目词级对齐里同一原文词的中文词。字面相同、互相包含（王 / 君王）、只差虚字（了、着、的、们……）的不列；参照一方只是连词、语法成分、标点、补词的不比。近义词留给模型判断。
 
-模型只报重要差异：实词义项、语法读法（时体、语态、人称数、格、分词与不定式的功能）、句法读法、意思不同、漏译、增译；连词、虚字、近义词、语序、补字、档位造成的直译意译之别都不报。报不报看两边意思差得大不大，不看谁对：两种都成立、但意思差得大的照样报，`severity` 也按差异大小定；本项目把原文词的几个义项合成一个译词（דִּבְרֵי 译“言行录”）的不算成立。每条写 `verdict`（`ours-wrong` 本项目错，须写改法与要重做哪一步；`theirs-wrong`；`both-ok` 两可；`unsure`）和依据原文的理由。`submit_comparison` 另外挡掉只差虚字、连词的用词条目。
+模型只报重要差异：实词义项、语法读法（时体、语态、人称数、格、分词与不定式的功能）、句法读法、意思不同、漏译、增译；连词、虚字、近义词、语序、补字、直译意译之别都不报。报不报看两边意思差得大不大，不看谁对：两种都成立、但意思差得大的照样报，`severity` 也按差异大小定；本项目把原文词的几个义项合成一个译词（דִּבְרֵי 译“言行录”）的不算成立。每条写 `verdict`（`ours-wrong` 本项目错，须写改法与要重做哪一步；`theirs-wrong`；`both-ok` 两可；`unsure`）和依据原文的理由。`submit_comparison` 另外挡掉只差虚字、连词的用词条目。
 
 结果按节写进 `comparison.json`：对照过就有记录（没差异时为空）。重新对照时整节替换，用户已标过「已采纳 / 不改」的同一条差异保留状态；标了不改的，下次 briefing 里列出、不再报。`comparison_report` 列出待处理的条目和要重做的范围（`redo.analyze` 先重做分析再重译，`redo.translate` 重译）；用户确认后按 bible-analyze / bible-translate 重做，再用 `set_comparison_status` 标已采纳。
 
 ## 个人风格、术语偏好与修改历史
 
-- **个人风格**（`style.md`）进入 analyze、translate briefing 和审校报告的 `style` 字段。它是偏好级：原文两种译法都成立时才采用，与当前档位的原则、术语表冲突时以原则为准（档位 `literalness` 本身不是偏好，必须遵守）；审校不会因为风格不符要求重译。frontmatter 的 `clauseOrder` 控制后置状语从句是合并前置（`fluent`，默认）还是保留原文语序（`source`）。
+- **个人风格**（`style.md`）进入 analyze、translate briefing 和审校报告的 `style` 字段。它是偏好级：原文两种译法都成立时才采用，与翻译原则、术语表冲突时以原则为准；审校不会因为风格不符要求重译。
 - **词义**：translate briefing 的 `terms` 按本处义项给 UBS 中文词典的简义（`ubs`）；对不上义项时给整条简义（`ubsEntry`）。只给简义不给释义，要看释义由模型调 `lookup_lexicon`；术语表已定的词不给，以省 token。Macula 的中文只留在逐词数据里，提示把它排在词典之后。
 - **术语偏好**（`terms.yaml`）在 translate briefing 的 `terms[].preference` 里提示，只对还没有术语表条目的词生效；`consistency_report` 的 `preferenceConflicts` 列出与偏好不同的现有译法。要强制统一，把它写成术语表的 `preferred`。
 - **修改历史**：每次写入译文，变化了的子句都把改前改后追加到该章的 `history.jsonl`，`origin` 区分 AI 提交（`ai`）、视图里的人工编辑（`human`）、批量替换（`replace`）和导入（`import`）。别处的修改历史可以导入：
@@ -487,7 +468,7 @@ skill 不依赖任何私有数据。私有扩展用 `install.sh --ext <ext.json>
 不是。原则是依据原文翻译、不照搬其他译本；节号沿用英文（NRSV）体系，与和合本基本一致，只为方便对照。
 
 **直译还是意译？**
-可以选。档位分 5 级：逐字、直译、平衡、意义对等、意译，默认直译。一个工作目录用一个档位。
+偏直译：保留原文的意象、重要结构、语态和代词的性，句式按中文调整到通顺；比喻读不懂时才译出意思，字面另列。
 
 **原文数据从哪里来，能否商用？**
 只用开放许可的数据：STEPBible-Data 与 Macula 为 CC BY 4.0，UBS 中文词典为 CC BY-SA 4.0。数据库在本地构建，不随仓库分发；使用时请保留 [NOTICE.md](NOTICE.md) 中的署名。代码为 MIT 许可。
@@ -498,7 +479,7 @@ MCP server 和数据库都在本地运行，不依赖任何私有或付费数据
 ## 开发
 
 ```bash
-pnpm build && pnpm test        # 单元测试（校验器、档位、补词分段、审校、迁移、引用解析、句型换算、对齐定位、结构图）
+pnpm build && pnpm test        # 单元测试（校验器、补词分段、审校、迁移、引用解析、句型换算、对齐定位、结构图）
 pnpm verify:passage            # 用真实 MCP client 在临时目录走一遍完整流程
 ```
 

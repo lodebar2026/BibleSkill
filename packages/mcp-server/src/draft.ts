@@ -100,6 +100,12 @@ export function mergeDrafts(raw: unknown[], drafts: TranslationDrafts, inRange: 
   return { items, patched };
 }
 
+/** 重新分析后子句变少的节：从暂存、已存补进来的旧句子去掉；这次交来的照常留给校验。 */
+export function dropRemoved(items: unknown[], submitted: unknown[], analyzed: Set<string>): unknown[] {
+  const given = new Set(submitted.filter(isItem).map((item) => item.clauseId));
+  return items.filter((item) => !isItem(item) || given.has(item.clauseId) || analyzed.has(item.clauseId));
+}
+
 /** 提交之后：没写入的节暂存，写入了的清掉。 */
 export function keepDrafts(drafts: TranslationDrafts, items: unknown[], unwritten: Set<number>): void {
   const verses = new Map<number, Map<string, Item>>();

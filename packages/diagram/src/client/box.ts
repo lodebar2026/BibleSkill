@@ -72,8 +72,10 @@ export function wordEl(clause: Clause, chip: Pick<Clause['chips'][number], 'word
     w.dataset.indent = String(chip.indents[chip.wordIds.indexOf(id)]);
   }
   // 中文（.z）只写本译的译法，没有记译法的词留空（占住一行，各块同高），不拿 Macula 的词义补
+  // 标点（含旧约段落标记 פ / ס）与词用同一种原文字体
+  const tail = punct(word.after);
   // 原文一行（.gl）：词本身（.g，着色、分词外框、加亮都只画在它上面）后接语态 / 词干角标、标点、读写型标记，角标不进框
-  w.innerHTML = `<span class="gl"><span class="g o${word.qere ? ' qr' : ''}">${esc(lead + word.text)}</span>${word.voice ? `<sup class="vc ${word.voice}">${VOICE_MARK[word.voice]}</sup>` : ''}${stemMark(word.stem)}${esc(punct(word.after))}${qereMarks(word)}</span>`
+  w.innerHTML = `<span class="gl"><span class="g o${word.qere ? ' qr' : ''}">${esc(lead + word.text)}</span>${word.voice ? `<sup class="vc ${word.voice}">${VOICE_MARK[word.voice]}</sup>` : ''}${stemMark(word.stem)}${tail ? `<span class="o">${esc(tail)}</span>` : ''}${qereMarks(word)}</span>`
     + `<span class="m">${esc(word.morph)}</span><span class="z"${noted || word.rendering === '∅' ? ` title="${esc([word.rendering === '∅' ? '∅ = 这个词有意不译出' : '', word.renderingNote ? `译注：${word.renderingNote}` : ''].filter(Boolean).join('\n'))}"` : ''}>${more ? '' : esc(word.rendering ?? '')}</span><span class="e">${esc(word.glossEn)}</span>`;
   if (chip.pauses) {
     w.dataset.pause = String(chip.pauses[chip.wordIds.indexOf(id)]);

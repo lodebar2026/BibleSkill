@@ -79,7 +79,7 @@ import {
   type WordQuery,
   type RenderingUse,
 } from './consistency.js';
-import { keepDrafts, mergeDrafts, tidySubmitted, type TranslationDrafts } from './draft.js';
+import { dropRemoved, keepDrafts, mergeDrafts, tidySubmitted, type TranslationDrafts } from './draft.js';
 import { CLAUSE_EXAMPLE, checkClauseAnalysis, checkTranslations, readingGroups, requireObjects, type SeedOverride, type VerseError } from './validate.js';
 import { collectDisputes } from './disputes.js';
 import { buildLexicalReport, collectLexicalUses } from './lexical-stats.js';
@@ -941,11 +941,12 @@ export async function submitTranslation(deps: Deps, range: ScriptureRange, submi
   const chapters = chaptersBetween(range.startBcv, range.endBcv);
   const level = await currentLevel(deps);
   const stored = (await Promise.all(chapters.map((chapter) => deps.store.readClauseTexts(range.bookName, chapter)))).flat();
-  const { items: raw, patched } = drafting
+  const { items: merged, patched } = drafting
     ? mergeDrafts(fullWidthDeep(submitted).map(tidySubmitted), deps.drafts, (bcv) => inRange(bcv, range), storedDrafts(stored, level))
     : { items: submitted, patched: {} };
   const verses = rangeTokens(deps, range);
   const entitiesByChapter = await chapterEntities(deps, range.bookName, chapters);
+  const raw = dropRemoved(merged, submitted, new Set([...entitiesByChapter.values()].flat().map((clause) => clause.id)));
   const clausesByVerse = new Map<number, ClauseEntity[]>();
   for (const clause of [...entitiesByChapter.values()].flat()) {
     const { bcv } = parseClauseId(clause.id);

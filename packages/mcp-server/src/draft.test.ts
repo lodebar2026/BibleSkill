@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { keepDrafts, mergeDrafts, tidySubmitted, type TranslationDrafts } from './draft.js';
+import { dropRemoved, keepDrafts, mergeDrafts, tidySubmitted, type TranslationDrafts } from './draft.js';
 
 const all = () => true;
 const city = { clauseId: '28008014c', span: 1, text: '犹大增多坚固的城，', renderings: [{ tokens: 'o1', zh: '增多' }, { tokens: 'o2', zh: '城' }] };
@@ -62,4 +62,12 @@ test('补交：已写入的节只交一句，其余照已存的；整节重交�
 test('提交的一项：merge 写成 {reason, note} 的拆开，程序的标记不收', () => {
   assert.deepEqual(tidySubmitted({ ...city, stored: true, note: '取本义。', merge: { reason: 'reorder', note: '定语提前' } }), { ...city, note: '取本义；定语提前', merge: 'reorder' });
   assert.deepEqual(tidySubmitted({ ...city, merge: 'reorder' }), { ...city, merge: 'reorder' });
+});
+
+test('补交：重新分析后子句变少，已存里多出来的旧句子不再补进来；这次交来的照常校验', () => {
+  const stored = drafts(city, fire);
+  const { items } = mergeDrafts([city], new Map(), all, stored);
+  assert.deepEqual(dropRemoved(items, [city], new Set([city.clauseId])), [city]);
+  assert.deepEqual(dropRemoved(items, [city], new Set([city.clauseId, fire.clauseId])), items);
+  assert.deepEqual(dropRemoved([fire], [fire], new Set()), [fire]);
 });

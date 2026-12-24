@@ -95,6 +95,21 @@ export function pickWires(L: Layout, wires: Wire[], logicSegs: Seg[]): ArgumentL
     const points = wire.candidates[i];
     return points.length >= 5 && (wire.startSide.has(i) || wire.farSide.has(i)) ? Math.round(points.at(-3)![0]) : null;
   };
+  // 同组几条线走两侧时另罚：主干拆成左右两条，看着像两组（撒上 9:27c–d、27f–g 是同一段引语，中间隔着主线句 27e，
+  // 27f–g 走起始侧要穿过 27e 接主线的短横线，改走了尾侧，27c–d 仍走起始侧）。整组一起走不会多出交叉的那一侧。
+  // 主干不在轮到的那一侧时，正对目标词直上的也算没跟上（27c）
+  const SPLIT = 1000;
+  type Side = 'start' | 'far' | null;
+  const sideOf = (wire: Wire, i: number): Side => {
+    if (wire.startSide.has(i) || wire.farSide.has(i)) {
+      return wire.startSide.has(i) ? 'start' : 'far';
+    }
+    // 从起始侧沟槽出来、经空隙折到目标词处的走法没记在 startSide（27d 曾借它躲过加罚）
+    const points = wire.candidates[i];
+    return points.length > 3 && points[0][1] === points[1][1] ? 'start' : null;
+  };
+  const preferred = (wire: Wire): Side => (wire.preferFar ? 'far' : 'start');
+  const strays = (wire: Wire, side: Side, trunk: Side) => trunk !== null && side !== trunk && (side !== null || trunk !== preferred(wire));
   const minSpan = (group: Wire[]) => Math.min(...group.map((wire) => wire.span));
   for (const group of [...groups.values()].sort((a, b) => minSpan(a) - minSpan(b))) {
     group.sort((a, b) => a.span - b.span);
@@ -102,16 +117,18 @@ export function pickWires(L: Layout, wires: Wire[], logicSegs: Seg[]): ArgumentL
     if (group.length === 1 || combos > 20000) {
       // 逐条挑时先定跨度大的：它的竖道在最外圈，跨度小的再横接上去，不另起竖道（徒 22:3b–e 四句都修饰 ἀνήρ）
       const used = new Set<number>();
+      let trunkSide: Side = null;
       for (const wire of [...group].reverse()) {
         const own = (i: number) => {
           const g = gutterAt(wire, i);
-          return score(wire, i) + (g !== null && used.size > 0 && !used.has(g) ? 200 : 0);
+          return score(wire, i) + (g !== null && used.size > 0 && !used.has(g) ? 200 : 0) + (strays(wire, sideOf(wire, i), trunkSide) ? SPLIT : 0);
         };
         const index = wire.candidates.reduce((best, _, i) => (own(i) < own(best) ? i : best), 0);
         const g = gutterAt(wire, index);
         if (g !== null) {
           used.add(g);
         }
+        trunkSide ??= sideOf(wire, index);
         commit(wire, wire.candidates[index]);
       }
       continue;
@@ -127,7 +144,13 @@ export function pickWires(L: Layout, wires: Wire[], logicSegs: Seg[]): ArgumentL
       }
       if (depth === group.length) {
         const gutters = new Set(pick.map((i, d) => gutterOf[d][i]).filter((x) => x !== null));
+        const sides = pick.map((i, d) => sideOf(group[d], i));
         sum += Math.max(0, gutters.size - 1) * 200;
+        const trunk = sides.find((side) => side !== null && side !== preferred(group[0])) ?? null;
+        if (sides.some((side) => strays(group[0], side, trunk))) {
+          // 走轮到的那一侧的几条不付 sideCost：补上，免得它们越多越不肯跟着换到另一侧
+          sum += SPLIT + sides.filter((side) => side === preferred(group[0])).length * 400;
+        }
         if (sum >= bestScore) {
           return;
         }

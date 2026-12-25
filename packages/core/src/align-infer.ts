@@ -32,13 +32,13 @@ const FUNCTION_WORDS: Record<string, string[]> = {
   H9001: ['于是', '然后', '后来', '接着', '随后', '因此', '所以', '可是', '然而', '以及', '并且', '而且', '就', '便', '又', '和', '并', '而', '但', '也'],
   H9002: ['于是', '然后', '后来', '接着', '随后', '因此', '所以', '可是', '然而', '以及', '并且', '而且', '就', '便', '又', '和', '与', '并', '而', '但', '也', '且', '及'],
   H9008: ['难道…吗', '岂…吗', '是不是', '难道', '吗', '呢', '岂'],
-  H4994: ['但愿', '求', '请', '愿', '吧'],
+  H4994: ['但愿', '求', '请', '愿', '吧', '这就', '务必'],
   H9003: ['在…里', '在…中', '在…上', '借着', '在', '里', '中', '用', '以', '凭', '借', '靠', '因', '当', '于'],
-  H9004: ['如同…一样', '像…一样', '如…一样', '像…那样', '如同', '像', '如', '按', '照', '当', '约'],
+  H9004: ['如同…一样', '像…一样', '如…一样', '像…那样', '如同', '像', '如', '按', '照', '当', '约', '当…的时候', '的时候', '时候'],
   H0194: ['假如', '假使', '如果', '或许', '也许', '恐怕'],
   H2486: ['绝不至于', '断不至于', '绝不可', '断不可', '万不可', '绝不', '断不'],
   H4616: ['为要', '好使', '好叫', '以便', '为了', '使', '好'],
-  H9005: ['各按', '按着', '给', '为', '向', '对', '到', '归', '作', '成', '去', '来', '按'],
+  H9005: ['各按', '按着', '给', '为', '向', '对', '到', '归', '作', '成', '去', '来', '按', '属于', '属'],
   H9006: ['从', '自', '比', '出', '离', '由'],
   H4480: ['从…中', '从…里', '从', '自', '比', '出', '离', '由'],
   // 表方向的 ה 接在地名、处所后面（אַרְצָה、סְדֹמָה）：中文「往…去」「到…上」
@@ -52,46 +52,52 @@ const FUNCTION_WORDS: Record<string, string[]> = {
   H0413: ['向', '对', '到', '往', '进'],
   H3808: ['没有', '不', '没', '未', '无', '非'],
   H0408: ['不要', '不可', '别', '勿'],
-  H0854: ['在…中间', '在…当中', '与…同在', '与…一同', '与…一起', '与…在一起', '与…同', '与', '同', '和', '跟'],
-  H5973: ['在…中间', '在…当中', '与…同在', '与…一同', '与…一起', '与…在一起', '与…同', '与', '同', '和', '跟'],
-  H1571: ['也', '又', '连'],
-  H2009: ['看哪', '看'],
-  H0518: ['如果', '若是', '若', '是否'],
+  H0854: ['在…中间', '在…当中', '与…同在', '与…一同', '与…一起', '与…在一起', '与…同', '与', '同', '和', '跟', '在一起', '一起', '对'],
+  H5973: ['在…中间', '在…当中', '与…同在', '与…一同', '与…一起', '与…在一起', '与…同', '与', '同', '和', '跟', '在一起', '一起', '对', '向'],
+  H1571: ['也', '又', '连', '甚至', '还'],
+  H2009: ['看哪', '看', '只见'],
+  H0518: ['如果', '若是', '若', '是否', '即使'],
   H8478: ['在…下', '代替', '下'],
   H0310: ['以后', '之后', '后'],
   H0996: ['之间', '中间'],
   H5704: ['直到', '直至', '到'],
   H2088: ['这', '此'],
+  // 语境简义常给别的说法（מָה「何必」、פֶּן「恐怕」）
+  H4100: ['为什么', '什么', '怎么', '怎样', '为何'],
+  H6435: ['免得', '恐怕'],
+  H0637: ['何况'],
+  H0176: ['或者', '或是', '还是', '或'],
+  H3644: ['如同', '像', '如'],
   // 新约
   G2532: ['后来', '接着', '随后', '这时', '于是', '以及', '并且', '而且', '和', '也', '又', '并', '就', '而', '且', '连', '与', '及', '便'],
   G1161: ['然而', '可是', '于是', '后来', '接着', '这时', '但', '却', '就', '又', '而'],
   G3588: ['那些', '这些', '这', '那'],
-  G1722: ['在…里', '在…中', '在…上', '借着', '在', '里', '中', '以', '用', '靠', '凭', '借', '当'],
+  G1722: ['在…里', '在…中', '在…上', '借着', '在', '里', '中', '以', '用', '靠', '凭', '借', '当', '在…的时候', '当…的时候', '的时候'],
   G1519: ['到…去', '到', '进', '往', '向', '为', '入', '成'],
   G1537: ['从', '出', '由'],
   G0575: ['从', '离', '自'],
   G4314: ['向', '对', '到', '往', '和', '同'],
   G3754: ['因为', '就是', '说'],
   G3756: ['没有', '不', '没', '未'],
-  G3361: ['不要', '不可', '没有', '不', '别', '未'],
+  G3361: ['不要', '不可', '没有', '不', '别', '未', '免得', '难道…吗', '难道', '绝', '没'],
   G1063: ['因为', '原来'],
-  G3767: ['于是', '所以', '因此', '就'],
+  G3767: ['于是', '所以', '因此', '就', '那么'],
   G5037: ['并且', '以及', '和', '又', '也', '并'],
-  G1909: ['在…身上', '在…上', '在', '上', '到', '向'],
+  G1909: ['在…身上', '在…上', '在', '上', '到', '向', '因'],
   G1223: ['借着', '藉着', '通过', '经过', '因为', '借', '藉', '因'],
-  G3326: ['与…一同', '与…一起', '与…同在', '以后', '和', '同', '与', '跟', '后'],
+  G3326: ['与…一同', '与…一起', '与…同在', '以后', '和', '同', '与', '跟', '后', '带着'],
   G5259: ['在…下', '被', '下'],
   G4012: ['关于', '周围', '论', '为'],
-  G2443: ['为要', '好', '使', '叫', '让'],
+  G2443: ['为要', '好', '使', '叫', '让', '好让', '免得', '要'],
   G1487: ['如果', '是否', '若'],
-  G5613: ['像', '如', '当', '约'],
+  G5613: ['像', '如', '当', '约', '当…的时候', '的时候', '时候'],
   G3739: ['所…的', '的', '所', '那'],
-  G0235: ['但', '却', '而', '乃'],
+  G0235: ['但', '却', '而', '乃', '相反'],
   G3844: ['那里', '从', '在', '旁', '比'],
   G5228: ['为', '替'],
   G2596: ['在各…中', '按着', '按', '照', '沿', '遍', '各'],
   G5620: ['以致', '以至于', '甚至', '所以', '因此'],
-  G3745: ['一切…的', '凡…的', '一切', '所有', '凡'],
+  G3745: ['一切…的', '凡…的', '一切', '所有', '凡', '多少'],
   G3748: ['这些人', '那些人', '这人', '凡'],
   G2193: ['直到', '到'],
   G4253: ['以前', '前'],
@@ -114,7 +120,7 @@ const FUNCTION_WORDS: Record<string, string[]> = {
   G3568: ['现在', '如今', '这时', '今', '现'],
   G3570: ['现在', '如今'],
   G5119: ['那时', '当时', '这时', '于是', '然后', '就', '便'],
-  G3779: ['这样', '那样', '如此', '这么', '那么'],
+  G3779: ['这样', '那样', '如此', '这么', '那么', '照样'],
   G2112: ['立刻', '立即', '随即', '马上'],
   G3916: ['立刻', '立即', '随即', '当场', '马上'],
   G1824: ['立刻', '立即', '马上'],
@@ -124,8 +130,41 @@ const FUNCTION_WORDS: Record<string, string[]> = {
   G3825: ['再次', '再', '又'],
   G2089: ['仍然', '还', '仍', '再'],
   G4594: ['今天', '今日'],
-  G5100: ['有一个', '有一位', '有些', '有人', '有个', '一个', '一位', '一些', '几个', '某个', '某', '人'],
+  G5100: ['有一个', '有一位', '有些', '有人', '有个', '一个', '一位', '一些', '几个', '某个', '某', '人', '什么人', '什么'],
+  // 语境简义常给别的说法（ἀμήν「实在」）
+  G0281: ['阿们'],
+  G2531: ['正如', '如同', '照着'],
+  G3694: ['跟在…后面', '在…后面', '后面'],
+  G1799: ['在…面前', '面前'],
+  G3704: ['好让', '好使', '好叫'],
+  G2228: ['或者', '或是', '还是', '或'],
+  G5565: ['离了'],
+  G4133: ['不过'],
+  G5101: ['为什么', '什么', '怎么', '怎样', '谁'],
+  G1438: ['彼此'],
+  G0302: ['无论', '凡'],
 };
+
+/**
+ * 「就」作「关于」讲时（「就神的国的事讲论」）所译的介词、关系词、宾格标记；只用在 isTopical 认出的「就」上。
+ * 关系词是先行词并在里面的（徒 22:15 ὧν「就你所看见、所听见的」）。
+ */
+const TOPIC_WORDS: Record<string, string[]> = {
+  // τὰ περί「就神的国的事」
+  G4012: ['就…事', '就'],
+  G3739: ['就…所…的', '就…所'],
+  H5921: ['就'],
+  H0853: ['就'],
+};
+
+/** 别的词都对完了才试的：περί 的「事」（「耶稣的事」「将那些加利利人的事告诉他」），先试的话会抢走「周围」「为」。 */
+const LATE_WORDS: Record<string, string[]> = { G4012: ['事'] };
+/** TOPIC_WORDS 在候选各档里的序号。 */
+const TOPIC_TIER = 3;
+/** 译「……的时候」的连词 ὅτε、ὅταν：有它们时「时候」归它们，不归 ὡς、ἐν。 */
+const WHEN = new Set(['G3752', 'G3753']);
+/** 介词译在宾语后面的说法（方位词以外的）。 */
+const POSTPOSED = /时候?$|怎样|一样|一起$/;
 
 const CJK = /[㐀-鿿豈-﫿]/;
 const SENTENCE_STOP = /[，。；：！？、”’」』\n]/;
@@ -307,6 +346,15 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
     if (next >= plain.length || BOUNDARY.test(plain[next])) clauseEnds.add(k + 1);
   }
 
+  /**
+   * 这个「就」作「关于」讲，不是连词：在小句开头或「因为」之后，后面紧接名词、代词（「就神的国的事」「就你所看见的」）；
+   * 连词的「就」后面接谓语；名词译成状语的（「就大声喊叫」「就永远活着」「就坦然地讲」）也是谓语的一部分，所以名词后面要接着「的、对、所」等。
+   */
+  const isTopical = (at: number): boolean => plain[at] === '就'
+    && (clauseStarts.has(at) || plain.slice(0, at).endsWith('因为'))
+    && (/[你我他她它妳]/.test(plain[at + 1] ?? '') || [...(w[at + 1] ?? [])].some((id) => info.get(id)?.cls === 'noun'
+      && runsOf(w, id).some(([a, b]) => a === at + 1 && /[的对向所和与]/.test(plain[b] ?? ''))));
+
   // 1. 没有 rendering 的词按候选就近对上；分几轮，上一轮对上的词可作下一轮的挂靠词（אִתּוֹ：介词对上了，词尾「他」才有着落）
   type Option = { id: string; ranges: Range[]; tier: number; length: number; distance: number; order: number; text: string };
   /** 与挂靠词之间隔了几个字：已对上别的词的字（修饰语）按四分之一个算（「给亚伯拉罕的兄弟拿鹤」）。 */
@@ -321,7 +369,18 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
       return gap;
     }));
   };
-  for (let round = 0; round < 4; round += 1) {
+  const hasWhen = row.some((word) => WHEN.has(strongKey(word.strong ?? '')));
+  /** 这个词能不能译「……的时候」：ἐν 后面要有不定式或关系词（ἐν τῷ εἶναι、ἐν ᾧ；ἐν τῷ ἱερῷ 是处所），语境简义给了的照简义；ὡς 后面不能紧接名词、形容词（ὡς πονηρόν「当作恶的」）。 */
+  const canBeWhen = (key: string, index: number, byGloss: boolean): boolean => {
+    if (WHEN.has(key)) return true;
+    if (hasWhen) return false;
+    const next = info.get(row[index + 1]?.id ?? '');
+    if (key === 'G1722' && !byGloss) return next?.cls === 'rel' || row.slice(index + 1, index + 7).some((item, k, items) => k > 0 && info.get(item.id)!.infinitive && items.slice(0, k).some((it) => info.get(it.id)!.cls === 'article'));
+    if (key === 'G5613') return !['noun', 'adj'].includes(next?.cls ?? '');
+    return true;
+  };
+  let late = false;
+  for (let round = 0; round < 5; round += 1) {
     const options: Option[] = [];
     const hostRuns = (index: number, step: 1 | -1): Range[] => {
       for (let k = index + step; k >= 0 && k < row.length; k += step) {
@@ -336,7 +395,7 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
       // לְ、τοῦ 加不定式表目的：「要看」「好…存活」「去修理」
       const key = strongKey(word.strong ?? '');
       const purpose = (key === 'H9005' || (morph.cls === 'article' && morph.genitive)) && info.get(row[index + 1]?.id ?? '')?.infinitive ? PURPOSE : [];
-      const tiers = [variants(glossCandidates(word.glossZh)), variants([...(FUNCTION_WORDS[key] ?? []), ...purpose]), pronounCandidates(morph)];
+      const tiers = [variants(glossCandidates(word.glossZh)), variants([...(FUNCTION_WORDS[key] ?? []), ...purpose]), pronounCandidates(morph), TOPIC_WORDS[key] ?? [], late ? LATE_WORDS[key] ?? [] : []];
       if (tiers.every((items) => items.length === 0)) return;
       // 介词、冠词、否定、关系词、宾格标记、疑问词挂后面的词；代词词尾、表方向的 ה 挂前面的词；连词、叹词与其余的两边都算
       const proclitic = ['prep', 'article', 'neg', 'rel', 'object', 'interrog'].includes(morph.cls);
@@ -356,9 +415,13 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
         for (const candidate of candidates) {
           const head = candidate.split('…')[0];
           if (!head) continue;
+          if (/时候?$/.test(candidate) && !canBeWhen(key, index, tier === 0)) continue;
           for (let at = plain.indexOf(head); at >= 0; at = plain.indexOf(head, at + 1)) {
             const ranges = partRanges(plain, candidate, at);
             if (!ranges) continue;
+            // 「就」作「关于」讲时归介词等，不归连词；TOPIC_WORDS 的译法只用在这种「就」上
+            const topical = isTopical(at);
+            if (topical ? morph.cls === 'conj' : tier === TOPIC_TIER) continue;
             // 被隔开的候选一般跨不过 12 个字；疑问的「难道…吗」「岂…吗」首尾呼应，只要在同一句里（中间没有句号、问号、叹号）
             const spanText = plain.slice(ranges[0][0], ranges.at(-1)![0]);
             if (morph.cls === 'interrog' ? /[。？！?!]/.test(spanText) : ranges.at(-1)![1] - ranges[0][0] > candidate.length + 12) continue;
@@ -368,7 +431,7 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
             // 句首的连词、叹词（וַ、כִּי、הִנֵּה、καί）常挂在中文句末的动词上，离得远：小句开头也算挨着；
             // 疑问的 הֲ 对句末的「吗」「呢」；关系词的「的」在从句末，接着先行词或在小句末
             // 行首的副词（אוּלַי「假如」）也算
-            const anywhere = ((['conj', 'interj', 'interrog'].includes(morph.cls) || (morph.cls === 'other' && index === 0)) && clauseStarts.has(ranges[0][0]))
+            const anywhere = topical || ((['conj', 'interj', 'interrog'].includes(morph.cls) || (morph.cls === 'other' && index === 0)) && clauseStarts.has(ranges[0][0]))
               || (morph.cls === 'interrog' && clauseEnds.has(end))
               || (morph.cls === 'rel' && (clauseEnds.has(end) || antecedent.some(([a]) => a === end)));
             // 形容词译文后面、又接着本句名词的「的」是形容词的定语标记（徒 13:7a「聪明的省长」），不是关系词的；属格的「的」另算
@@ -376,11 +439,14 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
               && row.some((item) => info.get(item.id)!.cls === 'adj' && !info.get(item.id)!.genitive && w[end - 2]?.has(item.id))
               && row.some((item) => info.get(item.id)!.cls === 'noun' && w[end]?.has(item.id))) continue;
             const gap = anywhere || orphan ? 0 : gapTo(ranges, host);
+            // 介词在宾语前面：同样近时取前面的（撒上 12:7 אִתְּכֶם「对你们和…」的「对」，不是后面的「和」）；方位词本来就在后面
+            const behind = morph.cls === 'prep' && !anywhere && hostRuns(index, 1).length > 0 && ranges.length === 1 && !LOCALIZERS.includes(candidate) && !POSTPOSED.test(candidate) && host.length > 0
+              && ranges[0][0] >= Math.max(...host.map(([, b]) => b)) ? 0.5 : 0;
             // 副词在中文里的位置常与原文不同（徒 10:9a τῇ ἐπαύριον「第二天」在句首）：两个字以上的说法整行都找
             if (gap <= limit || (isAdverb(word.morph ?? '') && renderingKeyOf(candidate).length >= 2)) {
               // 叹词（הִנֵּה「看哪」）在小句开头的优先于 glossZh 给的语境义（「这里」）
               const first = morph.cls === 'interj' && clauseStarts.has(ranges[0][0]) ? -1 : tier;
-              options.push({ id: word.id, ranges, tier: first, length: candidate.length, distance: gap, order: index, text: renderingKeyOf(candidate) });
+              options.push({ id: word.id, ranges, tier: first, length: candidate.length, distance: gap + behind, order: index, text: renderingKeyOf(candidate) });
             }
           }
         }
@@ -418,7 +484,8 @@ export function completeCover(plain: string, lex: Array<Set<string>>, row: Align
       inferred.add(option.id);
       option.ranges.forEach(([a, b]) => { for (let k = a; k < b; k += 1) w[k].add(option.id); });
     }
-    if (done.size === 0) break;
+    if (late) break;
+    if (done.size === 0 || round === 3) late = true;
   }
 
   // 重叠的词放在语法字之前，后面的「了」「地」等才挨得上

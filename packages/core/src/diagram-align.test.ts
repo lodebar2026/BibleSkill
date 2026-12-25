@@ -272,6 +272,56 @@ test('补全：副词没有 rendering，两个字以上的说法整行找；只�
   assert.equal(show('立刻好像有鳞片掉下来', wordCover({ renderings: [{ tokens: 'n2', zh: '掉下来' }] }, '立刻好像有鳞片掉下来', row3, row3)), '[立刻=n1]好像有鳞片[掉下来=n2]');
 });
 
+test('补全：「就」作「关于」讲（在小句开头，后接名词、代词）归介词、关系词、宾格标记，不归连词；接谓语的「就」仍归连词', () => {
+  // 徒 19:8c διαλεγόμενος καὶ πείθων [τὰ] περὶ τῆς βασιλείας τοῦ θεοῦ
+  const row = [
+    word('n1', 'V-PNP-NSM', 'G1256', '辩论'), word('n2', 'CONJ', 'G2532', '并'), word('n3', 'V-PAP-NSM', 'G3982', '劝导'), word('n4', 'T-APN', 'G3588'),
+    word('n5', 'PREP', 'G4012', '有关'), word('n6', 'T-GSF', 'G3588'), word('n7', 'N-GSF', 'G0932', '国'), word('n8', 'T-GSM', 'G3588'), word('n9', 'N-GSM-T', 'G2316', '神'),
+  ];
+  const plain = '就神的国的事讲论、劝导人。';
+  const renderings = [{ tokens: 'n9', zh: '神' }, { tokens: 'n7', zh: '国' }, { tokens: 'n1', zh: '讲论' }, { tokens: 'n3', zh: '劝导' }];
+  const cells = wordCover({ renderings }, plain, row, row);
+  assert.equal(cells[0].w, 'n5');
+  assert.ok(cells.every((cell) => !cell.w.split(' ').includes('n2')));
+
+  // 徒 22:15 ὧν ἑώρακας καὶ ἤκουσας
+  const row2 = [word('n1', 'CONJ', 'G3754', '因为'), word('n2', 'R-GPN', 'G3739', '所~的'), word('n3', 'V-RAI-2S', 'G3708', '看见'), word('n4', 'CONJ', 'G2532'), word('n5', 'V-AAI-2S', 'G0191', '听见')];
+  const plain2 = '因为就你所看见、所听见的，';
+  const cells2 = wordCover({ renderings: [{ tokens: 'n3', zh: '看见' }, { tokens: 'n5', zh: '听见' }] }, plain2, row2, row2);
+  assert.equal(cells2[2].w, 'n2');
+  assert.equal(cells2[4].w, 'n2');
+
+  // 撒上 12:7：宾格标记 אֵת 带出争讼的事由，离它后面的词远也算
+  const row3 = [word('o1', 'HC', 'H9002'), word('o2', 'HVNc1cs', 'H8199'), word('o3', 'HTo', 'H0853'), word('o4', 'HNcfpc', 'H6666'), word('o5', 'HNpt', 'H3068')];
+  const plain3 = '就耶和华所做的一切公义的事，争讼。';
+  const cells3 = wordCover({ renderings: [{ tokens: 'o2', zh: '争讼' }, { tokens: 'o4', zh: '公义的事' }, { tokens: 'o5', zh: '耶和华' }] }, plain3, row3, row3);
+  assert.equal(cells3[0].w, 'o3');
+
+  // 接谓语的「就」是连词，περί 在场也不抢
+  const row4 = [word('n1', 'CONJ', 'G2532', '并'), word('n2', 'V-IAI-3S', 'G2980', '讲'), word('n3', 'PREP', 'G4012', '有关'), word('n4', 'N-GSF', 'G0932', '国')];
+  assert.equal(wordCover({ renderings: [{ tokens: 'n2', zh: '讲' }, { tokens: 'n4', zh: '国' }] }, '就讲国的事', row4, row4)[0].w, 'n1');
+  // 名词译成状语（可 4:33 φωνῇ μεγάλῃ「大声」）也是谓语的一部分
+  const row5 = [word('n1', 'CONJ', 'G2532', '并'), word('n2', 'V-AAI-3S', 'G2896', '喊叫'), word('n3', 'N-DSF', 'G5456', '声'), word('n4', 'A-DSF', 'G3173', '大')];
+  assert.equal(wordCover({ renderings: [{ tokens: 'n2', zh: '喊叫' }, { tokens: 'n3-n4', zh: '大声' }] }, '就大声喊叫：', row5, row5)[0].w, 'n1');
+});
+
+test('补全：语境简义没有的常见译法（μή「绝」、ἀμήν「阿们」、מָה「什么」）；「时候」「事」不抢别的词', () => {
+  const covered = (plain: string, row: ReturnType<typeof word>[], renderings: Array<{ tokens: string; zh: string }>) => show(plain, wordCover({ renderings }, plain, row, row));
+  // 约 3:11a ἀμὴν ἀμὴν λέγω σοι
+  assert.ok(covered('阿们，阿们，我对你说：', [word('n1', 'INJ-HEB', 'G0281', '实在'), word('n2', 'INJ-HEB', 'G0281', '实在'), word('n3', 'V-PAI-1S', 'G3004'), word('n4', 'P-2DS', 'G4771', '你')], [{ tokens: 'n3', zh: '说' }]).startsWith('[阿们=n1]，[阿们=n2]，'));
+  // 路 6:37 οὐ μὴ κριθῆτε
+  assert.ok(covered('绝不会相信', [word('n1', 'PRT-N', 'G3756', '不'), word('n2', 'PRT-N', 'G3361', ''), word('n3', 'V-AAS-2P', 'G4100')], [{ tokens: 'n3', zh: '相信' }]).startsWith('[绝=n2][不=n1]'));
+  // 何 6:4 מָה אֶעֱשֶׂה
+  assert.equal(covered('做什么', [word('o1', 'HPi', 'H4100', '怎样'), word('o2', 'HVqi1cs', 'H6213')], [{ tokens: 'o2', zh: '做' }]), '[做=o2][什么=o1]');
+  // 可 12:35 διδάσκων ἐν τῷ ἱερῷ：ἐν 是处所
+  assert.ok(covered('在圣殿里教导的时候', [word('n1', 'V-PAP-NSM', 'G1321'), word('n2', 'PREP', 'G1722', '在~里'), word('n3', 'T-DSN', 'G3588'), word('n4', 'N-DSN', 'G2411')], [{ tokens: 'n1', zh: '教导' }, { tokens: 'n4', zh: '圣殿' }]).startsWith('[在=n2][圣殿=n4][里=n2][教导=n1'));
+  // 路 8:40 ἐν τῷ ὑποστρέφειν
+  assert.ok(covered('回来的时候', [word('n1', 'PREP', 'G1722', ''), word('n2', 'T-DSN', 'G3588'), word('n3', 'V-PAN', 'G5290')], [{ tokens: 'n3', zh: '回来' }]).endsWith('时候=n1]'));
+  // 可 5:27 τὰ περὶ τοῦ Ἰησοῦ；路 22:49 οἱ περὶ αὐτὸν τὸ ἐσόμενον：περί 是「周围」
+  assert.equal(covered('耶稣的事', [word('n1', 'PREP', 'G4012', '关于'), word('n2', 'N-GSM-P', 'G2424')], [{ tokens: 'n2', zh: '耶稣' }]), '[耶稣=n2]{的<n2}[事=n1]');
+  assert.ok(covered('在他周围的人看见将要发生的事', [word('n1', 'T-NPM', 'G3588'), word('n2', 'PREP', 'G4012', '周围'), word('n3', 'P-ASM', 'G0846', '他'), word('n4', 'T-ASN', 'G3588'), word('n5', 'V-FDP-ASN', 'G1510'), word('n6', 'V-2AAP-NPM', 'G3708')], [{ tokens: 'n5', zh: '发生' }, { tokens: 'n6', zh: '看见' }]).includes('[周围=n2]'));
+});
+
 test('rowWords：合译可以延到下一节开头的子句（徒 15:17c–18a），首句一行含两节的词', () => {
   const words = [{ id: 'n44015017023' }, { id: 'n44015017025' }, { id: 'n44015018001' }];
   const clause = (id: string, first: string, last: string) => ({ id, firstWordId: first, lastWordId: last }) as ClauseEntity;

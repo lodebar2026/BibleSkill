@@ -25,7 +25,7 @@ import { setupTabs } from './tabs.js';
 import { setupSettings } from './settings.js';
 import { setupTheme } from './theme.js';
 import { setupViewMode } from './view-mode.js';
-import { setupReadColumns } from './read-cols.js';
+import { setupReadColumns } from '@bs/diagram/client';
 import { setupReadVersion } from './read-version.js';
 import { setupQuote } from './quote.js';
 
@@ -120,7 +120,7 @@ async function setup(): Promise<void> {
   setupSettings();
   setupPanes();
   setupViewMode();
-  setupReadColumns();
+  setupReadColumns($('#stage'), () => state.range ?? '');
   setupReadVersion();
   setupQuote();
   setupTabs();

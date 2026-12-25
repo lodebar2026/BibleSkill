@@ -3,7 +3,7 @@
  */
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { chapterFromBcv, listBooks, type ClauseEntity, type ClauseText } from '@bs/core';
+import { bookAbbr, chapterFromBcv, listBooks, type ClauseEntity, type ClauseText } from '@bs/core';
 import type { Workspace } from './workspace.js';
 
 export type ChapterStatus = {
@@ -67,15 +67,10 @@ export async function scanLibrary(ws: Workspace): Promise<BookStatus[]> {
   return books;
 }
 
-/** 中文简称：names 里紧跟简体全名的那一项（创、撒上、约一…）。 */
-function abbrOf(book: { name: string; names: string[] }): string {
-  return book.names[book.names.indexOf(book.name) + 1] ?? book.name;
-}
-
 /** 全部书卷：简称与章数（库里没有的卷章数为 0），给顶栏书卷菜单。 */
 export function allBooks(ws: Workspace) {
   return listBooks().map((book) => {
     const last = ws.deps.db.lastVerseOfBook(book.id);
-    return { bookId: book.id, bookName: book.name, abbr: abbrOf(book), isOT: book.id <= 39, chapters: last ? chapterFromBcv(last) : 0 };
+    return { bookId: book.id, bookName: book.name, abbr: bookAbbr(book), isOT: book.id <= 39, chapters: last ? chapterFromBcv(last) : 0 };
   });
 }

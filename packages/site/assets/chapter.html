@@ -1,11 +1,6 @@
-<div class="chapter-head">
-  <p class="muted"><a href="../">{{book}}</a></p>
-  <h1>{{book}} 第 {{chapter}} 章</h1>
-  <p><span class="state {{state}}" data-review="{{state}}">{{stateLabel}}</span> <span class="muted">第 {{version}} 版 · {{date}}{{pending}}</span></p>
-</div>
-<div class="bar" id="bar" hidden>
-  <span class="seg" role="group" aria-label="模式"><button type="button" data-mode="read">对照阅读</button><button type="button" data-mode="diagram">结构图</button></span>
-  <span class="seg" id="layouts" role="group" aria-label="排版"><button type="button" data-layout="rows">逐节</button><button type="button" data-layout="cols">两栏</button><button type="button" data-layout="zh">只看译文</button></span>
+<div class="chapter-meta">
+  <h1 class="sr-only">{{book}} 第 {{chapter}} 章</h1>
+  <span class="state {{state}}" data-review="{{state}}">{{stateLabel}}</span> <span>第 {{version}} 版 · {{date}}{{pending}}</span>
 </div>
 <div id="reader" class="bs-diagram{{testament}}">
   <main>
@@ -14,5 +9,4 @@
     </div></section>
   </main>
 </div>
-<nav class="pager">{{{previous}}}{{{next}}}</nav>
 <div id="feedback" data-feedback="none" data-chapter="{{slug}}/{{chapter}}" data-version="{{version}}" hidden></div>

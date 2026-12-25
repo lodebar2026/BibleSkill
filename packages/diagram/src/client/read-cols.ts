@@ -3,10 +3,9 @@
  * 中间的虚线可以拖动改宽度（这一范围里一直用拖出来的比例，换范围后回到自动），双击恢复自动。
  *
  * 算法：栏越宽越矮，「原文高 − 译文高」随原文栏占比单调递减，在 [MIN, MAX] 里二分找差值变号处。
+ * app 与公开网站共用；样式在 apps/studio/web/styles/view-mode.css。
  * 量高度时临时让两栏按内容定高（.measuring），平时两栏拉成一样高，虚线从头画到尾。
  */
-import { $ } from './dom.js';
-import { state } from './state.js';
 
 const MIN = 0.25;
 const MAX = 0.75;
@@ -15,11 +14,12 @@ const DRAG_MIN = 0.15;
 const DRAG_MAX = 0.85;
 
 let manual: { range: string; ratio: number } | null = null;
+let currentRange: () => string = () => '';
 let lastWidth = 0;
 
 const active = () => document.body.matches('.mode-read.read-cols');
 const parts = () => {
-  const card = document.querySelector<HTMLElement>('#diagram #textCard');
+  const card = document.querySelector<HTMLElement>('#textCard');
   const text = card?.querySelector<HTMLElement>('#text');
   const trans = card?.querySelector<HTMLElement>('#trans');
   return card && text && trans ? { card, text, trans } : null;
@@ -63,7 +63,7 @@ export function fitColumns(): void {
   if (!found || !active()) return;
   const { card, text, trans } = found;
   lastWidth = card.clientWidth;
-  setRatio(card, manual && manual.range === state.range ? manual.ratio : autoRatio(card, text, trans));
+  setRatio(card, manual && manual.range === currentRange() ? manual.ratio : autoRatio(card, text, trans));
   placeSplit(card, text);
 }
 
@@ -80,7 +80,7 @@ function bindDrag(split: HTMLElement): void {
       const left = text.getBoundingClientRect().left;
       const width = trans.getBoundingClientRect().right - left - gap;
       const ratio = Math.min(DRAG_MAX, Math.max(DRAG_MIN, (e.clientX - left - gap / 2) / width));
-      manual = { range: state.range ?? '', ratio };
+      manual = { range: currentRange(), ratio };
       setRatio(card, ratio);
       placeSplit(card, text);
     };
@@ -100,7 +100,9 @@ function bindDrag(split: HTMLElement): void {
   });
 }
 
-export function setupReadColumns(): void {
+/** stage：看它的宽度变化；range：现在看的范围（拖出来的比例只管这一范围）。 */
+export function setupReadColumns(stage: HTMLElement, range: () => string): void {
+  currentRange = range;
   // 挂好图（换范围、数据变了重挂）、切到左右排版时重新定宽；字体载入后高度会变，再算一次
   addEventListener('bs:diagram-mounted', fitColumns);
   addEventListener('bs:view', () => requestAnimationFrame(fitColumns));
@@ -112,5 +114,5 @@ export function setupReadColumns(): void {
     if (!card || card.clientWidth === lastWidth) return;
     clearTimeout(timer);
     timer = window.setTimeout(fitColumns, 120);
-  }).observe($('#stage'));
+  }).observe(stage);
 }

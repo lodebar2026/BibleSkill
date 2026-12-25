@@ -1,50 +1,17 @@
-[hidden] { display: none !important; }
-:root {
-  --bg: #f6f7f9; --panel: #ffffff; --line: #dde1e6; --text: #1f2328; --muted: #6b737c; --accent: #2f6fde; --accent-bg: #e8f0fd;
-  --ok: #2e7d4f; --warn: #b26a00; --err: #c0392b; --ins: #e3f4e8; --del: #fbe6e3;
-  --pick-bg: #fff3d6; --pick-fg: #6b4a00; --pick-line: #f0d58a;
-  --o-font: "SBL BibLit", "SBL Greek", "SBL Hebrew", "Times New Roman", serif;
-  /* 等宽字（代码、工具行）：两希字符同样先用 SBL（BS Greek / BS Hebrew 只覆盖两希字符，拉丁字母仍是等宽） */
-  --mono-font: "BS Greek", "BS Hebrew", ui-monospace, Menlo, monospace;
-  color-scheme: light;
-}
-/* 黑夜模式：顶栏按钮（theme.ts）给 <html> 设 data-theme；还没设上时（脚本未跑）跟随系统 */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --bg: #16181c; --panel: #1e2126; --line: #343a42; --text: #e6e8eb; --muted: #9aa1a9; --accent: #6ea0f5; --accent-bg: #263449; --ins: #1f3a29; --del: #43231f; --pick-bg: #3d3216; --pick-fg: #f3dca0; --pick-line: #6b5524; color-scheme: dark; }
-}
-:root[data-theme="dark"] { --bg: #16181c; --panel: #1e2126; --line: #343a42; --text: #e6e8eb; --muted: #9aa1a9; --accent: #6ea0f5; --accent-bg: #263449; --ins: #1f3a29; --del: #43231f; --pick-bg: #3d3216; --pick-fg: #f3dca0; --pick-line: #6b5524; color-scheme: dark; }
-* { box-sizing: border-box; }
 /* 正文里的希腊文、希伯来文用 SBL 字体：只覆盖两希字符的两个字体排在最前面（src/fonts.ts 给 iframe 用的是同一份） */
 @font-face { font-family: "BS Greek"; src: local("SBL Greek"), local("SBLGreek"), local("SBL BibLit"), local("SBLBibLit"); unicode-range: U+0300-036F, U+0370-03FF, U+1F00-1FFF; size-adjust: 110%; }
 @font-face { font-family: "BS Hebrew"; src: local("SBL Hebrew"), local("SBLHebrew"), local("SBL BibLit"), local("SBLBibLit"); unicode-range: U+0590-05FF, U+FB1D-FB4F; size-adjust: 115%; }
 html, body { margin: 0; height: 100%; }
 body { font: 14px/1.5 "BS Greek", "BS Hebrew", -apple-system, "PingFang SC", "Hiragino Sans GB", system-ui, sans-serif; background: var(--bg); color: var(--text); display: flex; flex-direction: column; }
-button:where(:not(.bs-diagram *)), input:where(:not(.bs-diagram *)), select:where(:not(.bs-diagram *)), textarea:where(:not(.bs-diagram *)) { font: inherit; color: inherit; }
-button:where(:not(.bs-diagram *)) { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
-button:hover:where(:not(.bs-diagram *)) { border-color: var(--accent); }
-button:disabled:where(:not(.bs-diagram *)) { opacity: .5; cursor: default; }
-button.primary:where(:not(.bs-diagram *)) { background: var(--accent); border-color: var(--accent); color: #fff; }
-button.ghost:where(:not(.bs-diagram *)) { border-color: transparent; background: none; font-weight: 600; }
-button.link:where(:not(.bs-diagram *)) { border: none; background: none; padding: 0; color: var(--accent); }
 input:where(:not(.bs-diagram *)), select:where(:not(.bs-diagram *)), textarea:where(:not(.bs-diagram *)) { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
 textarea:where(:not(.bs-diagram *)) { width: 100%; resize: vertical; }
 code:where(:not(.bs-diagram *)) { font-family: var(--mono-font); font-size: 12px; background: var(--accent-bg); padding: 0 3px; border-radius: 3px; }
-.muted:where(:not(.bs-diagram *)) { color: var(--muted); }
 .small:where(:not(.bs-diagram *)) { font-size: 12px; }
 .error:where(:not(.bs-diagram *)) { color: var(--err); }
 .o:where(:not(.bs-diagram *)) { font-family: var(--o-font); font-size: 1.1em; }
 .spacer:where(:not(.bs-diagram *)) { flex: 1; }
 .row:where(:not(.bs-diagram *)) { display: flex; align-items: center; gap: 6px; }
 
-/* 顶栏三栏：书卷章、模式切换、译读一组居中，两边等宽；右边是排版切换、黑夜模式、设置、面板 */
-#top { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
-.top-center, .top-side { display: flex; align-items: center; gap: 10px; }
-.top-right { justify-content: flex-end; }
-/* 顶栏图标按钮（黑夜模式切换） */
-#top .icon-btn { width: 30px; height: 30px; padding: 0; flex-shrink: 0; display: grid; place-items: center; color: var(--muted); transition: background .2s, color .2s; }
-#top .icon-btn:hover { background: var(--accent-bg); color: var(--text); border-color: var(--line); }
-#top .icon-btn svg { transition: transform .3s; }
-#top .icon-btn:not(#sideToggle):hover svg { transform: rotate(-15deg); }
 /* 右侧面板开关：左右两栏的图示，面板展开时右栏涂满 */
 #sideToggle .pane-fill { opacity: 0; transition: opacity .15s; }
 #sideToggle[aria-pressed="true"] .pane-fill { opacity: .45; }

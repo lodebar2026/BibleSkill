@@ -5,6 +5,7 @@ import path from 'node:path';
 import { after, test } from 'node:test';
 import { buildSite } from './build.js';
 import { checkSite, parseData } from './check.js';
+import type { CatalogBook } from './catalog.js';
 import { chapterFile, createSite, writeTexts } from './fixture.js';
 import { fill } from './html.js';
 import { nextVersions } from './versions.js';
@@ -32,6 +33,12 @@ test('生成整站：标题取大纲、敏感译注不出、没有脚本也有�
   assert.match(read('lexicon/stepbible/h19.js'), /to praise/);
   assert.match(read('psalms/index.html'), /万国颂赞/);
   assert.match(read('changelog/index.html'), /首次发布/);
+  // 选章目录：公开的章是链接，没公开的不能点；前后没有公开的章时箭头不能点
+  assert.match(read('psalms/index.html'), /<span class="rpp-ch todo"[^>]*>116<\/span><a class="rpp-ch half" href="117\/"/);
+  assert.match(html, /<button type="button" id="refPrev"[^>]*disabled>/);
+  assert.match(html, /id="refBook">诗篇<\/span><span id="refChapter">117</);
+  const catalog = JSON.parse(/^window\.BS_BOOKS=(.*);\n$/s.exec(read('assets/books.js'))![1]) as CatalogBook[];
+  assert.deepEqual(catalog, [{ slug: 'psalms', name: '诗篇', abbr: '诗', ot: true, chapters: 117, open: { 117: { state: 'half', label: 'AI 译稿，未经人工审校' } } }]);
   assert.deepEqual((await buildSite(site, '2026-01-02')).written, []);
   assert.deepEqual((await checkSite(site, false)).errors, []);
 });

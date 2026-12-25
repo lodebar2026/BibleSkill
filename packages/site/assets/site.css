@@ -1,78 +1,83 @@
-/* 公开网站的页面样式；经文与结构图本身的样式在 diagram.css（限定在 .bs-diagram 里）。 */
+/*
+ * 公开网站的页面样式。顶栏、选章、阅读两种模式、设置面板直接用 app 的样式文件（构建时并进来），这里只写网站多出来的：
+ * 站内字体、链接、首页等文字页、审校状态、手机宽度。经文与结构图本身的样式在 diagram.css（限定在 .bs-diagram 里）。
+ */
+@import "../../../apps/studio/web/styles/shell.css";
+@import "../../../apps/studio/web/styles/ref-picker.css";
+@import "../../../apps/studio/web/styles/view-mode.css";
+@import "../../../apps/studio/web/styles/settings.css";
+
 /* 读者本机装了就用本机的；没装的先用系统字体显示，下载完再换上。字体文件原样提供，未裁剪、未转换 */
 @font-face { font-family: "SBL BibLit"; src: local("SBL BibLit"), local("SBLBibLit"), url("../fonts/SBL_BLit.ttf") format("truetype"); font-display: swap; unicode-range: U+0300-036F, U+0370-03FF, U+1F00-1FFF, U+2019, U+0590-05FF, U+FB1D-FB4F; }
 
-:root { --bg: #f6f7f9; --panel: #fff; --ink: #1f2328; --muted: #656d76; --line: #d8dde3; --soft: #eef1f4; --accent: #2f6fde; --ok: #15803d; --warn: #b45309; color-scheme: light; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --bg: #16181c; --panel: #1e2126; --ink: #e6e8eb; --muted: #9aa1a9; --line: #343a42; --soft: #262a30; --accent: #6ea0f5; --ok: #4ade80; --warn: #fbbf24; color-scheme: dark; }
-}
-:root[data-theme="dark"] { --bg: #16181c; --panel: #1e2126; --ink: #e6e8eb; --muted: #9aa1a9; --line: #343a42; --soft: #262a30; --accent: #6ea0f5; --ok: #4ade80; --warn: #fbbf24; color-scheme: dark; }
-
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.75 -apple-system, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif; }
-a { color: var(--accent); text-underline-offset: 3px; }
-button { font: inherit; color: inherit; cursor: pointer; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 -apple-system, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif; }
+a:where(:not(.bs-diagram *)) { color: var(--accent); text-underline-offset: 3px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); font-size: 14px; }
-.top a { text-decoration: none; }
-.top .home { font-weight: 600; color: var(--ink); }
-.top .space { flex: 1; }
-.top button { border: 1px solid var(--line); border-radius: 6px; background: var(--soft); padding: 1px 10px; }
-.page { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
-h1 { font-size: 26px; line-height: 1.4; margin: 0 0 8px; }
-.page h2 { font-size: 19px; margin: 32px 0 8px; }
-.muted { color: var(--muted); font-size: 14px; }
-.foot { border-top: 1px solid var(--line); padding: 18px 16px 32px; color: var(--muted); font-size: 13px; text-align: center; }
+/* 顶栏：整页滚动时停在顶上（结构图的词卡 z-index 30，弹出层要在它上面） */
+#top { position: sticky; top: 0; z-index: 35; }
+.top-left { gap: 14px; min-width: 0; white-space: nowrap; }
+.top-left a { color: var(--muted); font-size: 12px; text-decoration: none; }
+.top-left a:hover { color: var(--accent); }
+.top-left .site-name { color: var(--text); font-size: 14px; font-weight: 600; }
+.ref-picker a { text-decoration: none; }
+.ref-picker > button:disabled { cursor: default; }
+.settings-pop { font-size: 13px; }
 
-/* 审校状态：文字说明为主，颜色只作辅助 */
-.state { display: inline-block; border: 1px solid currentColor; border-radius: 999px; padding: 0 10px; font-size: 13px; line-height: 1.7; color: var(--muted); }
-.state.reviewed { color: var(--ok); }
-.state.changed { color: var(--warn); }
+/* 章号网格：弹出层里、首页与书卷页（.rpp-inline）里已公开的章是链接 */
+:is(a, span).rpp-ch { display: grid; place-items: center; border: 1px solid var(--line); background: var(--panel); text-decoration: none; }
+.rpp-inline { grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); }
 
-.chapters { list-style: none; margin: 0; padding: 0; }
-.chapters li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
-.chapters li a { font-size: 17px; }
+/* 文字页 */
+.page { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; font-size: 15px; line-height: 1.75; }
+.page h1 { font-size: 24px; line-height: 1.4; margin: 0 0 12px; }
+.page h2 { font-size: 18px; margin: 28px 0 10px; }
+.page h2 a { color: inherit; text-decoration: none; }
+.page h2 a:hover { color: var(--accent); }
+.page .muted { font-size: 13px; }
 .unit { margin: 0 0 14px; }
 .unit strong { display: block; }
-.log { width: 100%; border-collapse: collapse; font-size: 15px; }
+.log { width: 100%; border-collapse: collapse; font-size: 14px; }
 .log th, .log td { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line); }
+.foot { padding: 14px 16px 28px; color: var(--muted); font-size: 12px; text-align: center; }
 
-/* 章页 */
-.chapter-head { max-width: 1400px; margin: 0 auto; padding: 20px 16px 8px; }
-.chapter-head p { margin: 4px 0; }
-.bar { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 8px 14px; padding: 8px 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
-.bar[hidden], .seg[hidden] { display: none; }
-.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; background: var(--panel); }
-.seg button { border: 0; padding: 4px 13px; background: none; color: var(--muted); font-size: 14px; }
-.seg button + button { border-left: 1px solid var(--line); }
-.seg button[aria-pressed="true"] { background: var(--soft); color: var(--accent); font-weight: 600; }
-@media (max-width: 899px) { .seg [data-layout="cols"] { display: none; } }
-.pager { display: flex; justify-content: space-between; gap: 16px; max-width: 980px; margin: 0 auto; padding: 0 16px 24px; }
-
-#reader main { padding-top: 12px; }
-#reader > main > #textCard > h2 { display: none; }
-body.mode-read #diagramCard, body.mode-diagram #textCard { display: none; }
-body.mode-read #textCard { --o-size: 22px; --zh-size: 20px; --line-height: 36px; }
-body.mode-read .ot #textCard { --o-size: 26px; --line-height: 42px; }
-#reader #textCard .text-line { font-size: var(--o-size); line-height: var(--line-height); }
-#reader #textCard .trans { font-size: var(--zh-size); line-height: var(--line-height); }
-#reader #textCard .vn { font-size: 12px; line-height: 0; }
+/* 章页：经文卡片上面一行小字写审校状态与版本；以文字说明为主，颜色只作辅助 */
+.chapter-meta { max-width: 1400px; margin: 0 auto; padding: 10px 16px 8px; color: var(--muted); font-size: 12px; }
+body.mode-read:is(.read-rows, .read-zh) .chapter-meta { max-width: 1012px; }
+.state { display: inline-block; margin-right: 6px; border: 1px solid currentColor; border-radius: 999px; padding: 0 8px; }
+.state.reviewed { color: var(--ok); }
+.state.unreviewed, .state.changed { color: var(--warn); }
+#reader .vrow { cursor: auto; }  /* app 里点一节是选中子句，网站没有这个操作 */
+#reader #trans .para { cursor: auto !important; }
 #reader #textCard .vn[data-bcv] { cursor: pointer; }
-#reader #rows .vzh.trans { margin-top: 4px; }
 
-body.read-rows #textCard, body.read-zh #textCard { max-width: 980px; margin-inline: auto; }
-body.read-rows #reader :is(#text, #trans) { display: none; }
-body.read-rows #reader #rows { display: block; }
-body.read-zh #reader #text { display: none; }
-body.read-zh #reader #trans { margin-top: 0; padding-top: 0; border-top: 0; }
-body.read-zh #textCard { max-width: 760px; }
-body.mode-read.read-cols #textCard { display: grid; grid-template-columns: var(--cols, minmax(0, 1fr) minmax(0, 1fr)); column-gap: 40px; }
-body.mode-read.read-cols #textCard.measuring { align-items: start; }
-body.read-cols #reader #trans { margin-top: 0; padding-top: 0; border-top: 0; }
-@media (max-width: 600px) {
-  body.mode-read #textCard { --zh-size: 19px; --line-height: 34px; }
+/* 只看译文 */
+body.mode-read.read-zh #textCard { max-width: 980px; margin-inline: auto; }
+body.mode-read.read-zh #text { display: none; }
+body.mode-read.read-zh #trans { margin-top: 0; padding-top: 0; border-top: 0; }
+
+/* 窄屏：不提供左右两栏（view-mode.ts 同一宽度） */
+@media (max-width: 899px) { #layoutSwitch [data-layout="cols"] { display: none; } }
+/* 顶栏放不下三栏时分两行：站名与图标在上，选章与模式切换在下 */
+@media (max-width: 960px) {
+  #top { display: flex; flex-wrap: wrap; gap: 6px 10px; }
+  .top-left { flex: 1; }
+  .top-center { order: 1; width: 100%; justify-content: center; }
+}
+@media (max-width: 640px) {
+  .ref-picker { position: static; }
+  .ref-pop { left: 8px; right: 8px; width: auto; max-width: none; top: 100%; }
+  .rpp-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); height: min(70vh, 440px); }
+  .rpp-books { grid-template-columns: repeat(3, 1fr); }
+  .rpp-chapters { padding: 12px 10px; }
+  .rpp-chapters .rpp-ch-grid { grid-template-columns: repeat(4, 1fr); }
+  .rpp-chapters .rpp-legend { flex-direction: column; gap: 4px; }
+  .top-left { gap: 10px; }
+  .seg button { padding-inline: 9px; }
+  #refBtn { padding: 0 9px; }
+  body.mode-read #textCard { --zh-size: 19px; --line: 34px; }
   #reader main { padding-inline: 6px; }
   #reader section.card { padding: 12px; }
 }
-@media print { .top, .bar, .pager, .foot { display: none; } }
+@media print { #top, .foot { display: none; } }

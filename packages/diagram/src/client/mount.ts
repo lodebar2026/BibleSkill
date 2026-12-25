@@ -17,6 +17,9 @@ import { setupToolbar } from './toolbar.js';
 import { cancelRedraw, redraw } from './wires/draw.js';
 import { resetTrunks } from './wires/routes.js';
 
+export { moveDiagramOptions } from './options.js';
+export { fitColumns, setupReadColumns } from './read-cols.js';
+
 /**
  * public：公开网站，不显示页头、本机命令和空的「详情」；loadLexicon：数据里不带词典，点开时按 Strong 取，并写明来源与许可。
  * 两项不给时照常（编辑器、静态图）。

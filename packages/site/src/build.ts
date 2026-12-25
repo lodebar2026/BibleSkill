@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { contentHash, chapterFromBcv, bcvOfTokenId, type PublishConfig, PublishFile } from '@bs/core';
 import { DIAGRAM_ASSETS } from '@bs/diagram';
+import { buildCatalog, catalogScript, chapterGrid, LEGEND } from './catalog.js';
 import { fontLicense } from './font.js';
 import { asset, esc, fill } from './html.js';
 import { lexiconFiles } from './lexicon.js';
@@ -18,6 +19,10 @@ export const FONT_LICENSE = 'fonts/SBL-BibLit-LICENSE.txt';
 const client = (name: string) => readFile(new URL(`./client/${name}`, import.meta.url), 'utf8');
 const short = (content: string) => createHash('sha256').update(content).digest('hex').slice(0, 8);
 const key = (chapter: SiteChapter) => `${chapter.slug}/${chapter.chapter}`;
+/** 上一章、下一章的箭头，与 app 顶栏的相同。 */
+const arrow = (d: string) => `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const PREVIOUS = arrow('M15 5l-7 7 7 7');
+const NEXT = arrow('M9 5l7 7-7 7');
 const link = (url: string, text: string) => `<a href="${esc(url)}">${esc(text)}</a>`;
 
 /** 许可一句：填了链接就带链接；没定时照实写。 */
@@ -41,41 +46,52 @@ export async function siteFiles(books: SiteBook[], versions: Versions, config: P
   files.set(FONT, font).set(FONT_LICENSE, fontLicense(font));
   for (const [name, content] of lexiconFiles(options.db)) files.set(name, content);
 
+  const catalog = buildCatalog(books, options.db);
+  const booksJs = catalogScript(catalog);
+  files.set('assets/books.js', booksJs);
+
   const layout = asset('layout.html');
-  const page = (file: string, title: string, content: string, extra: { description?: string; chapter?: string } = {}) => {
+  const page = (file: string, title: string, content: string, extra: { description?: string; data?: string; book?: SiteBook; chapter?: SiteChapter } = {}) => {
     const depth = file.split('/').length - 1;
     const root = depth === 0 ? './' : '../'.repeat(depth);
     const style = (name: string, css: string) => `<link rel="stylesheet" href="${root}assets/${name}?v=${short(css)}">`;
+    // 上一章、下一章限本卷内，跳过没公开的（与 app 一致）；没有时是不能点的按钮
+    const near = (step: -1 | 1, id: string, label: string, icon: string) => {
+      const list = extra.book?.chapters ?? [];
+      const other = extra.chapter && (step < 0 ? list.filter((item) => item.chapter < extra.chapter!.chapter).at(-1) : list.find((item) => item.chapter > extra.chapter!.chapter));
+      return other ? `<a id="${id}" href="../${other.chapter}/" aria-label="${label}" title="${label} · ${esc(other.bookName)} ${other.chapter}">${icon}</a>`
+        : `<button type="button" id="${id}" aria-label="${label}" disabled>${icon}</button>`;
+    };
     files.set(file, fill(layout, {
+      previous: near(-1, 'refPrev', '上一章', PREVIOUS), next: near(1, 'refNext', '下一章', NEXT),
+      bookSlug: extra.book?.slug ?? '', refBook: extra.book?.bookName ?? '选择书卷', chapter: extra.chapter?.chapter ?? '', refHref: extra.chapter ? '../' : `${root}#books`,
       title, root, site: site.title, description: extra.description ?? site.title, license: license(site), content,
-      bodyClass: extra.chapter ? 'mode-read read-rows' : 'plain',
-      styles: `${extra.chapter ? `${style('diagram.css', diagramCss)}\n` : ''}${style('site.css', siteCss)}`,
-      scripts: `${extra.chapter ? `<script src="data.js?v=${extra.chapter}" defer></script>\n` : ''}<script src="${root}assets/site.js?v=${short(siteJs)}" defer></script>`,
+      bodyClass: extra.data ? 'mode-read read-rows' : 'plain',
+      styles: `${extra.data ? `${style('diagram.css', diagramCss)}\n` : ''}${style('site.css', siteCss)}`,
+      scripts: `${extra.data ? `<script src="data.js?v=${extra.data}" defer></script>\n` : ''}<script src="${root}assets/books.js?v=${short(booksJs)}" defer></script>\n<script src="${root}assets/site.js?v=${short(siteJs)}" defer></script>`,
     }));
   };
   const latest = (chapter: SiteChapter): Revision => versions[key(chapter)].at(-1)!;
-  const badge = (chapter: SiteChapter) => `<span class="state ${chapter.review.state}">${esc(chapter.review.label)}</span>`;
 
   const all = books.flatMap((book) => book.chapters);
-  all.forEach((chapter, index) => {
-    const at = (other: SiteChapter | undefined, prefix: string, suffix: string) => (other ? `<a href="../../${key(other)}/">${prefix}${esc(other.bookName)} ${other.chapter}${suffix}</a>` : '<span></span>');
+  for (const book of books) for (const chapter of book.chapters) {
     const version = latest(chapter);
     const file = `${key(chapter)}/index.html`;
     const content = fill(asset('chapter.html'), {
       book: chapter.bookName, chapter: chapter.chapter, slug: chapter.slug, state: chapter.review.state, stateLabel: chapter.review.label, version: version.version, date: version.at,
       pending: chapter.pending.length > 0 ? ` · ${chapter.pending.length} 个子句待复核` : '', testament: chapter.data.isOT ? ' ot' : '',
-      rows: readingRows(chapter.data), previous: at(all[index - 1], '← ', ''), next: at(all[index + 1], '', ' →'),
+      rows: readingRows(chapter.data),
     });
-    page(file, `${chapter.bookName} ${chapter.chapter} · ${site.title}`, content, { chapter: chapter.hash.slice(0, 8), description: `${chapter.bookName}第 ${chapter.chapter} 章：原文与中文对照、句子结构图` });
+    page(file, `${chapter.bookName} ${chapter.chapter} · ${site.title}`, content, { data: chapter.hash.slice(0, 8), book, chapter, description: `${chapter.bookName}第 ${chapter.chapter} 章：原文与中文对照、句子结构图` });
     files.set(`${key(chapter)}/data.js`, `window.BS_DATA=${JSON.stringify(chapter.data)};\n`);
-  });
-
-  for (const book of books) {
-    const chapters = book.chapters.map((chapter) => `    <li><a href="${chapter.chapter}/">第 ${chapter.chapter} 章</a>${badge(chapter)}<span class="muted">第 ${latest(chapter).version} 版 · ${latest(chapter).at}</span></li>`).join('\n');
-    page(`${book.slug}/index.html`, `${book.bookName} · ${site.title}`, fill(asset('book.html'), { book: book.bookName, chapters, units: unitsHtml(book) }));
   }
-  const bookList = books.map((book) => `<h2>${link(`${book.slug}/`, book.bookName)}</h2>\n  <ul class="chapters">\n${book.chapters.map((chapter) => `    <li><a href="${key(chapter)}/">第 ${chapter.chapter} 章</a>${badge(chapter)}</li>`).join('\n')}\n  </ul>`).join('\n  ');
-  page('index.html', site.title, fill(asset('home.html'), { site: site.title, books: bookList }));
+
+  const entry = (book: SiteBook) => catalog.find((item) => item.slug === book.slug)!;
+  for (const book of books) {
+    page(`${book.slug}/index.html`, `${book.bookName} · ${site.title}`, fill(asset('book.html'), { book: book.bookName, chapters: chapterGrid(entry(book), ''), legend: LEGEND, units: unitsHtml(book) }), { book });
+  }
+  const bookList = books.map((book) => `<h2>${link(`${book.slug}/`, book.bookName)}</h2>\n${chapterGrid(entry(book), `${book.slug}/`)}`).join('\n  ');
+  page('index.html', site.title, fill(asset('home.html'), { site: site.title, books: bookList, legend: LEGEND }));
   page('about/index.html', `关于 · ${site.title}`, fill(asset('about.html'), { ownLicense: `${license(site)}。`, contact: contact(site.contact) }));
   const log = all.flatMap((chapter) => versions[key(chapter)].map((revision) => ({ chapter, revision }))).sort((a, b) => b.revision.at.localeCompare(a.revision.at));
   page('changelog/index.html', `更新记录 · ${site.title}`, fill(asset('changelog.html'), {

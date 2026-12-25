@@ -1,8 +1,7 @@
 /**
- * 章页的两种模式：对照阅读（逐节上下 rows、左右两栏 cols、只看译文 zh）与结构图。都是给 body 换类名，由样式切换显示。
+ * 章页的两种模式：对照阅读（逐节上下 rows、左右 cols、只看译文 zh）与结构图。都是给 body 换类名，由样式切换显示。
  * 各自记着滚到哪；选择记在本机，网址里的 ?view=diagram 优先，切换时写回网址，方便分享。
  */
-import { fitColumns } from './columns.js';
 import { getPref, setPref } from './prefs.js';
 
 export type Mode = 'read' | 'diagram';
@@ -22,14 +21,14 @@ function applyLayout(): void {
   const shown = layout === 'cols' && !wide.matches ? 'rows' : layout;
   for (const item of LAYOUTS) document.body.classList.toggle(`read-${item}`, item === shown);
   for (const button of buttons('layout')) button.setAttribute('aria-pressed', String(button.dataset.layout === shown));
-  fitColumns();
+  dispatchEvent(new CustomEvent('bs:view'));  // 两栏宽度重算（@bs/diagram 的 read-cols.ts）
 }
 
 function applyMode(): void {
   document.body.classList.toggle('mode-read', mode === 'read');
   document.body.classList.toggle('mode-diagram', mode === 'diagram');
   for (const button of buttons('mode')) button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
-  document.querySelector<HTMLElement>('#layouts')!.hidden = mode !== 'read';
+  document.querySelector<HTMLElement>('#layoutSwitch')!.hidden = mode !== 'read';
 }
 
 function setMode(next: Mode): void {

@@ -262,6 +262,11 @@ export function findBookByName(name: string): BookMeta | undefined {
   return bookByName.get(normalizeBookName(name));
 }
 
+/** 中文简称：names 里紧跟简体全名的那一项（创、撒上、约一…）。 */
+export function bookAbbr(book: Pick<BookMeta, 'name' | 'names'>): string {
+  return book.names[book.names.indexOf(book.name) + 1] ?? book.name;
+}
+
 export function listBooks(): readonly BookMeta[] {
   return BOOKS;
 }

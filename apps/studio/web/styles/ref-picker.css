@@ -1,9 +1,9 @@
-/* 顶栏书卷菜单（ref-picker.ts）。 */
+/* 顶栏书卷菜单（ref-picker.ts）。公开网站也用这一份：那边上一章、下一章、各章是链接，书卷页的章号网格（.rpp-inline）样子相同。 */
 /* 上一章、「书名 章」、下一章合成一组：外面一圈边框与底色，里面用细线隔开，颜色用本页的变量。 */
 .ref-picker { position: relative; display: flex; align-items: stretch; height: 32px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 .ref-picker:has(#refBtn[aria-expanded="true"]) { border-color: var(--accent); }
-.ref-picker > button { background: none; border: 0; border-radius: 0; color: var(--muted); }
-.ref-picker > button:hover:not(:disabled) { background: var(--accent-bg); color: var(--text); }
+.ref-picker > :is(button, a) { background: none; border: 0; border-radius: 0; color: var(--muted); }
+.ref-picker > :is(button, a):hover:not(:disabled) { background: var(--accent-bg); color: var(--text); }
 .ref-picker > button:disabled { opacity: .4; }
 #refBtn { display: flex; align-items: center; gap: 8px; padding: 0 12px; color: var(--text); border-inline: 1px solid var(--line); }
 #refBook { font-size: 15px; font-weight: 600; }
@@ -34,11 +34,11 @@
 .rpp-chapters { padding: 14px 16px; overflow-y: auto; }
 .rpp-ch-title { margin-bottom: 10px; font-size: 18px; font-weight: 600; }
 .rpp-ch-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
-.ref-pop .rpp-ch { position: relative; aspect-ratio: 1; padding: 0; border-radius: 6px; font-variant-numeric: tabular-nums; }
-.ref-pop .rpp-ch.todo { color: var(--muted); }
-.ref-pop .rpp-ch.half { border-color: var(--warn); color: var(--warn); background: color-mix(in srgb, var(--warn) 8%, transparent); }
-.ref-pop .rpp-ch.done { border-color: color-mix(in srgb, var(--ok) 55%, transparent); color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
-.ref-pop .rpp-ch.cur { border-color: var(--accent); background: var(--accent); color: #fff; }
+.rpp-ch-grid .rpp-ch { position: relative; aspect-ratio: 1; padding: 0; border-radius: 6px; font-variant-numeric: tabular-nums; }
+.rpp-ch-grid .rpp-ch.todo { color: var(--muted); }
+.rpp-ch-grid .rpp-ch.half { border-color: var(--warn); color: var(--warn); background: color-mix(in srgb, var(--warn) 8%, transparent); }
+.rpp-ch-grid .rpp-ch.done { border-color: color-mix(in srgb, var(--ok) 55%, transparent); color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.rpp-ch-grid .rpp-ch.cur { border-color: var(--accent); background: var(--accent); color: #fff; }
 .rpp-badge { position: absolute; top: -5px; right: -5px; min-width: 14px; padding: 0 3px; border-radius: 7px; background: var(--warn); color: #fff; font-size: 10px; font-style: normal; line-height: 14px; }
 .rpp-legend { display: flex; gap: 12px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); font-size: 11px; color: var(--muted); }
 .rpp-legend span { display: flex; align-items: center; gap: 5px; }

@@ -25,7 +25,7 @@ export type Reviewed = z.infer<typeof ReviewedSchema>;
 const optionalText = z.string().nullish().transform((value) => value?.trim() ?? '');
 const PublishSchema = z.object({
   site: z.object({
-    title: optionalText.transform((value) => value || '圣经原文译读'),
+    title: optionalText.transform((value) => value || '圣经原文辅读'),
     /** 自己内容（译文、结构分析）的许可名称与链接，如 CC BY 4.0。 */
     license: optionalText,
     licenseUrl: optionalText,

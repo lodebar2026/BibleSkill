@@ -18,7 +18,7 @@ export function setupAnchors(data: DiagramData): void {
     const number = Number(/^#v(\d+)$/.exec(location.hash)?.[1]);
     const el = number ? target(number) : null;
     if (!el) return;
-    const top = el.getBoundingClientRect().top + scrollY - document.querySelector('#bar')!.getBoundingClientRect().height - 24;
+    const top = el.getBoundingClientRect().top + scrollY - document.querySelector('#top')!.getBoundingClientRect().height - 24;
     scrollTo(0, Math.max(0, top));
   };
   addEventListener('hashchange', go);

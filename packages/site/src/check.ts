@@ -7,8 +7,9 @@ import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { type DiagramData, noteHash, type PublishConfig, PublishFile, sensitiveNote, untranslatedVerses } from '@bs/core';
-import { chapterHashes, FONT, FONT_LICENSE, type SiteOptions } from './build.js';
+import { chapterHashes, FONT, FONT_LICENSE, loadGrammarSite, type SiteOptions } from './build.js';
 import { fontLicense } from './font.js';
+import { GRAMMAR_HOME, grammarHashes } from './grammar.js';
 import { LEXICON_SOURCES } from './lexicon.js';
 import { MANIFEST, readManifest } from './output.js';
 import { pageUrl } from './seo.js';
@@ -189,6 +190,16 @@ export async function checkSite(options: SiteOptions, release: boolean): Promise
     for (const name of present) {
       const key = /^(.+\/\d+)\/(?:index\.html|data\.js)$/.exec(name)?.[1];
       if (key && !listed.has(key)) errors.push(`${name}：发布清单里没有这一章`);
+    }
+  }
+
+  if (problems.length === 0) {
+    try {
+      const grammar = grammarHashes(loadGrammarSite(options, books));
+      for (const [key, hash] of grammar) if (!files.has(`${key}/index.html`) || versions[key]?.at(-1)?.hash !== hash) errors.push(`${key}：语法稿或公开库在生成之后改过，重新运行 build`);
+      if (grammar.size === 0 && files.has(`${GRAMMAR_HOME}index.html`)) errors.push(`${GRAMMAR_HOME}：没有给语法稿的目录，成品里却有语法文章，重新运行 build`);
+    } catch (error) {
+      errors.push(`语法稿：${error instanceof Error ? error.message : String(error)}`);
     }
   }
 

@@ -5,15 +5,18 @@ import { contentHash, chapterFromBcv, bcvOfTokenId, type PublishConfig, PublishF
 import { DIAGRAM_ASSETS } from '@bs/diagram';
 import { buildCatalog, catalogScript, chapterGrid, LEGEND } from './catalog.js';
 import { fontLicense } from './font.js';
+import { buildGrammar, GRAMMAR_HOME, type GrammarPage, grammarHashes, type GrammarSite } from './grammar.js';
 import { asset, esc, fill } from './html.js';
 import { lexiconFiles } from './lexicon.js';
 import { type SiteFiles, writeSite } from './output.js';
 import { readingRows } from './reading.js';
-import { baseUrl, bookDescription, bookPageData, chapterData, chapterDescription, chapterTitle, llmsText, seoHead, sitemap } from './seo.js';
+import { grammarTop } from './grammar-top.js';
+import { baseUrl, bookDescription, bookPageData, chapterData, chapterDescription, chapterTitle, grammarData, grammarDescription, grammarHomeData, llmsText, seoHead, sitemap } from './seo.js';
 import { loadBooks, type SiteBook, type SiteChapter } from './source.js';
 import { committedVersions, nextVersions, type Revision, VERSIONS, type Versions } from './versions.js';
 
-export type SiteOptions = { workdir: string; db: string; out: string; font: string };
+/** grammar：语法稿的目录（docs/原文语法）；不给就不生成语法文章，顶栏也没有入口。 */
+export type SiteOptions = { workdir: string; db: string; out: string; font: string; grammar?: string };
 export const FONT = 'fonts/SBL_BLit.ttf';
 export const FONT_LICENSE = 'fonts/SBL-BibLit-LICENSE.txt';
 
@@ -39,7 +42,7 @@ function contact(value: string): string {
   return `发现错误，或认为有内容涉及你的版权，请联系：${href ? link(href, value) : esc(value)}`;
 }
 
-export async function siteFiles(books: SiteBook[], versions: Versions, config: PublishConfig, options: Pick<SiteOptions, 'db' | 'font'>): Promise<SiteFiles> {
+export async function siteFiles(books: SiteBook[], versions: Versions, config: PublishConfig, options: Pick<SiteOptions, 'db' | 'font'>, grammar: GrammarSite | null = null): Promise<SiteFiles> {
   const files: SiteFiles = new Map();
   const { site } = config;
   const [siteJs, siteCss] = await Promise.all([client('site.js'), client('site.css')]);
@@ -56,7 +59,7 @@ export async function siteFiles(books: SiteBook[], versions: Versions, config: P
   const all = books.flatMap((book) => book.chapters);
   const first = all.find((chapter) => chapter.bookId === 1 && chapter.chapter === 1) ?? all[0];
   const layout = asset('layout.html');
-  const page = (file: string, title: string, content: string, extra: { description: string; structured?: Record<string, unknown>[]; data?: string; book?: SiteBook; chapter?: SiteChapter }) => {
+  const page = (file: string, title: string, content: string, extra: { description: string; structured?: Record<string, unknown>[]; data?: string; book?: SiteBook; chapter?: SiteChapter; grammar?: GrammarPage | 'home' }) => {
     const depth = file.split('/').length - 1;
     const root = depth === 0 ? './' : '../'.repeat(depth);
     const style = (name: string, css: string) => `<link rel="stylesheet" href="${root}assets/${name}?v=${short(css)}">`;
@@ -67,14 +70,20 @@ export async function siteFiles(books: SiteBook[], versions: Versions, config: P
       return other ? `<a id="${id}" href="../${other.chapter}/" aria-label="${label}" title="${label} · ${esc(other.bookName)} ${other.chapter}">${icon}</a>`
         : `<button type="button" id="${id}" aria-label="${label}" disabled>${icon}</button>`;
     };
-    files.set(file, fill(layout, {
-      previous: near(-1, 'refPrev', '上一章', PREVIOUS), next: near(1, 'refNext', '下一章', NEXT),
+    const frame = { root, start: `${root}${key(first)}/`, site: site.title };
+    const top = grammar && extra.grammar ? grammarTop(grammar.grammar, extra.grammar, { ...frame, home: GRAMMAR_HOME, previousIcon: PREVIOUS, nextIcon: NEXT }) : fill(asset('top-reading.html'), {
+      ...frame, previous: near(-1, 'refPrev', '上一章', PREVIOUS), next: near(1, 'refNext', '下一章', NEXT),
       badge: extra.chapter ? badge(extra.chapter, root) : '',
-      bookSlug: extra.book?.slug ?? '', refBook: extra.book?.bookName ?? '选择书卷', chapter: extra.chapter?.chapter ?? '', refHref: extra.chapter ? '../' : `${root}${(extra.book ?? first).slug}/`,
-      title, root, start: `${root}${key(first)}/`, site: site.title, description: extra.description,
-      seo: seoHead(site, { file, title, description: extra.description, data: extra.structured, type: extra.chapter ? 'article' : 'website' }), license: license(site), content,
-      bodyClass: extra.data ? 'mode-read read-rows' : 'plain',
-      styles: `${extra.data ? `${style('diagram.css', diagramCss)}\n` : ''}${style('site.css', siteCss)}`,
+      // 从经文进去，落在同一种语言的目录上
+      grammar: grammar ? `<a class="grammar-link" href="${root}${GRAMMAR_HOME}${extra.chapter ? `#${extra.chapter.data.isOT ? 'hebrew' : 'greek'}` : ''}" title="原文语法怎样影响经文理解">语法</a>` : '',
+      refBook: extra.book?.bookName ?? '选择书卷', chapter: extra.chapter?.chapter ?? '', refHref: extra.chapter ? '../' : `${root}${(extra.book ?? first).slug}/`,
+    });
+    files.set(file, fill(layout, {
+      top, bookSlug: extra.book?.slug ?? '', chapter: extra.chapter?.chapter ?? '',
+      title, root, description: extra.description,
+      seo: seoHead(site, { file, title, description: extra.description, data: extra.structured, type: extra.chapter || (extra.grammar && extra.grammar !== 'home') ? 'article' : 'website' }), license: license(site), content,
+      bodyClass: extra.chapter ? 'mode-read read-rows' : 'plain',
+      styles: `${extra.data || extra.grammar ? `${style('diagram.css', diagramCss)}\n` : ''}${style('site.css', siteCss)}`,
       scripts: `${extra.data ? `<script src="data.js?v=${extra.data}" defer></script>\n` : ''}<script src="${root}assets/books.js?v=${short(booksJs)}" defer></script>\n<script src="${root}assets/site.js?v=${short(siteJs)}" defer></script>`,
     }));
   };
@@ -93,6 +102,19 @@ export async function siteFiles(books: SiteBook[], versions: Versions, config: P
     files.set(`${key(chapter)}/data.js`, `window.BS_DATA=${JSON.stringify(chapter.data)};\n`);
   }
 
+  if (grammar) {
+    const { chapters } = grammar.grammar;
+    page(`${GRAMMAR_HOME}index.html`, `圣经原文语法 · ${site.title}`, grammar.home, { grammar: 'home', description: '圣经希伯来文、希腊文的语法怎样影响经文理解：分条说明，附结论表、经文例句与直译。', structured: grammarHomeData(site, chapters) });
+    for (const item of grammar.pages) {
+      const { chapter } = item;
+      const data = `window.BS_WORDS=${JSON.stringify(item.words)};\n`;
+      files.set(`${item.key}/data.js`, data);
+      page(`${item.key}/index.html`, `${chapter.code} ${chapter.title} · ${chapter.language.name}语法 · ${site.title}`, item.content, {
+        grammar: item, data: short(data), description: grammarDescription(chapter), structured: grammarData(site, item, versions[item.key]),
+      });
+    }
+  }
+
   const entry = (book: SiteBook) => catalog.find((item) => item.slug === book.slug)!;
   for (const book of books) {
     page(`${book.slug}/index.html`, `${book.bookName}原文与中文对照 · ${site.title}`, fill(asset('book.html'), { book: book.bookName, chapters: chapterGrid(entry(book), ''), legend: LEGEND, units: unitsHtml(book), others: othersHtml(books, book) }), { book, description: bookDescription(book), structured: bookPageData(site, book) });
@@ -102,14 +124,16 @@ export async function siteFiles(books: SiteBook[], versions: Versions, config: P
   files.set('index.html', fill(asset('home.html'), {
     site: site.title, description: about, seo: seoHead(site, { file: `${key(first)}/`, title: site.title, description: about }), start: `${key(first)}/`, label: `${first.bookName} ${first.chapter}` }));
   page('about/index.html', `关于 · ${site.title}`, fill(asset('about.html'), { ownLicense: `${license(site)}。`, contact: contact(site.contact) }), { description: `${site.title}的译文来历、审校状态、数据来源与许可。` });
-  const log = all.flatMap((chapter) => versions[key(chapter)].map((revision) => ({ chapter, revision }))).sort((a, b) => b.revision.at.localeCompare(a.revision.at));
+  const logged = [...all.map((chapter) => ({ key: key(chapter), name: `${chapter.bookName} ${chapter.chapter}` })),
+    ...(grammar?.pages ?? []).map(({ key: page, chapter }) => ({ key: page, name: `语法 ${chapter.code} ${chapter.title}` }))];
+  const log = logged.flatMap((item) => versions[item.key].map((revision) => ({ ...item, revision }))).sort((a, b) => b.revision.at.localeCompare(a.revision.at));
   page('changelog/index.html', `更新记录 · ${site.title}`, fill(asset('changelog.html'), {
-    rows: log.map(({ chapter, revision }) => `      <tr><td>${revision.at}</td><td><a href="../${key(chapter)}/">${esc(chapter.bookName)} ${chapter.chapter}</a></td><td>第 ${revision.version} 版</td><td>${revision.version === 1 ? '首次发布' : '内容更新'}</td></tr>`).join('\n'),
+    rows: log.map(({ key: page, name, revision }) => `      <tr><td>${revision.at}</td><td><a href="../${page}/">${esc(name)}</a></td><td>第 ${revision.version} 版</td><td>${revision.version === 1 ? '首次发布' : '内容更新'}</td></tr>`).join('\n'),
   }), { description: `${site.title}各章的发布与更新日期。` });
   files.set(VERSIONS, `${JSON.stringify(versions, null, 1)}\n`);
   files.set('README.md', fill(asset('README.md'), { site: site.title, license: site.license || '许可待定', visit: site.url ? `在线阅读：<${site.url}>\n\n` : '' }, String));
-  files.set('llms.txt', llmsText(site, books));
-  if (baseUrl(site)) files.set('sitemap.xml', sitemap(site, books, latest));
+  files.set('llms.txt', llmsText(site, books, grammar?.grammar.chapters ?? []));
+  if (baseUrl(site)) files.set('sitemap.xml', sitemap(site, books, latest, (grammar?.pages ?? []).map((item) => ({ file: `${item.key}/`, at: versions[item.key].at(-1)!.at }))));
   files.set('.nojekyll', '');
   return files;
 }
@@ -139,10 +163,14 @@ function unitsHtml(book: SiteBook): string {
 /** 一章的版本依据：公开的数据；审校状态变了不算新版本。 */
 export const chapterHashes = (books: SiteBook[]): Map<string, string> => new Map(books.flatMap((book) => book.chapters.map((chapter) => [key(chapter), contentHash(chapter.data)] as const)));
 
+export const loadGrammarSite = (options: Pick<SiteOptions, 'grammar' | 'db'>, books: SiteBook[]): GrammarSite | null => (
+  options.grammar ? buildGrammar(options.grammar, options.db, new Set(books.flatMap((book) => book.chapters.map(key)))) : null);
+
 export async function buildSite(options: SiteOptions, today: string): Promise<{ books: SiteBook[]; written: string[]; removed: string[] }> {
   const config = await new PublishFile(options.workdir).read();
   if (config.chapters.length === 0) throw new Error('发布清单里还没有章：在工作目录的 publish.yaml 的 chapters 下加一行，如「创 1: {}」');
   const books = await loadBooks(options.workdir, options.db, config);
-  const versions = nextVersions(committedVersions(options.out), chapterHashes(books), today);
-  return { books, ...await writeSite(options.out, await siteFiles(books, versions, config, options)) };
+  const grammar = loadGrammarSite(options, books);
+  const versions = nextVersions(committedVersions(options.out), new Map([...chapterHashes(books), ...grammarHashes(grammar)]), today);
+  return { books, ...await writeSite(options.out, await siteFiles(books, versions, config, options, grammar)) };
 }

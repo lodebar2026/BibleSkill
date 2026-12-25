@@ -48,8 +48,10 @@ function pick<T extends object, K extends keyof T>(source: T, keys: readonly K[]
 
 const WORD_KEYS = [
   'id', 'bcv', 'text', 'after', 'lemma', 'translit', 'strong', 'morph', 'morphExp', 'morphOriginal', 'glossEn', 'glossZh', 'rendering', 'phrase',
-  'qere', 'ketiv', 'gcase', 'tense', 'mood', 'voice', 'bound',
+  'variant', 'qere', 'ketiv', 'gcase', 'tense', 'mood', 'voice', 'bound',
 ] as const satisfies ReadonlyArray<keyof DiagramWord>;
+/** 一个词可以公开的部分；译注另经批准才加（toPublicDiagram）。 */
+export const publicWord = (word: DiagramWord): DiagramWord => ({ ...pick(word, WORD_KEYS), sense: null, stem: word.stem ? pick(word.stem, ['name', 'family', 'passive']) : null });
 const CLAUSE_KEYS = [
   'id', 'parentId', 'label', 'link', 'status', 'type', 'ntForm', 'gapFrom', 'fromWordId', 'targetWordId', 'targetWordIds', 'targetSlot', 'wholeClause',
   'above', 'wireLabel', 'mainline', 'cognate',
@@ -81,7 +83,7 @@ export function toPublicDiagram(data: DiagramData, options: PublicDiagramOptions
   for (const [id, word] of Object.entries(data.words)) {
     const rendering = note(word.renderingNote);
     words[id] = {
-      ...pick(word, WORD_KEYS), sense: null, stem: word.stem ? pick(word.stem, ['name', 'family', 'passive']) : null,
+      ...publicWord(word),
       ...(rendering ? { renderingNote: rendering } : {}),
     };
   }

@@ -141,6 +141,20 @@ export class BibleDb {
       .map((row) => applyMorphOverride(toToken(row), overrides));
   }
 
+  /**
+   * 一节里不进主干的新约异文词，补成与主干词同样的字段（异文表不记词条与转写：词条借同一 Strong 号的主干词，转写留空）。
+   * id 是它在主干词序里的位置：与某个主干词相同就是替换那个词，否则是多出来的词。
+   */
+  variantsOfVerse(bcv: number): Token[] {
+    const rows = this.db.prepare(`select pos_id as id, ref, bcv, surface, strong, morph, gloss_en as glossEn, editions, text_type as textType, significant
+      from variant_token where bcv = ? and pos_id like 'n%' order by pos_id`).all(bcv) as Array<Pick<Token, 'id' | 'ref' | 'bcv' | 'surface' | 'strong' | 'morph' | 'glossEn' | 'editions' | 'textType'> & { significant: number }>;
+    const lemma = this.db.prepare('select lemma from token where strong = ? limit 1');
+    return rows.map((row) => ({
+      ...row, ord: 0, after: ' ', translit: '', lemma: (lemma.get(row.strong) as { lemma: string } | undefined)?.lemma ?? row.surface, glossZh: null, sense: null,
+      variantNote: null, significant: row.significant === 1, naBracket: false, qere: false, ketiv: null, speechStart: false,
+    }));
+  }
+
   /** 有这个 Strong 的各节（不带后缀的基本号含所有后缀变体），按经文次序。 */
   versesWithStrong(strong: string): number[] {
     const rows = /[A-Za-z]$/.test(strong)

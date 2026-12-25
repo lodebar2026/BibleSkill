@@ -1,0 +1,16 @@
+<div id="grammar" dir="ltr" class="bs-diagram grammar{{testament}}">
+  <details class="g-toc" open>
+    <summary>目录<span class="g-now"></span></summary>
+    <nav aria-label="{{language}}语法目录">
+      {{{contents}}}
+    </nav>
+  </details>
+  <script>if (innerWidth < 1000) document.querySelector('.g-toc').open = false;</script>
+  <article>
+    <p class="g-crumbs"><a href="../../">原文语法</a> › <a href="../../#{{slug}}">{{language}}</a></p>
+    <h1><span class="g-no">{{code}}</span>{{{title}}}</h1>
+    <p class="g-status">{{date}}。{{note}}例句里<mark class="m-key">这种底色</mark>标出要讲的语法和对应的译文，<mark class="m-ref">这种底色</mark>是对照着看的。鼠标停在例句的原文词上（触屏点一下）可以查词。</p>
+{{{body}}}
+    <nav class="g-near" aria-label="前后章">{{{previous}}}{{{next}}}</nav>
+  </article>
+</div>

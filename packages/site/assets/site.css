@@ -6,6 +6,7 @@
 @import "../../../apps/studio/web/styles/ref-picker.css";
 @import "../../../apps/studio/web/styles/view-mode.css";
 @import "../../../apps/studio/web/styles/settings.css";
+@import "./grammar.css";
 
 /* 读者本机装了就用本机的；没装的先用系统字体显示，下载完再换上。字体文件原样提供，未裁剪、未转换 */
 @font-face { font-family: "SBL BibLit"; src: local("SBL BibLit"), local("SBLBibLit"), url("../fonts/SBL_BLit.ttf") format("truetype"); font-display: swap; unicode-range: U+0300-036F, U+0370-03FF, U+1F00-1FFF, U+2019, U+0590-05FF, U+FB1D-FB4F; }
@@ -70,7 +71,7 @@ body.mode-read.read-zh #trans { margin-top: 0; padding-top: 0; border-top: 0; }
   .rpp-chapters { padding: 12px 10px; }
   .rpp-chapters .rpp-ch-grid { grid-template-columns: repeat(4, 1fr); }
   .rpp-chapters .rpp-legend { flex-direction: column; gap: 4px; }
-  .top-left a:not(.site-name) { display: none; }  /* 页脚也有这两个链接 */
+  .top-left a:not(.site-name, .grammar-link, #backToText) { display: none; }  /* 页脚也有关于、更新记录 */
   .top-center { gap: 6px; }
   .state { padding-inline: 7px; }
   .seg button { padding-inline: 9px; }

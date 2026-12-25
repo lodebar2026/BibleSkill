@@ -85,7 +85,8 @@ function card(id: string): string {
   const word = words[id];
   const lexicon = D.lexicon[word.strong] ?? [];
   return `<button class="x" type="button" aria-label="关闭">×</button>
-      <div><span class="lemma o">${esc(word.lemma)}</span> <span class="hint">${esc(word.translit)} · ${esc(word.strong)} · ${Math.floor(word.bcv / 1000) % 1000}:${word.bcv % 1000}</span></div>
+      <div><span class="lemma o">${esc(word.lemma)}</span> <span class="hint">${word.translit ? `${esc(word.translit)} · ` : ''}${esc(word.strong)} · ${Math.floor(word.bcv / 1000) % 1000}:${word.bcv % 1000}</span></div>
+      ${word.variant ? '<div class="hint">异文：例句照这种读法，本站所用的正文没有这个词，或作别的词</div>' : ''}
       ${word.qere ? `<div class="hint">读型（Qere）：按马所拉的读法读${word.ketiv ? `；写型 <span class="o">${esc(word.ketiv)}</span>` : ''}</div>`
         : word.ketiv ? `<div class="hint">此词后有写型 <span class="o">${esc(word.ketiv)}</span>，写而不读</div>` : ''}
       <dl>
@@ -122,7 +123,8 @@ function showNote(anchor: HTMLElement): void {
 
 function showPop(id: string, anchor: HTMLElement): void {
   clearTimeout(popTimer);
-  if (popId === id) {
+  // 同一个词可以在页上出现几处：换了一处就重新定位
+  if (popId === id && popAnchor === anchor) {
     return;
   }
   hidePop();
@@ -246,9 +248,9 @@ export function setupPop(): void {
       hidePop();
     }
   }, { capture: true, signal });
-  // 对照阅读里开始选字：收起词卡
+  // 对照阅读、语法例句里开始选字：收起词卡
   document.addEventListener('selectionchange', () => {
-    if (popAnchor?.closest('#textCard') && selectingText()) {
+    if (popAnchor && !popAnchor.closest('#canvas') && selectingText()) {
       hidePop();
     }
   }, { signal });

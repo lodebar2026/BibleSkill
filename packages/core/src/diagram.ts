@@ -48,6 +48,8 @@ export type DiagramWord = {
   phrase?: string;
   /** 译法的说明（rendering 的 note）；没有时不给。 */
   renderingNote?: string;
+  /** 新约：这个词是异文，不在正文里（语法例句照这种读法引用时才有）。 */
+  variant?: true;
   /** 旧约读型（Qere）：主干按读型读，界面上与一般原文区分；'end' = 读型词的末语素（在这里标「读」）。 */
   qere?: true | 'end';
   /** 旧约写型（Ketiv）原文，跟在这个词后面另外标出。 */
@@ -1055,6 +1057,18 @@ export function shownTexts(texts: ClauseText[], clauses: Pick<ClauseEntity, 'id'
   return shown;
 }
 
+/** 一个原文词在词卡里的内容，只看这个词本身；译法、读型写型的位置等由上下文定的另加。结构图与公开网站的语法文章共用。 */
+export function wordCard(token: Token, isOT: boolean, morphExpansion: (code: string) => string | null): DiagramWord {
+  return {
+    id: token.id, bcv: token.bcv, text: token.surface, after: token.after, lemma: token.lemma, translit: token.translit,
+    strong: token.strong, morph: token.morph, morphExp: morphZh(morphExpansion(token.morph)), glossEn: token.glossEn,
+    ...(token.morphOriginal ? { morphOriginal: token.morphOriginal, morphNote: token.morphNote ?? '' } : {}),
+    glossZh: token.glossZh, sense: token.sense, rendering: null,
+    ...(isOT ? { gcase: null, ...hebrewVerb(token.morph), voice: null } : greekMorph(token.morph)),
+    stem: isOT ? hebrewStem(token.morph) : null,
+  };
+}
+
 export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> {
   const { isOT, tokens } = input;
   const textByKey = new Map(input.texts.map((text) => [`${text.bcv}${text.sub}`, text]));
@@ -1101,15 +1115,10 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     const next = tokens[index + 1];
     const qereEnd = token.qere && (token.after !== '' || !next?.qere || next.bcv !== token.bcv);
     words[token.id] = {
-      id: token.id, bcv: token.bcv, text: token.surface, after: token.after, lemma: token.lemma, translit: token.translit,
-      strong: token.strong, morph: token.morph, morphExp: morphZh(input.morphExpansion(token.morph)), glossEn: token.glossEn,
-      ...(token.morphOriginal ? { morphOriginal: token.morphOriginal, morphNote: token.morphNote ?? '' } : {}),
-      glossZh: token.glossZh, sense: token.sense, rendering: renderings.get(token.id) ?? null,
+      ...wordCard(token, isOT, input.morphExpansion), rendering: renderings.get(token.id) ?? null,
       ...(phrases.has(token.id) ? { phrase: phrases.get(token.id)! } : {}),
       ...(token.qere ? { qere: qereEnd ? 'end' as const : true as const } : {}), ...(token.ketiv ? { ketiv: token.ketiv } : {}),
       ...(renderingNotes.has(token.id) ? { renderingNote: renderingNotes.get(token.id)! } : {}),
-      ...(isOT ? { gcase: null, ...hebrewVerb(token.morph), voice: null } : greekMorph(token.morph)),
-      stem: isOT ? hebrewStem(token.morph) : null,
     };
   });
   const covered = input.syntax ? nodeWords(input.syntax) : undefined;

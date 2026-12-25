@@ -83,3 +83,15 @@ export function mountDiagram(host: HTMLElement, data: DiagramData, options: Moun
     host.classList.remove('bs-diagram', 'ot');
   };
 }
+
+/** 只要词卡，不画图：host 里已写好原文（词带 data-id），给它们挂上悬停加亮与词卡（公开网站的语法文章）。 */
+export function mountWords(host: HTMLElement, words: DiagramData['words'], options: ViewOptions = {}): void {
+  setScope(host);
+  resetPop();
+  setView(options);
+  initModel({ words, lexicon: {}, clauses: [] as DiagramData['clauses'] } as DiagramData);
+  const pop = document.createElement('div');
+  pop.id = 'pop';
+  host.append(pop);
+  setupPop();
+}

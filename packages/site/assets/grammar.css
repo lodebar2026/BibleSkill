@@ -1,0 +1,109 @@
+/* 语法文章（articles/grammar/）：总目录、每章的目录与正文。配色变量、词卡与原文字体取自 diagram.css（.bs-diagram）。 */
+.grammar { --g-key: #ffe7a3; --g-ref: #cfe6ff; min-height: 80vh; font-size: 15px; line-height: 1.8; }
+:root[data-theme="dark"] .grammar { --g-key: #5d4a14; --g-ref: #23466b; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .grammar { --g-key: #5d4a14; --g-ref: #23466b; } }
+.grammar a { color: var(--accent); text-decoration: none; }
+.grammar a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.grammar ol { list-style: none; margin: 0; padding: 0; }
+.grammar .g-no { color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 500; }
+.grammar cite { font-style: italic; }
+.top-left .grammar-link { color: var(--accent); font-size: 13px; font-weight: 600; }
+
+/* 语法页的顶栏（top-grammar.html） */
+.top-left #backToText { color: var(--accent); font-size: 13px; font-weight: 600; }
+.g-top-title { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 12px; font-size: 15px; font-weight: 600; }
+.top-grammar .ref-picker { min-width: 0; }
+.top-grammar .ref-picker > .g-top-title { color: var(--text); }
+.top-grammar .ref-picker > * + .g-top-title { border-inline: 1px solid var(--line); }
+.top-grammar .ref-picker > :is(button, a):not(.g-top-title) { display: grid; place-items: center; flex-shrink: 0; padding: 0 9px; }
+.g-top-title span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top-grammar .seg { flex-shrink: 0; }
+.top-grammar .seg a { padding: 3px 12px; color: var(--muted); text-decoration: none; white-space: nowrap; }
+.top-grammar .seg a + a { border-left: 1px solid var(--line); }
+.top-grammar .seg a:hover { background: var(--accent-bg); }
+.top-grammar .seg a[aria-current] { background: var(--accent-bg); color: var(--accent); font-weight: 600; }
+
+/* 左目录、右正文 */
+.grammar:not(.g-home) { display: grid; grid-template-columns: 270px minmax(0, 1fr); align-items: start; max-width: 1280px; margin: 0 auto; }
+.grammar article { max-width: 940px; padding: 22px 28px 40px; min-width: 0; }
+.g-toc { position: sticky; top: var(--top-height, 45px); max-height: calc(100vh - var(--top-height, 45px)); overflow-y: auto; overscroll-behavior: contain; padding: 16px 10px 28px 14px; border-inline-end: 1px solid var(--line); font-size: 13.5px; line-height: 1.5; }
+.g-toc summary { display: none; }
+.g-toc li > a { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 4px; padding: 5px 8px; border-radius: 6px; color: var(--ink); }
+.g-toc li > a:hover { background: var(--soft); text-decoration: none; }
+.g-toc li > a[aria-current="page"] { font-weight: 600; }
+.g-toc li li > a { grid-template-columns: 44px minmax(0, 1fr); margin-inline-start: 10px; font-size: 13px; color: var(--muted); }
+.g-toc li li > a[aria-current] { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--ink); }
+
+/* 正文 */
+.grammar h1 { margin: 0 0 10px; font-size: 25px; line-height: 1.4; }
+.grammar h1 .g-no { margin-inline-end: 10px; }
+.grammar h2 { margin: 44px 0 12px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 20px; line-height: 1.5; }
+.grammar h3 { margin: 22px 0 8px; font-size: 15px; }
+.grammar p { margin: 10px 0; }
+.grammar article ul { margin: 8px 0; padding-inline-start: 1.4em; }
+.grammar li { margin: 3px 0; }
+.grammar h2[id], .grammar tr[id] { scroll-margin-top: calc(var(--top-height, 45px) + 12px); }
+.grammar tr:target { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.g-crumbs, .g-status, .g-source { color: var(--muted); font-size: 13px; }
+.grammar .g-crumbs { margin: 0 0 6px; }
+/* 说明里夹的原文：比汉字略大，行距仍由汉字定，元音、重音不把行撑高 */
+.grammar :is(p, li, td, h1, h2, h3, a) .o { font-size: 1.18em; line-height: 1; }
+.grammar .he { font-size: 1.32em; white-space: nowrap; }
+
+/* 标色：底色之外，要讲的加粗线、对照的加虚线，不只靠颜色分辨。希伯来文的元音在字下，线要让开，用底边画 */
+.grammar mark { background: var(--g-key); color: inherit; border-bottom: 2px solid #d39b00; border-radius: 3px 3px 0 0; padding: 0 1px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.grammar mark.m-ref { background: var(--g-ref); border-bottom: 2px dashed #4a86c5; }
+
+/* 表格 */
+.g-table { margin: 8px 0 14px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
+.g-table table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.65; }
+.g-table :is(th, td) { padding: 8px 10px; border-top: 1px solid var(--line); text-align: start; vertical-align: top; }
+.g-table thead th { border-top: 0; background: var(--soft); color: var(--muted); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.g-table .g-code { width: 68px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.g-conclusion .g-name { width: 21%; font-weight: 600; }
+.g-examples .g-kind { width: 108px; font-size: 13px; }
+.g-examples .g-ref { width: 84px; white-space: nowrap; }
+.g-examples .g-src { width: 44%; }
+.g-examples .g-zh { font-size: 15px; line-height: 1.8; }
+.grammar .quote { font-size: 21px; line-height: 1.7; }
+/* 希伯来文：从右往左、靠右；元音、重音上下都占地方，行距放宽，折行时不相碰 */
+.grammar.ot .quote { direction: rtl; text-align: right; font-size: 25px; line-height: 1.95; }
+.grammar.ot .g-examples th.g-src { text-align: right; }
+.grammar .quote .tok { cursor: help; }
+
+.g-near { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line); }
+.g-near a[rel="next"] { text-align: end; }
+.g-near small { display: block; color: var(--muted); }
+
+/* 总目录 */
+.g-home { max-width: 1120px; margin: 0 auto; padding: 24px 20px 48px; }
+.g-languages { display: grid; grid-template-columns: 1fr 1fr; gap: 0 40px; }
+.g-home h2 small { margin-inline-start: 10px; color: var(--muted); font-size: 13px; font-weight: 400; }
+.g-group h3 { margin: 18px 0 4px; font-size: 16px; }
+.g-group h3 .g-no { display: inline-block; width: 40px; }
+.g-group li a { display: grid; grid-template-columns: 52px minmax(0, 1fr); padding: 3px 6px; border-radius: 5px; color: var(--ink); }
+.g-group li a:hover { background: var(--soft); text-decoration: none; }
+
+/* 窄屏：目录收成顶栏下的一条；表格一行变一张卡片，原文独占一行 */
+@media (max-width: 999px) {
+  .grammar:not(.g-home) { display: block; }
+  .grammar article { margin: 0 auto; padding: 14px 16px 32px; }
+  .g-toc { z-index: 20; max-height: min(75vh, calc(100vh - var(--top-height, 45px))); padding: 0; border-inline-end: 0; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .g-toc summary { position: sticky; top: 0; z-index: 1; display: flex; gap: 10px; padding: 9px 16px; background: var(--panel); font-weight: 600; cursor: pointer; }
+  .g-toc summary::before { content: "☰"; color: var(--muted); font-weight: 400; }
+  .g-toc .g-now { overflow: hidden; color: var(--muted); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+  .g-toc nav { padding: 6px 12px 16px; }
+  .grammar :is(h2, tr)[id] { scroll-margin-top: calc(var(--top-height, 45px) + 54px); }
+}
+@media (max-width: 700px) {
+  .g-languages { grid-template-columns: minmax(0, 1fr); }
+  .g-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .g-table :is(table, tbody, tr, td) { display: block; }
+  .g-table tr { padding: 10px 12px; border-top: 1px solid var(--line); }
+  .g-table tr:first-child { border-top: 0; }
+  .g-table td { width: auto !important; padding: 2px 0; border: 0; }
+  .g-examples td:is(.g-kind, .g-ref) { display: inline-block; margin-inline-end: 10px; color: var(--muted); font-size: 13px; }
+  .g-conclusion td:is(.g-code, .g-name) { display: inline; margin-inline-end: 8px; }
+  .g-conclusion td.g-text::before { content: attr(data-label) "："; color: var(--muted); }
+}
+@media print { .g-toc, .g-near { display: none; } .grammar:not(.g-home) { display: block; } }

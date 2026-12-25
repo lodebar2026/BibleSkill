@@ -80,3 +80,53 @@ export function createSite(): SiteOptions & { dir: string } {
   writeTexts(options);
   return options;
 }
+
+/** 一份小语法稿：希伯来文、希腊文各一章；公开库里加上希腊文例句的那一节，带一个异文。返回稿子的目录。 */
+export function createGrammar(dir: string, dbPath: string): string {
+  const db = new DatabaseSync(dbPath);
+  const token = db.prepare(`insert into token (id, ref, bcv, ord, surface, after, translit, lemma, strong, morph, gloss_en, text_type, significant, na_bracket)
+    values (?, ?, 44009021, ?, ?, ' ', '', ?, ?, ?, '', 'NKO', 0, 0)`);
+  ([['n44009021013', 'ἐν', 'G1722', 'PREP'], ['n44009021014', 'Ἰερουσαλὴμ', 'G2419', 'N']] as const)
+    .forEach(([id, surface, strong, morph], index) => token.run(id, `Act.9.21#${index}`, index, surface, surface, strong, morph));
+  db.exec(`insert into variant_token (ref, bcv, word_no, pos_id, significant, surface, strong, morph, gloss_en, editions, text_type)
+    values ('Act.9.21#0=N', 44009021, 13, 'n44009021013', 0, 'εἰς', 'G1519', 'PREP', 'into', 'NA27', 'N')`);
+  db.close();
+  const root = path.join(dir, 'grammar');
+  mkdirSync(path.join(root, '希伯来文'), { recursive: true });
+  mkdirSync(path.join(root, '希腊文'), { recursive: true });
+  writeFileSync(path.join(root, '总则.md'), '# 总则\n\n## 一、用到的语法书\n\n| 书 | 资源 |\n|---|---|\n| 某语法书 | PRIVATE-ID |\n\n## 二、别的\n\n| 不是书 | x |\n');
+  writeFileSync(path.join(root, '希伯来文', 'H1.md'), `# H1 祈使
+
+状态：初审过一遍，2026-01-01。写法与编号见[总则](../总则.md)。本章一条已写完。
+
+## H1.1 祈使式
+
+**结论**
+
+| 编号 | 可能 | 怎么认 | 对理解的影响 | 例 |
+|---|---|---|---|---|
+| H1.1.1 | 召唤 | הַלְלוּ：复数（H1.1.1.1） | “要赞美” | 诗 117:1、创 1:1 |
+
+הַלְלוּ … יְהוָה，开头是希伯来文，参看 G1.1 与 H1.1.1.1。
+
+- יְהוָה、הַלְלוּ：列表也是
+
+**经文**
+
+| 类型 | 经文 | 原文 | 直译 |
+|---|---|---|---|
+| H1.1.1 | 诗 117:1 | **הַלְלוּ** <ins>יְהוָה</ins> | **要赞美**<ins>耶和华</ins> |
+`);
+  writeFileSync(path.join(root, '希腊文', 'G1.md'), `# G1 介词
+
+状态：已审校，2026-01-01。
+
+## G1.1 介词
+
+| 类型 | 经文 | 原文 | 直译 |
+|---|---|---|---|
+| G1.1 | 徒 9:21 | **εἰς** Ἰερουσαλὴμ | **往**耶路撒冷 |
+| G1.1 | 徒 9:21 | **ἐν** Ἰερουσαλὴμ | **在**耶路撒冷 |
+`);
+  return root;
+}

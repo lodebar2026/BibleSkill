@@ -15,9 +15,9 @@ const esc = (value: string) => value.replace(/[&<>"]/g, (char) => ({ '&': '&amp;
 
 export function setupRefPicker(): void {
   const books = window.BS_BOOKS;
-  const pop = document.querySelector<HTMLElement>('#refPop')!;
-  const button = document.querySelector<HTMLElement>('#refBtn')!;
-  if (!books || books.length === 0) return;
+  const pop = document.querySelector<HTMLElement>('#refPop');
+  const button = document.querySelector<HTMLElement>('#refBtn');
+  if (!books || books.length === 0 || !pop || !button) return;
   const { root = './', book: slug, chapter } = document.body.dataset;
   const current = books.find((book) => book.slug === slug);
   // 没在看哪一卷时，先停在第一卷有公开内容的

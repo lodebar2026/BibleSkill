@@ -20,7 +20,7 @@ test('unwrapToolCall 把 agy 的 call_mcp_tool 拆成服务器、工具与参数
 
 test('toolLabel 只显示中文名，不带服务器名，没列出的用原名', () => {
   assert.equal(toolLabel('mcp__bibleskill__lookup_lexicon'), '查词典');
-  assert.equal(toolLabel('mcp__bibletranslation__lookup_lexicon'), '查词典');
+  assert.equal(toolLabel('mcp__myserver__lookup_lexicon'), '查词典');
   assert.equal(toolLabel('read_file'), '读文件');
   assert.equal(toolLabel('Read'), '读文件');
   assert.equal(toolLabel('mcp__other__some_tool'), 'some_tool');

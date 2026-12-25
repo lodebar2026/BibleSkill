@@ -13,7 +13,7 @@ import { mergeToolLines } from './tool-call.js';
 export type ToolItem = {
   /** ⚙ 后面那段，如「提交译文 range=徒 17:3 translations=[4 项]」。 */
   line: string;
-  /** 冒号或空格前的动作，如「提交译文」「查词典（bibletranslation）」。 */
+  /** 冒号或空格前的动作，如「提交译文」「查词典（myserver）」。 */
   action: string;
   /** 准备步骤（读 skill、查工具说明、读工具输出）。 */
   prep: boolean;
@@ -71,11 +71,11 @@ const PREP = /^(读 skill |查工具说明|读工具输出|问用户)/;
 
 const actionOf = (line: string) => (line.startsWith('读 skill ') ? '读 skill' : line.split(/[：\s]/)[0]);
 
-/** 旧输出里工具名后面带的服务器名（「查词典（bibletranslation）」）：现在只显示中文名，旧轮次显示时也去掉。 */
+/** 旧输出里工具名后面带的服务器名（「查词典（myserver）」）：现在只显示中文名，旧轮次显示时也去掉。 */
 const SERVER_TAG = /^([⚙⚠]\s*[^\s（：]+)（[A-Za-z][\w-]*）/;
-/** 「查工具说明：写术语表（bibleskill_b4acc8ea）」这类写在行中间的本项目与扩展服务器名。 */
-const KNOWN_SERVER_TAG = /（(?:bibleskill|bibletranslation)(?:_[0-9a-f]{8})?）/g;
-const dropServer = (line: string) => line.replace(SERVER_TAG, '$1').replace(KNOWN_SERVER_TAG, '');
+/** 「查工具说明：写术语表（bibleskill_b4acc8ea）」：服务器名写在行中间，可能有几个；名字由扩展配置定，不写死。 */
+const LOOKUP_LINE = /^⚙\s*查工具说明：/;
+const dropServer = (line: string) => (LOOKUP_LINE.test(line) ? line.replace(/（[A-Za-z][\w-]*）/g, '') : line.replace(SERVER_TAG, '$1'));
 
 /** 一段工具行（⚙ / ⚠ 开头，已去掉空行）→ 各项。 */
 function toolItems(lines: string[]): ToolItem[] {

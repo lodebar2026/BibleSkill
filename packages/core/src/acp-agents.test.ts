@@ -12,7 +12,7 @@ test('agy 开会话时经 ACP 带上 bibleskill（工作目录配置是懒加载
   try {
     writeFileSync(path.join(dir, '.mcp.json'), JSON.stringify({ mcpServers: {
       bibleskill: { command: process.execPath, args: ['server.js'] },
-      bibletranslation: { url: 'http://localhost:1/mcp' },
+      myserver: { url: 'http://localhost:1/mcp' },
     } }));
     const spec = parseModelSpec('agy:gemini-helium-high');
     const request = sessionRequest('agy', dir, spec, {}, process.env);

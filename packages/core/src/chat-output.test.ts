@@ -18,7 +18,7 @@ const sample = `↻ 接着模型会话「διανοίγων改得更直译一点
 
 ⚙ 查词典：G1272
 
-⚙ 查词典（bibletranslation） detail=definition wordId=n44017003001
+⚙ 查词典（myserver） detail=definition wordId=n44017003001
 
 ⚙ 提交译文 range=使徒行传 17:3 translations=[4 项]
 ⚠ 提交译文 出错：merge 缺说明
@@ -53,7 +53,7 @@ test('toolsSummary：准备步骤不列，同一动作合并计数并标出错',
   assert.equal(toolsSummary(segments[0].items), '取翻译资料 · 查词典 ×2 · 提交译文 ×3（2 次出错）');
   // 旧输出里工具名后面的服务器名，展开逐项列出时也去掉
   assert.ok(segments[0].items.some((item) => item.line === '查工具说明：写术语表'));
-  assert.ok(segments[0].items.every((item) => !/（bible/.test(item.line)));
+  assert.ok(segments[0].items.every((item) => !/（(bible|myserver)/.test(item.line)));
   const prepOnly = parseTurnOutput('⚙ 读 skill bible-analyze：SKILL.md\n\n⚙ 查工具说明：取分析资料\n');
   assert.ok(prepOnly[0].kind === 'tools');
   assert.equal(toolsSummary(prepOnly[0].items), '准备 2 步');

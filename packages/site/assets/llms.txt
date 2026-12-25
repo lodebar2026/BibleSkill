@@ -6,5 +6,6 @@
 - 译文、小标题与结构分析的许可：{{license}}。引用请署名“{{author}}”并附该章网址。原文数据、词典、字体另有各自的许可，见“关于”页。
 - 每章网页的 HTML 里直接写着全部原文与译文，不必运行脚本；第 n 节的锚点是 `#vn`，如 `{{example}}#v1`。
 - [关于、数据来源与许可]({{base}}about/)
+- [BibleSkill](https://github.com/lodebar2026/BibleSkill)：翻译流程、结构图和生成本站的程序
 - [更新记录]({{base}}changelog/)
 {{books}}

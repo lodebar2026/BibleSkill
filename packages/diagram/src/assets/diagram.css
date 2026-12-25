@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Gentium+Book+Plus:wght@400;700&family=Noto+Serif+Hebrew:wght@400;600&display=swap');
 @import './poetry.css';
 /* 结构图挂在 .bs-diagram 里（静态页是 body，编辑器里是中间区的 div），样式都限定在里面 */
 .bs-diagram {
@@ -36,7 +35,8 @@
 .bs-diagram { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.6 -apple-system, "PingFang SC", "Noto Sans SC", sans-serif; }
 .bs-diagram {
   * { box-sizing: border-box; }
-  /* 希腊文、希伯来文默认用本机装的 SBL 字体（SBL Greek / SBL Hebrew，或两者都有的 SBL BibLit）；没装时才用网络字体 */
+  /* 希腊文、希伯来文默认用本机装的 SBL 字体（SBL Greek / SBL Hebrew，或两者都有的 SBL BibLit）；没装时用系统里有的字体。
+     不引用外部字体；公开网站自己提供 SBL BibLit（packages/site） */
   .o { font-family: "SBL Greek", "SBL BibLit", "SBL Hebrew", "Gentium Book Plus", "Noto Serif Hebrew", "Times New Roman", serif; }
   &.ot .o { font-family: "SBL Hebrew", "SBL BibLit", "Noto Serif Hebrew", "Ezra SIL", serif; }
   header { padding: 20px 16px 8px; max-width: 1400px; margin: 0 auto; }

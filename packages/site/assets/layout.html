@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<meta name="description" content="{{description}}">
+<link rel="icon" href="data:,">
+{{{styles}}}
+</head>
+<body class="{{bodyClass}}" data-root="{{root}}">
+<header class="top">
+  <a class="home" href="{{root}}">{{site}}</a>
+  <a href="{{root}}about/">关于</a>
+  <a href="{{root}}changelog/">更新记录</a>
+  <span class="space"></span>
+  <button id="theme" type="button">切换明暗</button>
+</header>
+{{{content}}}
+<footer class="foot">{{{license}}} · <a href="{{root}}about/">数据来源与许可</a></footer>
+{{{scripts}}}
+</body>
+</html>

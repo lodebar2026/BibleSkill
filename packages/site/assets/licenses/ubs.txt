@@ -1,0 +1,19 @@
+UBS 中文词典 / UBS dictionaries (Simplified Chinese)
+
+UBS Dictionary of Biblical Hebrew, © United Bible Societies, 2023.
+  Adapted from Semantic Dictionary of Biblical Hebrew, © 2000-2023 United Bible Societies.
+UBS Dictionary of New Testament Greek, © United Bible Societies, 2023.
+  Adapted from Semantic Dictionary of Biblical Greek, © United Bible Societies 2018-2023, which is adapted from
+  Greek-English Lexicon of the New Testament: Based on Semantic Domains, Eds. J P Louw, Eugene Albert Nida,
+  © United Bible Societies 1988, 1989.
+
+来源 / Source: https://github.com/ubsicap/ubs-open-license
+许可 / License: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+  https://creativecommons.org/licenses/by-sa/4.0/
+  https://creativecommons.org/licenses/by-sa/4.0/legalcode
+
+改动 / Changes: 转成网页用的格式，按 Strong 号分成小文件；每个词取一条，过长的释义有截短。
+  Converted for the web and split by Strong's number; one entry per word; long definitions are truncated.
+
+本目录的文件同样以 CC BY-SA 4.0 提供。The files in this directory are provided under CC BY-SA 4.0.
+这项许可不及于本站的译文与结构分析。It does not extend to this site's translation and analysis.

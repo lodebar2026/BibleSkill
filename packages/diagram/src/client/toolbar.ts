@@ -6,7 +6,8 @@ import { redraw } from './wires/draw.js';
 
 export function setOpen(box: HTMLElement, open: boolean): void {
   box.classList.toggle('open', open);
-  $('.det', box).textContent = open ? '详情 ▴' : '详情 ▾';
+  const button = box.querySelector('.det');
+  if (button) button.textContent = open ? '详情 ▴' : '详情 ▾';
   layoutChips(box);
   hidePop();
 }
@@ -27,7 +28,8 @@ export function setupToolbar(): void {
     layoutChips();
     redraw();
   }));
-  $('#theme').addEventListener('click', () => {
+  // 公开网站的明暗按钮在页首，这里没有
+  document.querySelector('#theme')?.addEventListener('click', () => {
     const dark = matchMedia('(prefers-color-scheme: dark)').matches;
     const current = document.documentElement.dataset.theme ?? (dark ? 'dark' : 'light');
     document.documentElement.dataset.theme = current === 'dark' ? 'light' : 'dark';

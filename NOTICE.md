@@ -11,4 +11,6 @@
 - **UBS Dictionary of Biblical Hebrew / UBS Greek New Testament Dictionary**（简体中文版），© United Bible Societies，CC BY-SA 4.0。
   由 UBS 词典衍生的数据须以相同许可（CC BY-SA 4.0）分发。
 - **Natural Earth**（naturalearthdata.com），公有领域。「背景」地图的底图 `apps/studio/web/assets/`（陆地、湖泊、河流与晕渲地形）由 `scripts/build-basemap.mjs` 从其 10m 数据裁切、抽稀生成。
+- **SBL BibLit** 字体，© Society of Biblical Literature。仓库里不带字体文件；`pnpm site build` 把用户自己的原始 TTF 原样复制进网站，并从字体文件取出许可全文放在旁边。限非商业使用。
 
+用 `pnpm site` 生成的网站自带「关于」页与 `lexicon/` 下的许可文件，列出上述署名；词典数据单独存放，UBS 部分保持 CC BY-SA 4.0。公开库的新约主干另按 `packages/site/data/nt-readings.json` 收进几个 TAGNT 归为异文的词，记在 `build_report`。

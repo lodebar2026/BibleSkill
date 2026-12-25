@@ -4,7 +4,7 @@
  *
  *   pnpm data:build --step <STEPBible-Data> --macula-hebrew <macula-hebrew> \
  *     --macula-greek <macula-greek> --ubs <ubs-open-license> [--out data/bible.sqlite] [--critical-text <ubs5.json|na28.json> …]
- *     [--paragraphs <paragraphs.json> …] [--uxlc <Tanach.xml/Books>]
+ *     [--paragraphs <paragraphs.json> …] [--uxlc <Tanach.xml/Books>] [--nt-readings <readings.json>]
  *
  * 四个数据目录都必须显式给出；构建产物不进仓库、不分发。
  * --critical-text：校勘本原文（UBS5 / NA28，scripts/fetch-critical-text.mjs 用扩展工具取来），可给多份，逐节取优先的一份
@@ -12,6 +12,7 @@
  * 不给时照 TAGNT 版本列（TAGNT 中 NA28 的词），标点照 THGNT。
  * --paragraphs：分段与小标题（格式见 paragraphs.ts），可给多个（如新约 UBS5、旧约 ESV 各一个）；不给时 paragraph 表为空，分段由模型自拟。
  * --uxlc：tanach.us 的 UXLC（Books 目录），旧约词形改以它为准（见 uxlc.ts）；分段文件里没有的旧约书卷按 UXLC 的 פ / ס 分段。
+ * --nt-readings：`[{ "ref": "Act.9.12#04", "note": … }]`，点名把 TAGNT 归为异文的词行收进新约主干（译文照它译的）；公开网站的库用它。
  * --step 目录里有 Proper Nouns/TIPNR*.txt 时一并导入圣经专名（「背景」面板的公开数据，见 tipnr.ts），没有就跳过。
  */
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -38,6 +39,7 @@ const { values } = parseArgs({
     'critical-text': { type: 'string', multiple: true },
     paragraphs: { type: 'string', multiple: true },
     uxlc: { type: 'string' },
+    'nt-readings': { type: 'string' },
   },
 });
 
@@ -72,6 +74,9 @@ for (const file of paragraphsPaths) {
   }
 }
 
+const readingsPath = values['nt-readings'] ? path.resolve(values['nt-readings']) : undefined;
+const ntReadings = new Set(readingsPath ? (JSON.parse(readFileSync(readingsPath, 'utf8')) as Array<{ ref: string }>).map((item) => item.ref) : []);
+
 const reportRows: Array<[string, string, string]> = [];
 const report: Report = (kind, ref, detail) => {
   reportRows.push([kind, ref, detail]);
@@ -101,7 +106,10 @@ for (const file of amalgamatedFiles('TAHOT')) {
 }
 for (const file of amalgamatedFiles('TAGNT')) {
   log(`读取 ${path.basename(file)}`);
-  parseTagnt(file, report, (row) => ntTokens.push(row), (row) => variants.push(row), criticalText);
+  parseTagnt(file, report, (row) => ntTokens.push(row), (row) => variants.push(row), criticalText, ntReadings);
+}
+if (ntReadings.size > 0) {
+  throw new Error(`--nt-readings 里的词行在 TAGNT 里找不到：${[...ntReadings].join('、')}`);
 }
 fillMissingLemmas(ntTokens, report);
 const uxlc = uxlcDir ? loadUxlc(uxlcDir) : undefined;
@@ -175,7 +183,7 @@ db.exec('begin');
 const insertMeta = db.prepare('insert into meta (key, value) values (?, ?)');
 insertMeta.run('schema_version', String(SCHEMA_VERSION));
 insertMeta.run('built_at', new Date().toISOString());
-insertMeta.run('sources', JSON.stringify({ stepDir, maculaHebrewDir, maculaGreekDir, ubsDir, criticalText: criticalTextPaths.length > 0 ? criticalTextPaths : null, uxlc: uxlcDir ?? null, paragraphs: paragraphsPaths.length > 0 ? paragraphsPaths : null }));
+insertMeta.run('sources', JSON.stringify({ stepDir, maculaHebrewDir, maculaGreekDir, ubsDir, criticalText: criticalTextPaths.length > 0 ? criticalTextPaths : null, uxlc: uxlcDir ?? null, ntReadings: readingsPath ?? null, paragraphs: paragraphsPaths.length > 0 ? paragraphsPaths : null }));
 if (paragraphSource) {
   insertMeta.run('paragraph_source', paragraphSource.source);
 }

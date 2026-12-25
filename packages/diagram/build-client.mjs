@@ -18,7 +18,6 @@ cpSync('src/assets', 'dist/assets', { recursive: true });
 await build({
   entryPoints: ['src/assets/diagram.css'],
   bundle: true,
-  external: ['https://*'],
   outfile: 'dist/assets/diagram.css',
   target: ['chrome100', 'safari15', 'firefox100'],
   allowOverwrite: true,

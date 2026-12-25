@@ -462,9 +462,15 @@ function chooseVerse(rows: TagntRow[], critical: CriticalVerse | undefined, repo
   return fallback;
 }
 
-/** criticalText：校勘本原文（bcv → 一节经文与来源），有就按它挑主干的词行。 */
+/** 词行的编号（`Act.9.12#04=NKO` 去掉 `=` 后的类型）；--nt-readings 按它点名。 */
+export const readingRef = (raw: string): string => raw.replace(/=.*/, '');
+
+/**
+ * criticalText：校勘本原文（bcv → 一节经文与来源），有就按它挑主干的词行。
+ * include：点名收进主干的词行（readingRef），TAGNT 归为异文、译文却照它译的；对上的从集合里删去，剩下的由调用方报错。
+ */
 export function parseTagnt(filePath: string, report: Report, onToken: (row: TokenRow) => void, onVariant: (row: VariantRow) => void,
-  criticalText?: Map<number, CriticalVerse>): void {
+  criticalText?: Map<number, CriticalVerse>, include?: Set<string>): void {
   let ord = 0;
   let lastWord = 0;
   const numbering = new VerseWordNumbering(report);
@@ -535,7 +541,12 @@ export function parseTagnt(filePath: string, report: Report, onToken: (row: Toke
   };
   let verse: TagntRow[] = [];
   const flush = () => {
-    const choices = chooseVerse(verse, criticalText?.get(verse[0]?.bcv ?? 0), report);
+    const choices = chooseVerse(verse, criticalText?.get(verse[0]?.bcv ?? 0), report).map((choice, i): RowChoice => {
+      const row = verse[i];
+      if (!include?.delete(readingRef(row.ref.raw)) || choice !== null) return choice;
+      report('nt-reading', row.ref.raw, `点名收进主干：${row.surface}`);
+      return 'own';
+    });
     ord = 0;
     lastWord = 0;
     verse.forEach((row, i) => emit(row, choices[i]));

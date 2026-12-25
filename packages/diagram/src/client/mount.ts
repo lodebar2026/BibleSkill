@@ -8,7 +8,7 @@ import { setupCopy } from './copy.js';
 import { $, setScope } from './dom.js';
 import { foldToRoots, resetFolds, setupFolds } from './folds.js';
 import { renderForest } from './forest.js';
-import { initModel, poemMode, setPoemMode } from './model.js';
+import { initModel, poemMode, setPoemMode, setView, type ViewOptions } from './model.js';
 import { renderMarks, resetMarks } from './poetry/marks.js';
 import { bindWords, resetPop, setupPop } from './pop.js';
 import { renderSkeleton } from './skeleton.js';
@@ -17,7 +17,11 @@ import { setupToolbar } from './toolbar.js';
 import { cancelRedraw, redraw } from './wires/draw.js';
 import { resetTrunks } from './wires/routes.js';
 
-export type MountOptions = { subtitle?: string; hash?: string };
+/**
+ * public：公开网站，不显示页头、本机命令和空的「详情」；loadLexicon：数据里不带词典，点开时按 Strong 取，并写明来源与许可。
+ * 两项不给时照常（编辑器、静态图）。
+ */
+export type MountOptions = { subtitle?: string; hash?: string } & ViewOptions;
 
 export function mountDiagram(host: HTMLElement, data: DiagramData, options: MountOptions = {}): () => void {
   const abort = new AbortController();
@@ -27,6 +31,7 @@ export function mountDiagram(host: HTMLElement, data: DiagramData, options: Moun
   resetTrunks();
   resetPop();
   resetMarks();
+  setView({ public: options.public, loadLexicon: options.loadLexicon });
   initModel(data);
   renderSkeleton(options.subtitle ?? '');
   renderText();

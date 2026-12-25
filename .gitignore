@@ -7,3 +7,4 @@ data/*.sqlite-*
 data/critical-text*.json
 data/paragraphs*.json
 docs/公开译读网站方案.md
+docs/公开网站发布步骤.md

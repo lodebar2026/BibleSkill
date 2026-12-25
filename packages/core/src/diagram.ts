@@ -1594,6 +1594,16 @@ const NARRATIVE_BOOKS = new Set([40, 41, 42, 43, 44, 66]);
 /** 词典释义很长时截断，单个页面不至于过大。 */
 const DEFINITION_LIMIT = 3000;
 
+/** 词卡用的词典释义：每个来源取第一条（UBS 中文词典在前，其次 STEPBible 简明词典），过长的截短。 */
+export function lexiconEntries(db: Pick<BibleDb, 'lookupLexicon'>, strong: string): DiagramLexiconEntry[] {
+  const bySource = new Map<string, DiagramLexiconEntry>();
+  for (const { source, lemma, gloss, definition } of db.lookupLexicon(strong)) {
+    if (bySource.has(source)) continue;
+    bySource.set(source, { source, lemma, gloss, definition: definition.length > DEFINITION_LIMIT ? `${definition.slice(0, DEFINITION_LIMIT)}…` : definition });
+  }
+  return [...bySource.values()];
+}
+
 export async function loadDiagram(db: BibleDb, store: WorkFileStore, range: ScriptureRange): Promise<DiagramData> {
   db.setMorphOverrides(() => store.morphOverrides.current());
   const clauses: ClauseEntity[] = [];
@@ -1651,18 +1661,7 @@ export async function loadDiagram(db: BibleDb, store: WorkFileStore, range: Scri
   const poetryView = buildPoetryView({ poetry, tokens, clauses, texts, diagramClauses: data.clauses, quoteTranslations, alignments });
   const lexicon: Record<string, DiagramLexiconEntry[]> = {};
   for (const strong of new Set(tokens.map((token) => token.strong))) {
-    const entries = db.lookupLexicon(strong);
-    // 每个来源取第一条：UBS 中文词典在前，其次 STEPBible 简明词典
-    const bySource = new Map<string, DiagramLexiconEntry>();
-    for (const entry of entries) {
-      if (!bySource.has(entry.source)) {
-        bySource.set(entry.source, {
-          source: entry.source, lemma: entry.lemma, gloss: entry.gloss,
-          definition: entry.definition.length > DEFINITION_LIMIT ? `${entry.definition.slice(0, DEFINITION_LIMIT)}…` : entry.definition,
-        });
-      }
-    }
-    lexicon[strong] = [...bySource.values()];
+    lexicon[strong] = lexiconEntries(db, strong);
   }
   await attachComparison(store, range, data.clauses);
   return { ...data, lexicon, ...(poetryView ? { poetry: poetryView } : {}) };

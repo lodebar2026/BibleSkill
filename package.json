@@ -43,6 +43,7 @@
     "migrate:segments": "node ./packages/viewer/dist/migrate-cli.js",
     "verify:passage": "node ./scripts/verify-passage.mjs",
     "passage": "node ./scripts/run-passage.mjs",
+    "site": "node ./packages/site/dist/cli.js",
     "studio": "node ./apps/studio/server/dist/main.js",
     "studio:app": "pnpm --filter @bs/studio app"
   },

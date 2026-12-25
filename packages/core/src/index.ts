@@ -47,3 +47,5 @@ export * from './reference-project.js';
 export * from './structure-diff.js';
 export * from './rendering-diff.js';
 export * from './background.js';
+export * from './public-diagram.js';
+export * from './publish.js';

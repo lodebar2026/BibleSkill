@@ -3,6 +3,14 @@ import type { DiagramData } from '@bs/core';
 
 export type Clause = DiagramData['clauses'][number];
 
+/** 显示方式（mount.ts 的 MountOptions）：public 为公开网站；loadLexicon 给出时，点开词典才去取释义。 */
+export type LexiconEntries = DiagramData['lexicon'][string];
+export type ViewOptions = { public?: boolean; loadLexicon?: (strong: string) => Promise<LexiconEntries> };
+export let view: ViewOptions = {};
+export const setView = (options: ViewOptions) => {
+  view = options;
+};
+
 export let D: DiagramData;
 export let words: DiagramData['words'];
 export let byId: Map<string, Clause>;

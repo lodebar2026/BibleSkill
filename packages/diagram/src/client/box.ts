@@ -2,7 +2,7 @@
 import { $, $$, esc, orig, punct, qereMarks, zh } from './dom.js';
 import { toggleKids } from './folds.js';
 import {
-  type Clause, D, FORM_ZH, chapterOf, MOOD_ZH, ROLE_ZH, STEM_TAG, TENSE_ZH, VOICE_MARK, byId, clauseNo, depthOf, formOf, hasParent, kids, offline, offlineTitle, targets, words,
+  type Clause, D, FORM_ZH, chapterOf, MOOD_ZH, ROLE_ZH, STEM_TAG, TENSE_ZH, VOICE_MARK, byId, clauseNo, depthOf, formOf, hasParent, kids, offline, offlineTitle, targets, view, words,
 } from './model.js';
 import { setOpen } from './toolbar.js';
 
@@ -23,14 +23,18 @@ function header(clause: Clause, form: string | null): string {
   // 有译注（整句的说明、补词与译法的 note）时框头标「注」，点一下展开或收起详情（同「详情」按钮）
   const notes = clause.records.filter((record) => NOTE_TAGS.has(record.tag)).length;
   const noteBadge = notes > 0 ? `<button type="button" class="nb" title="${notes} 条译注（整句说明、补词、用词），点一下展开或收起详情">注 ${notes}</button>` : '';
+  // 公开网站没有分析记录：连句法、逻辑也没有可写的，就不放「详情」
+  const detail = view.public && !hasParent(clause) && !clause.logic ? ''
+    : `<button type="button" class="det" title="${view.public ? '句法与逻辑关系' : '词义、要点与分析记录'}">详情 ▾</button>`;
   const fold = kids.has(clause.id) ? '<button type="button" class="fold" title="收起/展开这一句下面的所有分支">收起分支</button>' : '';
-  return `<div class="bh">${fold}<span class="cid">${esc(clauseNo(clause.id))}</span>${typeBadge}<span class="lab">${esc(clause.label)}</span>${status}${noteBadge}<button type="button" class="det" title="词义、要点与分析记录">详情 ▾</button><span class="gist">${zh(clause.gist)}</span></div>`;
+  return `<div class="bh">${fold}<span class="cid">${esc(clauseNo(clause.id))}</span>${typeBadge}<span class="lab">${esc(clause.label)}</span>${status}${noteBadge}${detail}<span class="gist">${zh(clause.gist)}</span></div>`;
 }
 
 const NOTE_TAGS = new Set(['译注', '补词', '用词']);
 
 /** 「待复核」的悬停说明：模型为什么不照 Macula，推翻了哪些检查，复核通过后怎么标记。旧页面数据没有 review。 */
 function reviewTitle(clause: Clause): string {
+  if (view.public) return '这一句的句法分析还需要人工复核。';
   const review = clause.review;
   return [
     '模型不同意 Macula 的句法分析，写了理由放行，需要人工判断理由是否成立。',
@@ -186,7 +190,7 @@ export function renderBox(clause: Clause, forest: HTMLElement, verseStart: boole
   box.innerHTML = header(clause, form);
   box.append(chipsEl(clause, box));
   box.insertAdjacentHTML('beforeend', details(clause));
-  $('.det', box).addEventListener('click', () => setOpen(box, !box.classList.contains('open')));
+  box.querySelector('.det')?.addEventListener('click', () => setOpen(box, !box.classList.contains('open')));
   box.querySelector('.nb')?.addEventListener('click', () => setOpen(box, !box.classList.contains('open')));
   box.querySelector('.fold')?.addEventListener('click', (event) => {
     event.stopPropagation();

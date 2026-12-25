@@ -1,6 +1,6 @@
 /** 悬停高亮同一个词（原文行与结构图里）及译它的中文（词级对照），悬停或点击弹出词卡。 */
 import { $, $$, esc, orig, scope, signal } from './dom.js';
-import { D, words } from './model.js';
+import { D, type LexiconEntries, view, words } from './model.js';
 
 const mark = (id: string, cls: string) => $$(`[data-id="${id}"]`).forEach((el) => el.classList.add(cls));
 const clear = (cls: string) => $$(`.${cls}`).forEach((el) => el.classList.remove(cls));
@@ -50,6 +50,37 @@ function hidePopSoon(): void {
   popTimer = window.setTimeout(hidePop, 250);
 }
 
+const CC = 'https://creativecommons.org/licenses';
+/** 各部词典一栏；公开网站写明许可。 */
+function lexiconHtml(entries: LexiconEntries, open = false): string {
+  return entries.map((entry) => {
+    const ubs = entry.source === 'UBS-zh';
+    const license = !view.public ? '' : ubs
+      ? ` <a class="hint" href="${CC}/by-sa/4.0/deed.zh-hans" target="_blank" rel="noopener license">© United Bible Societies · CC BY-SA 4.0</a>`
+      : ` <a class="hint" href="${CC}/by/4.0/deed.zh-hans" target="_blank" rel="noopener license">STEPBible · CC BY 4.0</a>`;
+    return `<details${open ? ' open' : ''}><summary>${ubs ? 'UBS 中文词典' : `STEPBible 简明词典（${esc(entry.source)}）`}</summary><div class="def">${orig(entry.definition)}</div>${license}</details>`;
+  }).join('');
+}
+
+/** 词卡里的「词典」：展开时才取释义，取到后换成各部词典。 */
+function bindLazyLexicon(pop: HTMLElement, strong: string): void {
+  const details = pop.querySelector<HTMLDetailsElement>('details.lazy');
+  details?.addEventListener('toggle', () => {
+    const body = details.querySelector<HTMLElement>('.def');
+    if (!details.open || !body || details.dataset.loading) return;
+    details.dataset.loading = '1';
+    body.textContent = '载入中……';
+    view.loadLexicon!(strong).then((entries) => {
+      if (entries.length > 0) details.outerHTML = lexiconHtml(entries, true);
+      else body.textContent = '没有这个词的释义。';
+      placePop();
+    }, () => {
+      body.textContent = '词典没有载入，收起后再点开可重试。';
+      delete details.dataset.loading;
+    });
+  });
+}
+
 function card(id: string): string {
   const word = words[id];
   const lexicon = D.lexicon[word.strong] ?? [];
@@ -62,10 +93,10 @@ function card(id: string): string {
         ${word.rendering ? `<dt>译作</dt><dd>${word.rendering === '∅' ? '不译 <span class="hint">（∅：这个词有意不译出）</span>' : esc(word.rendering)}</dd>` : ''}
         ${word.renderingNote ? `<dt>译注</dt><dd>${orig(word.renderingNote)}</dd>` : ''}
         <dt>词法</dt><dd>${esc(word.morph)} <span class="hint">${esc((word.morphExp ?? '').replace(/\b[A-Za-z]+=/g, ''))}</span></dd>
-        ${word.morphOriginal ? `<dt>原标注</dt><dd>${esc(word.morphOriginal)} <span class="hint">已在工作目录覆盖${word.morphNote ? `：${esc(word.morphNote)}` : ''}</span></dd>` : ''}
+        ${word.morphOriginal ? `<dt>原标注</dt><dd>${esc(word.morphOriginal)} <span class="hint">${view.public ? '本站改正' : '已在工作目录覆盖'}${word.morphNote ? `：${esc(word.morphNote)}` : ''}</span></dd>` : ''}
         <dt>词义</dt><dd>${esc(word.glossZh ?? '—')} · ${esc(word.glossEn)}${word.sense ? ` <span class="hint">义项 ${esc(word.sense)}</span>` : ''}</dd>
       </dl>
-      ${lexicon.map((entry) => `<details><summary>${entry.source === 'UBS-zh' ? 'UBS 中文词典' : `STEPBible 简明词典（${esc(entry.source)}）`}</summary><div class="def">${orig(entry.definition)}</div></details>`).join('')}`;
+      ${lexicon.length === 0 && view.loadLexicon ? '<details class="lazy"><summary>词典</summary><div class="def"></div></details>' : lexiconHtml(lexicon)}`;
 }
 
 /** 页首译文里的译注：悬停或点击注标、带下划线的译法时弹出说明。 */
@@ -99,6 +130,7 @@ function showPop(id: string, anchor: HTMLElement): void {
   mark(id, 'sel');
   const pop = $('#pop');
   pop.innerHTML = card(id);
+  bindLazyLexicon(pop, words[id].strong);
   $('.x', pop).addEventListener('click', hidePop);
   pop.classList.add('show');
   popAnchor = anchor;

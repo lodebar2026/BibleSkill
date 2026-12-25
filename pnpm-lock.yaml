@@ -80,6 +80,19 @@ importers:
         specifier: ^4.3.6
         version: 4.6.7
 
+  packages/site:
+    dependencies:
+      '@bs/core':
+        specifier: workspace:*
+        version: link:../core
+      '@bs/diagram':
+        specifier: workspace:*
+        version: link:../diagram
+    devDependencies:
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+
   packages/viewer:
     dependencies:
       '@bs/core':

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { parseTahot, splitStrongGrammar, type TokenRow } from './stepbible.js';
+import { parseTagnt, parseTahot, splitStrongGrammar, type TokenRow } from './stepbible.js';
 
 /** TAHOT 一行：引用、原文、音译、译文、dStrongs、词法，第 12 列是展开的 Strong。 */
 function parse(...cols: string[]): { rows: TokenRow[]; reports: string[] } {
@@ -50,4 +50,25 @@ test('新约两个词合写：Strong 取第一个词，词法各段都留（徒 
   assert.deepEqual(splitStrongGrammar('G2532=CONJ + G1565=D-APM'), { strong: 'G2532', morph: 'CONJ + D-APM' });
   assert.deepEqual(splitStrongGrammar('G3972G=N-NSM-P'), { strong: 'G3972G', morph: 'N-NSM-P' });
   assert.deepEqual(splitStrongGrammar(''), { strong: '', morph: '' });
+});
+
+test('--nt-readings 点名的异文行收进主干，词号不变；没点名的照旧归异文', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'bs-tagnt-'));
+  try {
+    const file = path.join(dir, 'TAGNT.txt');
+    const row = (ref: string, word: string, editions: string) => [ref, `${word} (x)`, 'and', 'G2532=CONJ', 'καί=and', editions].join('\t');
+    writeFileSync(file, `${[row('Act.23.5#12=NKO', 'καὶ', 'NA28+SBL'), row('Act.23.5#13=no', 'ὅτι', 'SBL')].join('\n')}\n`);
+    const run = (include?: Set<string>) => {
+      const ids: string[] = [];
+      const kinds: string[] = [];
+      parseTagnt(file, (kind) => kinds.push(kind), (token) => ids.push(token.id), () => {}, undefined, include);
+      return { ids, kinds };
+    };
+    assert.deepEqual(run(), { ids: ['n44023005012'], kinds: [] });
+    const include = new Set(['Act.23.5#13', 'Act.23.5#99']);
+    assert.deepEqual(run(include), { ids: ['n44023005012', 'n44023005013'], kinds: ['nt-reading'] });
+    assert.deepEqual([...include], ['Act.23.5#99']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

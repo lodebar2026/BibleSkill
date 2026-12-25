@@ -1,0 +1,10 @@
+STEPBible 简明词典 / STEPBible brief lexicons (TBESH, TBESG)
+
+Data created by Tyndale House Cambridge, maintained by STEP Bible: https://www.STEPBible.org
+来源 / Source: https://github.com/STEPBible/STEPBible-Data
+许可 / License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+  https://creativecommons.org/licenses/by/4.0/
+  https://creativecommons.org/licenses/by/4.0/legalcode
+
+改动 / Changes: 转成网页用的格式，按 Strong 号分成小文件；过长的释义有截短。
+  Converted for the web and split by Strong's number; long definitions are truncated.

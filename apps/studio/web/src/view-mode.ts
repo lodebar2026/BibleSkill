@@ -1,6 +1,6 @@
 /**
  * 主界面的两种模式：对照阅读（只看原文与译文）、结构图（只看结构图）。对照阅读又分两种排版：
- * 逐节上下对照（rows），或左右两栏（cols，原文、译文各自按段落排，保留分段、诗行等原始版式）。
+ * 左右两栏（cols，默认；原文、译文各自按段落排，保留分段、诗行等原始版式），或逐节上下对照（rows）。
  * 都是给 body 加类名、由样式切换显示（结构图一次挂好，原文、译文、结构图三块都在里面）；选择记在界面偏好（prefs.ts）。
  * 两种模式共用中间区 #diagram 这一个滚动区：各自记着滚到哪，切换时换回该模式自己的位置，互不影响；打开别的章时都从头开始。
  */
@@ -55,7 +55,7 @@ export function setupViewMode(): void {
     delete scrollOf.read;
     delete scrollOf.diagram;
   });
-  setLayout(getPref(LAYOUT_KEY) === 'cols' ? 'cols' : 'rows');
+  setLayout(getPref(LAYOUT_KEY) === 'rows' ? 'rows' : 'cols');
   setMode(getPref(MODE_KEY) === 'diagram' ? 'diagram' : 'read');
   for (const button of $$<HTMLButtonElement>('[data-mode]')) {
     button.addEventListener('click', () => setMode(button.dataset.mode as Mode));

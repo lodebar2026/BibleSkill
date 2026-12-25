@@ -1,5 +1,5 @@
 /**
- * 章页的两种模式：对照阅读（逐节上下 rows、左右 cols、只看译文 zh）与结构图。都是给 body 换类名，由样式切换显示。
+ * 章页的两种模式：对照阅读（左右 cols、逐节上下 rows、只看译文 zh；默认左右）与结构图。都是给 body 换类名，由样式切换显示。
  * 各自记着滚到哪；选择记在本机，网址里的 ?view=diagram 优先，切换时写回网址，方便分享。
  */
 import { getPref, setPref } from './prefs.js';
@@ -11,7 +11,7 @@ type Layout = (typeof LAYOUTS)[number];
 const wide = matchMedia('(min-width: 900px)');
 const scrollOf: Partial<Record<Mode, number>> = {};
 let mode: Mode = 'read';
-let layout: Layout = 'rows';
+let layout: Layout = 'cols';
 
 const buttons = (name: string) => [...document.querySelectorAll<HTMLButtonElement>(`button[data-${name}]`)];
 export const currentMode = (): Mode => mode;
@@ -53,7 +53,7 @@ function setMode(next: Mode): void {
 export function initViewMode(): void {
   const asked = new URLSearchParams(location.search).get('view');
   mode = (asked ?? getPref('mode')) === 'diagram' ? 'diagram' : 'read';
-  layout = LAYOUTS.find((item) => item === getPref('layout')) ?? 'rows';
+  layout = LAYOUTS.find((item) => item === getPref('layout')) ?? 'cols';
   applyMode();
   applyLayout();
   for (const button of buttons('mode')) button.addEventListener('click', () => setMode(button.dataset.mode as Mode));

@@ -9,6 +9,7 @@ import { asset, esc, fill } from './html.js';
 import { lexiconFiles } from './lexicon.js';
 import { type SiteFiles, writeSite } from './output.js';
 import { readingRows } from './reading.js';
+import { baseUrl, bookDescription, bookPageData, chapterData, chapterDescription, chapterTitle, llmsText, seoHead, sitemap } from './seo.js';
 import { loadBooks, type SiteBook, type SiteChapter } from './source.js';
 import { committedVersions, nextVersions, type Revision, VERSIONS, type Versions } from './versions.js';
 
@@ -55,7 +56,7 @@ export async function siteFiles(books: SiteBook[], versions: Versions, config: P
   const all = books.flatMap((book) => book.chapters);
   const first = all.find((chapter) => chapter.bookId === 1 && chapter.chapter === 1) ?? all[0];
   const layout = asset('layout.html');
-  const page = (file: string, title: string, content: string, extra: { description?: string; data?: string; book?: SiteBook; chapter?: SiteChapter } = {}) => {
+  const page = (file: string, title: string, content: string, extra: { description: string; structured?: Record<string, unknown>[]; data?: string; book?: SiteBook; chapter?: SiteChapter }) => {
     const depth = file.split('/').length - 1;
     const root = depth === 0 ? './' : '../'.repeat(depth);
     const style = (name: string, css: string) => `<link rel="stylesheet" href="${root}assets/${name}?v=${short(css)}">`;
@@ -70,7 +71,8 @@ export async function siteFiles(books: SiteBook[], versions: Versions, config: P
       previous: near(-1, 'refPrev', '上一章', PREVIOUS), next: near(1, 'refNext', '下一章', NEXT),
       badge: extra.chapter ? badge(extra.chapter, root) : '',
       bookSlug: extra.book?.slug ?? '', refBook: extra.book?.bookName ?? '选择书卷', chapter: extra.chapter?.chapter ?? '', refHref: extra.chapter ? '../' : `${root}${(extra.book ?? first).slug}/`,
-      title, root, start: `${root}${key(first)}/`, site: site.title, description: extra.description ?? site.title, license: license(site), content,
+      title, root, start: `${root}${key(first)}/`, site: site.title, description: extra.description,
+      seo: seoHead(site, { file, title, description: extra.description, data: extra.structured, type: extra.chapter ? 'article' : 'website' }), license: license(site), content,
       bodyClass: extra.data ? 'mode-read read-rows' : 'plain',
       styles: `${extra.data ? `${style('diagram.css', diagramCss)}\n` : ''}${style('site.css', siteCss)}`,
       scripts: `${extra.data ? `<script src="data.js?v=${extra.data}" defer></script>\n` : ''}<script src="${root}assets/books.js?v=${short(booksJs)}" defer></script>\n<script src="${root}assets/site.js?v=${short(siteJs)}" defer></script>`,
@@ -85,23 +87,29 @@ export async function siteFiles(books: SiteBook[], versions: Versions, config: P
       book: chapter.bookName, chapter: chapter.chapter, slug: chapter.slug, version: version.version, testament: chapter.data.isOT ? ' ot' : '',
       rows: readingRows(chapter.data),
     });
-    page(file, `${chapter.bookName} ${chapter.chapter} · ${site.title}`, content, { data: chapter.hash.slice(0, 8), book, chapter, description: `${chapter.bookName}第 ${chapter.chapter} 章：原文与中文对照、句子结构图` });
+    page(file, `${chapterTitle(chapter)} · ${site.title}`, content, {
+      data: chapter.hash.slice(0, 8), book, chapter, description: chapterDescription(chapter), structured: chapterData(site, book, chapter, versions[key(chapter)]),
+    });
     files.set(`${key(chapter)}/data.js`, `window.BS_DATA=${JSON.stringify(chapter.data)};\n`);
   }
 
   const entry = (book: SiteBook) => catalog.find((item) => item.slug === book.slug)!;
   for (const book of books) {
-    page(`${book.slug}/index.html`, `${book.bookName} · ${site.title}`, fill(asset('book.html'), { book: book.bookName, chapters: chapterGrid(entry(book), ''), legend: LEGEND, units: unitsHtml(book), others: othersHtml(books, book) }), { book });
+    page(`${book.slug}/index.html`, `${book.bookName}原文与中文对照 · ${site.title}`, fill(asset('book.html'), { book: book.bookName, chapters: chapterGrid(entry(book), ''), legend: LEGEND, units: unitsHtml(book), others: othersHtml(books, book) }), { book, description: bookDescription(book), structured: bookPageData(site, book) });
   }
   // 不设首页：根地址直接转到创世记 1（没公开时是清单里的第一章）
-  files.set('index.html', fill(asset('home.html'), { site: site.title, start: `${key(first)}/`, label: `${first.bookName} ${first.chapter}` }));
-  page('about/index.html', `关于 · ${site.title}`, fill(asset('about.html'), { ownLicense: `${license(site)}。`, contact: contact(site.contact) }));
+  const about = '圣经希伯来文、希腊文原文与中文译文逐节对照，附句子结构图';
+  files.set('index.html', fill(asset('home.html'), {
+    site: site.title, description: about, seo: seoHead(site, { file: `${key(first)}/`, title: site.title, description: about }), start: `${key(first)}/`, label: `${first.bookName} ${first.chapter}` }));
+  page('about/index.html', `关于 · ${site.title}`, fill(asset('about.html'), { ownLicense: `${license(site)}。`, contact: contact(site.contact) }), { description: `${site.title}的译文来历、审校状态、数据来源与许可。` });
   const log = all.flatMap((chapter) => versions[key(chapter)].map((revision) => ({ chapter, revision }))).sort((a, b) => b.revision.at.localeCompare(a.revision.at));
   page('changelog/index.html', `更新记录 · ${site.title}`, fill(asset('changelog.html'), {
     rows: log.map(({ chapter, revision }) => `      <tr><td>${revision.at}</td><td><a href="../${key(chapter)}/">${esc(chapter.bookName)} ${chapter.chapter}</a></td><td>第 ${revision.version} 版</td><td>${revision.version === 1 ? '首次发布' : '内容更新'}</td></tr>`).join('\n'),
-  }));
+  }), { description: `${site.title}各章的发布与更新日期。` });
   files.set(VERSIONS, `${JSON.stringify(versions, null, 1)}\n`);
-  files.set('README.md', fill(asset('README.md'), { site: site.title, license: site.license || '许可待定' }, String));
+  files.set('README.md', fill(asset('README.md'), { site: site.title, license: site.license || '许可待定', visit: site.url ? `在线阅读：<${site.url}>\n\n` : '' }, String));
+  files.set('llms.txt', llmsText(site, books));
+  if (baseUrl(site)) files.set('sitemap.xml', sitemap(site, books, latest));
   files.set('.nojekyll', '');
   return files;
 }

@@ -70,7 +70,7 @@ export function createSite(): SiteOptions & { dir: string } {
   mkdirSync(path.join(options.workdir, '诗篇', 'ch117'), { recursive: true });
   createDb(options.db);
   writeFileSync(options.font, fakeFont());
-  writeFileSync(path.join(options.workdir, 'publish.yaml'), 'site:\n  title: 测试译读\nchapters:\n  诗 117: {}\nforbidden: [SecretTool]\n');
+  writeFileSync(path.join(options.workdir, 'publish.yaml'), 'site:\n  title: 测试译读\n  url: https://example.com/reader\nchapters:\n  诗 117: {}\nforbidden: [SecretTool]\n');
   writeFileSync(path.join(options.workdir, '诗篇', 'outline.json'), JSON.stringify({
     units: [{ start: 'o191170010011', title: '万国颂赞', summary: '召唤万国' }], headings: [{ start: 'o191170010011', title: '万国当赞美', source: 'ai' }], covered: [[19117001, 19117002]], version: 1,
   }));

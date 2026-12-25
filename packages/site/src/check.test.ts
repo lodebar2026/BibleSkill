@@ -97,3 +97,8 @@ test('外部资源、失效链接、本机路径、私有名称', async () => {
   assert.deepEqual(privateText('lexicon/ubs/g30.js', 'achri', ['Achri'], []), []);
   assert.equal(privateText('acts/11/data.js', '{"note":"achri"}', ['Achri'], []).length, 1);
 });
+
+test('规范网址指错、结构化数据坏了都拦下', async () => {
+  assert.match(await broken((_, edit) => edit(HTML, (html) => html.replace('reader/psalms/117/">', 'reader/psalms/116/">'))), /规范网址不对/);
+  assert.match(await broken((_, edit) => edit(HTML, (html) => html.replace('ld+json">{', 'ld+json">'))), /结构化数据解析不了/);
+});

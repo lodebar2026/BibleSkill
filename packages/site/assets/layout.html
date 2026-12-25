@@ -6,6 +6,7 @@
 <title>{{title}}</title>
 <meta name="description" content="{{description}}">
 <link rel="icon" href="data:,">
+{{{seo}}}
 <script>try { document.documentElement.dataset.theme = localStorage.getItem('bs-theme') || ''; } catch (e) {}</script>
 {{{styles}}}
 </head>
@@ -31,8 +32,8 @@
   </div>
   <div class="top-side top-right">
     <div id="layoutSwitch" class="seg" role="group" aria-label="对照排版" hidden>
-      <button type="button" data-layout="rows" aria-pressed="true" title="每节原文在上、译文在下">逐节</button>
-      <button type="button" data-layout="cols" aria-pressed="false" title="原文、译文左右两栏，各按段落排">左右</button>
+      <button type="button" data-layout="rows" aria-pressed="false" title="每节原文在上、译文在下">逐节</button>
+      <button type="button" data-layout="cols" aria-pressed="true" title="原文、译文左右两栏，各按段落排">左右</button>
       <button type="button" data-layout="zh" aria-pressed="false" title="只看译文">译文</button>
     </div>
     <button type="button" id="themeToggle" class="icon-btn" title="切换到黑夜模式" aria-pressed="false" hidden></button>

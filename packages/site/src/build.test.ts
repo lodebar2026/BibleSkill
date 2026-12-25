@@ -44,6 +44,21 @@ test('生成整站：标题取大纲、敏感译注不出、没有脚本也有�
   assert.deepEqual((await checkSite(site, false)).errors, []);
 });
 
+test('SEO：规范网址、分享信息、结构化数据、站点地图、llms.txt 与 README 都用公开网址', () => {
+  const html = read('psalms/117/index.html');
+  const url = 'https://example.com/reader/psalms/117/';
+  assert.match(html, /<title>诗篇 117 希伯来文原文与中文对照 · 测试译读<\/title>/);
+  assert.match(html, /<meta name="description" content="[^"]*万国当赞美。">/);
+  assert.ok(html.includes(`<link rel="canonical" href="${url}">`) && html.includes(`<meta property="og:url" content="${url}">`));
+  const graph = (JSON.parse(/ld\+json">(.*?)<\/script>/s.exec(html)![1]) as { '@graph': Array<Record<string, unknown>> })['@graph'];
+  assert.equal(graph[0]['@type'], 'Chapter');
+  assert.equal(graph[0].creativeWorkStatus, 'AI 译稿，未经人工审校');
+  assert.ok(read('index.html').includes(`<link rel="canonical" href="${url}">`));
+  assert.ok(read('sitemap.xml').includes(`<loc>${url}</loc><lastmod>2026-01-02</lastmod>`));
+  assert.match(read('llms.txt'), /\[诗篇 117\]\(https:\/\/example\.com\/reader\/psalms\/117\/\)（未审校）：万国当赞美/);
+  assert.match(read('README.md'), /在线阅读：<https:\/\/example\.com\/reader>/);
+});
+
 test('版本：提交过又改了内容才加一，反复生成不再加', async () => {
   const git = (...args: string[]) => execFileSync('git', ['-C', site.out, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { stdio: 'pipe' });
   git('init', '-q');

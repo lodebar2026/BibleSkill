@@ -11,6 +11,7 @@ import { chapterHashes, FONT, FONT_LICENSE, type SiteOptions } from './build.js'
 import { fontLicense } from './font.js';
 import { LEXICON_SOURCES } from './lexicon.js';
 import { MANIFEST, readManifest } from './output.js';
+import { pageUrl } from './seo.js';
 import { databaseProblems, loadBooks, type SiteBook, type SiteChapter } from './source.js';
 import { VERSIONS, type Versions } from './versions.js';
 
@@ -76,6 +77,7 @@ export function externalResources(name: string, content: string): string[] {
   const outside = /^(https?:)?\/\//i;
   if (name.endsWith('.html')) {
     for (const [tag] of content.matchAll(/<(?!a\b)[a-z][^>]*>/gi)) {
+      if (/^<link rel="canonical"/.test(tag)) continue;  // 只是声明网址，不载入
       for (const [, url] of tag.matchAll(/\s(?:src|href|srcset|action|data|poster)\s*=\s*["']?([^"'\s>]+)/gi)) if (outside.test(url)) found.push(url);
     }
   }
@@ -140,6 +142,20 @@ function checkChapter(chapter: SiteChapter, files: Map<string, string>, config: 
   return errors;
 }
 
+/** 规范网址要指到本页（根地址是转址，指到它转去的章），结构化数据要能解析。 */
+export function checkCanonical(name: string, html: string, site: PublishConfig['site'], files: Map<string, string>): string[] {
+  const errors: string[] = [];
+  const canonical = decode(/<link rel="canonical" href="([^"]*)">/.exec(html)?.[1] ?? '');
+  const own = [...files.keys()].find((file) => file.endsWith('.html') && pageUrl(site, file) === canonical);
+  if (!own || (name !== 'index.html' && own !== name)) errors.push(`规范网址不对：${canonical || '没有写'}`);
+  try {
+    JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/s.exec(html)?.[1] ?? '');
+  } catch {
+    errors.push('结构化数据解析不了');
+  }
+  return errors;
+}
+
 export async function checkSite(options: SiteOptions, release: boolean): Promise<Report & { books: SiteBook[] }> {
   const errors: string[] = [];
   const notices: string[] = [];
@@ -179,11 +195,12 @@ export async function checkSite(options: SiteOptions, release: boolean): Promise
   for (const [name, content] of files) {
     for (const url of externalResources(name, content)) errors.push(`${name}：从外部载入 ${url}`);
     if (name.endsWith('.html')) for (const url of brokenLinks(name, content, files)) errors.push(`${name}：链接失效 ${url}`);
+    if (name.endsWith('.html') && config.site.url) errors.push(...checkCanonical(name, content, config.site, files).map((error) => `${name}：${error}`));
     errors.push(...privateText(name, content, config.forbidden, [homedir(), options.workdir]).map((found) => `${name}：有${found}`));
   }
   errors.push(...checkLexicon(files), ...await checkFont(options));
   if (release) {
-    for (const [field, label] of [['license', '许可'], ['author', '署名'], ['contact', '联系方式']] as const) if (!config.site[field]) errors.push(`publish.yaml 的 site.${field}（${label}）还没有填`);
+    for (const [field, label] of [['license', '许可'], ['author', '署名'], ['contact', '联系方式'], ['url', '公开网址']] as const) if (!config.site[field]) errors.push(`publish.yaml 的 site.${field}（${label}）还没有填`);
   } else if (!config.site.license || !config.site.author || !config.site.contact) {
     notices.push('许可、署名、联系方式还没有填全，正式发布前要用 check --release');
   }

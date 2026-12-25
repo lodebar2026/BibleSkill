@@ -31,6 +31,8 @@ const PublishSchema = z.object({
     licenseUrl: optionalText,
     author: optionalText,
     contact: optionalText,
+    /** 网站的公开网址，写进网站仓库的 README。 */
+    url: optionalText,
   }).prefault({}),
   chapters: z.record(z.string(), z.object({ reviewed: ReviewedSchema.nullish() }).nullable().transform((value) => value ?? {})).nullish().transform((value) => value ?? {}),
   /** 看过、可以公开的译注（点名词典、其他译本等的）：指纹 → 原文，原文只供人看。 */

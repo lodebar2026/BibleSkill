@@ -90,7 +90,7 @@ export function appendWord(el: HTMLElement, id: string): void {
   if (word.qere || word.ketiv) {
     el.insertAdjacentHTML('beforeend', qereMarks(word));
   }
-  // 旧约的段落标记 פ / ס：小字，ס 后面空开一段（样式）
+  // 旧约的段落标记 פ / ס：大小、颜色同经文，ס 后面空开一段（样式）
   const tail = tailHtml(word.after);
   if (tail.includes('pesamekh')) {
     el.insertAdjacentHTML('beforeend', tail);

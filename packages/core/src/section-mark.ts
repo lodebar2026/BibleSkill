@@ -3,7 +3,7 @@
 const TITLE = { פ: '开放段（פתוחה）：另起一行', ס: '封闭段（סתומה）：行内空开' };
 const esc = (value: string) => value.replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]!);
 
-/** 词后的标点与空格；末尾的 פ / ס 包成小灰字（样式 .pesamekh），其余照原样。 */
+/** 词后的标点与空格；末尾的 פ / ס 包一层（.pesamekh，悬停看说明；大小、颜色与经文相同），其余照原样。 */
 export function tailHtml(after: string): string {
   const [, before, letter, space] = /^(.*?)([פס])(\s*)$/u.exec(after) ?? [];
   if (!letter) {

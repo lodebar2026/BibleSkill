@@ -14,6 +14,7 @@ export * from './grammar.js';
 export * from './clause-type.js';
 export * from './align.js';
 export * from './punctuation.js';
+export * from './section-mark.js';
 export * from './segments.js';
 export * from './clause-words.js';
 export * from './appositive.js';

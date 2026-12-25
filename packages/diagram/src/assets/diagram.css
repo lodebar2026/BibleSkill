@@ -64,6 +64,7 @@
   .para { margin: 0 0 4px; }
   .pesamekh { font-size: .7em; color: var(--muted); }  /* 旧约原文的段落标记；封闭段 ס 不换行，后面空开 */
   .pesamekh.closed { margin-inline-end: 3em; }
+  .canvas .pesamekh.closed { margin-inline-end: 0; }  /* 结构图的词块里不空开 */
   .ptitle { font-weight: 600; font-size: 15px; color: var(--ink); margin: 10px 0 2px; font-family: sans-serif; direction: ltr; text-align: left; }
   .text-line > .ptitle:first-child, .trans > .ptitle:first-child { margin-top: 0; }
   .forest > .ptitle { margin: 6px 0 -14px; }

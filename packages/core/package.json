@@ -66,6 +66,10 @@
       "types": "./dist/revise.d.ts",
       "import": "./dist/revise.js"
     },
+    "./section-mark": {
+      "types": "./dist/section-mark.d.ts",
+      "import": "./dist/section-mark.js"
+    },
     "./ref": {
       "types": "./dist/ref.d.ts",
       "import": "./dist/ref.js"

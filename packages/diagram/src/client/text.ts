@@ -3,6 +3,7 @@
  * 两边各分各的段：原文按自己的段首（sourceStarts：旧约抄本的开放段 פ，新约分段数据）；封闭段 ס 在行内空开，译文按译文行的段首。
  * 另画一份逐节上下对照（rows.ts），默认不显示，编辑器的对照阅读可切过去。
  */
+import { tailHtml } from '@bs/core/section-mark';
 import { createFlow, linesByWord } from './cite.js';
 import { $, esc, qereMarks, zh } from './dom.js';
 import { D, STEM_TAG, VOICE_MARK, words } from './model.js';
@@ -90,13 +91,9 @@ export function appendWord(el: HTMLElement, id: string): void {
     el.insertAdjacentHTML('beforeend', qereMarks(word));
   }
   // 旧约的段落标记 פ / ס：小字，ס 后面空开一段（样式）
-  const section = /^(.*?)([פס])(\s*)$/u.exec(word.after);
-  if (section) {
-    const letter = document.createElement('span');
-    letter.className = `pesamekh${section[2] === 'ס' ? ' closed' : ''}`;
-    letter.title = section[2] === 'ס' ? '封闭段（סתומה）：行内空开' : '开放段（פתוחה）：另起一行';
-    letter.textContent = section[2];
-    el.append(section[1], letter, section[3]);
+  const tail = tailHtml(word.after);
+  if (tail.includes('pesamekh')) {
+    el.insertAdjacentHTML('beforeend', tail);
     return;
   }
   el.append(document.createTextNode(word.after));

@@ -2,7 +2,7 @@
  * 章页里静态写好的经文：逐节上下对照，没有脚本、数据还没载入时也能读，搜索引擎也能收录。
  * 排法与结构图前端的 rows.ts 一致（类名相同，共用 diagram.css），只是不带词卡、译注这些要脚本的东西。
  */
-import type { DiagramData, DiagramText, DiagramVerse } from '@bs/core';
+import { type DiagramData, type DiagramText, type DiagramVerse, tailHtml } from '@bs/core';
 import { esc } from './html.js';
 
 type Line = NonNullable<DiagramVerse['lines']>[number];
@@ -51,8 +51,7 @@ function sourceHtml(data: DiagramData, verse: DiagramVerse, lineStarts: Set<stri
     else if (lineStarts.has(id)) out.add(BREAK);
     out.add(esc(word.text));
     if (word.ketiv) out.add(`<span class="kt o">${esc(word.ketiv)}<span class="qb">写</span></span>`);
-    const section = /^(.*?)([פס])(\s*)$/u.exec(word.after);
-    out.add(section ? `${esc(section[1])}<span class="pesamekh${section[2] === 'ס' ? ' closed' : ''}">${section[2]}</span>${section[3]}` : esc(word.after));
+    out.add(tailHtml(word.after));
   });
   return `<div class="vsrc text-line o" lang="${data.isOT ? 'hbo' : 'grc'}">${out.end()}</div>`;
 }

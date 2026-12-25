@@ -22,7 +22,7 @@ test('静态经文：段首、合译跨节、פ 记号、补词与转义', () =>
   } as unknown as DiagramData);
   assert.match(html, /<div class="ptitle">标题<\/div>\n<div class="vrow pstart" id="v1"/);
   assert.match(html, /甲&lt;<span class="added">补<\/span>/);
-  assert.match(html, /<span id="v2"><\/span>.*<span class="pesamekh">פ<\/span>.*1-2/);
+  assert.match(html, /<span id="v2"><\/span>.*<span class="pesamekh" title="[^"]+">פ<\/span>.*1-2/);
   assert.equal(html.match(/class="vrow/g)!.length, 2);
 });
 

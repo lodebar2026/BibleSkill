@@ -3,6 +3,7 @@
  * 鼠标移到连线上：加亮这一支（线与子句框），在鼠标旁给出「收起」「收起子分支」「展开分支」（整张图）；点连线同「收起子分支」（toggleTrunk）。
  * 顶层句没有连线，点叙事主线（脊线）就收起 / 展开所有顶层句的子分支。
  */
+import { tailHtml } from '@bs/core/section-mark';
 import { $, $$, esc, punct, zh } from './dom.js';
 import { D, byId, clauseNo, descendants, firstWord, kids, words } from './model.js';
 import { layoutChips } from './chips.js';
@@ -74,17 +75,17 @@ function inlineEl(kid: string): HTMLElement {
   const ids = [kid, ...descendants(kid)];
   const clauses = ids.map((id) => byId.get(id)!).sort((a, b) => firstWord(a).localeCompare(firstWord(b)));
   const wordIds = [...new Set(clauses.flatMap((clause) => clause.chips.flatMap((chip) => chip.wordIds)))].sort();
-  const text = wordIds.map((id, i) => {
+  const source = wordIds.map((id, i) => {
     const word = words[id];
     const joined = word.after === '' || word.after === '־' || i === wordIds.length - 1;
-    return `${word.text}${joined ? word.after.trim() : `${punct(word.after)} `}`;
+    return `${esc(word.text)}${tailHtml(punct(word.after))}${joined ? '' : ' '}`;
   }).join('');
   const gist = clauses.map((clause) => zh(typeof clause.gist === 'string' ? clause.gist : clause.gist.filter((part) => !part.marker))).join('');
   const el = document.createElement('span');
   el.className = 'w inl';
   el.dataset.fold = kid;
   el.title = `收起的分支 ${branchLabel(kid)}（${ids.length} 句），点击展开`;
-  el.innerHTML = `<span class="g o">${esc(text)}</span>${gist ? `<span class="z">${gist}</span>` : ''}`;
+  el.innerHTML = `<span class="g o">${source}</span>${gist ? `<span class="z">${gist}</span>` : ''}`;
   el.addEventListener('click', (event) => {
     event.stopPropagation();
     folded.delete(kid);

@@ -48,7 +48,7 @@ export const ROLE_ZH: Record<string, string> = { s: '主语', v: '谓语', o: '�
 export const TENSE_ZH: Record<string, string> = { pres: '现在', impf: '未完成', fut: '将来', aor: '不定过去', perf: '完成', plpf: '过去完成' };
 export const MOOD_ZH: Record<string, string> = { ind: '直说', subj: '虚拟', opt: '祈愿', impv: '祈使', inf: '不定式', ptcp: '分词' };
 export const FORM_ZH: Record<string, string> = { wayyiqtol: 'wayyiqtol', qatal: 'qatal', weqatal: 'weqatal', yiqtol: 'yiqtol', participle: '分词', infinitive: '不定式', imperative: '祈使', nominal: '名词句' };
-/** 语态右上角小字（同 BibleCenter）：主动不标，中间「中」，被动「被」，中被同形「中?」；异态动词照形式标。 */
+/** 语态右上角小字：主动不标，中间「中」，被动「被」，中被同形「中?」；异态动词照形式标。 */
 export const VOICE_MARK: Record<string, string> = { mid: '中', pass: '被', midpass: '中?' };
 export const STEM_TAG: Record<string, string> = {
   qal: 'Q', 'qal passive': 'Qp', niphal: 'Ni', piel: 'Pi', pual: 'Pu', hiphil: 'Hi', hophal: 'Ho', hithpael: 'Ht', polel: 'Po', polal: 'Pol',

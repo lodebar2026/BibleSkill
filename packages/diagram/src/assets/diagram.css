@@ -190,7 +190,7 @@
   /* 旧约动词形式按「体」与新约对齐：wayyiqtol = 不定过去（墨），qatal = 完成（红），yiqtol = 将来（绿），weqatal = 现在（蓝），分词棕框，不定式灰 */
   :is(.w, .tok)[data-tense="wayyiqtol"] { --t: var(--t-aor); } :is(.w, .tok)[data-tense="qatal"] { --t: var(--t-perf); } :is(.w, .tok)[data-tense="yiqtol"] { --t: var(--t-fut); }
   :is(.w, .tok)[data-tense="weqatal"] { --t: var(--t-pres); } :is(.w, .tok)[data-tense="ptcp"] { --t: var(--t-ptcp); } :is(.w, .tok)[data-tense="inf"] { --t: var(--t-inf); }
-  /* 语态：右上角小字，中间红、被动蓝（同 BibleCenter）；关掉格与时态着色时一起隐去 */
+  /* 语态：右上角小字，中间红、被动蓝；关掉格与时态着色时一起隐去 */
   .vc { font: 600 0.55em/1 -apple-system, "PingFang SC", sans-serif; vertical-align: super; margin-inline-start: 1px; }
   .vc.mid, .vc.midpass { color: var(--t-perf); } .vc.pass { color: var(--t-pres); }
   .canvas.hide-case .vc { display: none; }

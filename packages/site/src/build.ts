@@ -19,6 +19,9 @@ export const FONT_LICENSE = 'fonts/SBL-BibLit-LICENSE.txt';
 const client = (name: string) => readFile(new URL(`./client/${name}`, import.meta.url), 'utf8');
 const short = (content: string) => createHash('sha256').update(content).digest('hex').slice(0, 8);
 const key = (chapter: SiteChapter) => `${chapter.slug}/${chapter.chapter}`;
+/** 顶栏里的审校状态：短说法，悬停看全文，点开看「关于」里的说明。 */
+const SHORT_STATE = { reviewed: '已人工审校', changed: '审校后有改动', unreviewed: 'AI 译稿' };
+const badge = ({ review }: SiteChapter, root: string) => `<a class="state ${review.state}" href="${root}about/#review" data-review="${review.state}" title="${esc(review.label)}">${SHORT_STATE[review.state]}</a>`;
 /** 上一章、下一章的箭头，与 app 顶栏的相同。 */
 const arrow = (d: string) => `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const PREVIOUS = arrow('M15 5l-7 7 7 7');
@@ -66,6 +69,7 @@ export async function siteFiles(books: SiteBook[], versions: Versions, config: P
     };
     files.set(file, fill(layout, {
       previous: near(-1, 'refPrev', '上一章', PREVIOUS), next: near(1, 'refNext', '下一章', NEXT),
+      badge: extra.chapter ? badge(extra.chapter, root) : '',
       bookSlug: extra.book?.slug ?? '', refBook: extra.book?.bookName ?? '选择书卷', chapter: extra.chapter?.chapter ?? '', refHref: extra.chapter ? '../' : `${root}${(extra.book ?? first).slug}/`,
       title, root, start: `${root}${key(first)}/`, site: site.title, description: extra.description ?? site.title, license: license(site), content,
       bodyClass: extra.data ? 'mode-read read-rows' : 'plain',
@@ -79,8 +83,7 @@ export async function siteFiles(books: SiteBook[], versions: Versions, config: P
     const version = latest(chapter);
     const file = `${key(chapter)}/index.html`;
     const content = fill(asset('chapter.html'), {
-      book: chapter.bookName, chapter: chapter.chapter, slug: chapter.slug, state: chapter.review.state, stateLabel: chapter.review.label, version: version.version, date: version.at,
-      pending: chapter.pending.length > 0 ? ` · ${chapter.pending.length} 个子句待复核` : '', testament: chapter.data.isOT ? ' ot' : '',
+      book: chapter.bookName, chapter: chapter.chapter, slug: chapter.slug, version: version.version, testament: chapter.data.isOT ? ' ot' : '',
       rows: readingRows(chapter.data),
     });
     page(file, `${chapter.bookName} ${chapter.chapter} · ${site.title}`, content, { data: chapter.hash.slice(0, 8), book, chapter, description: `${chapter.bookName}第 ${chapter.chapter} 章：原文与中文对照、句子结构图` });

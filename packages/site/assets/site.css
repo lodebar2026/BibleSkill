@@ -40,10 +40,9 @@ a:where(:not(.bs-diagram *)) { color: var(--accent); text-underline-offset: 3px;
 .log th, .log td { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line); }
 .foot { padding: 14px 16px 28px; color: var(--muted); font-size: 12px; text-align: center; }
 
-/* 章页：经文卡片上面一行小字写审校状态与版本；以文字说明为主，颜色只作辅助 */
-.chapter-meta { max-width: 1400px; margin: 0 auto; padding: 10px 16px 8px; color: var(--muted); font-size: 12px; }
-body.mode-read:is(.read-rows, .read-zh) .chapter-meta { max-width: 1012px; }
-.state { display: inline-block; margin-right: 6px; border: 1px solid currentColor; border-radius: 999px; padding: 0 8px; }
+/* 顶栏里的审校状态：以文字说明为主，颜色只作辅助 */
+.state { border: 1px solid currentColor; border-radius: 999px; padding: 1px 9px; color: var(--muted); font-size: 12px; text-decoration: none; white-space: nowrap; }
+.state:hover { background: var(--accent-bg); }
 .state.reviewed { color: var(--ok); }
 .state.unreviewed, .state.changed { color: var(--warn); }
 #reader .vrow { cursor: auto; }  /* app 里点一节是选中子句，网站没有这个操作 */
@@ -61,7 +60,7 @@ body.mode-read.read-zh #trans { margin-top: 0; padding-top: 0; border-top: 0; }
 @media (max-width: 960px) {
   #top { display: flex; flex-wrap: wrap; gap: 6px 10px; }
   .top-left { flex: 1; }
-  .top-center { order: 1; width: 100%; justify-content: center; }
+  .top-center { order: 1; width: 100%; flex-wrap: wrap; justify-content: center; }
 }
 @media (max-width: 640px) {
   .ref-picker { position: static; }
@@ -71,7 +70,9 @@ body.mode-read.read-zh #trans { margin-top: 0; padding-top: 0; border-top: 0; }
   .rpp-chapters { padding: 12px 10px; }
   .rpp-chapters .rpp-ch-grid { grid-template-columns: repeat(4, 1fr); }
   .rpp-chapters .rpp-legend { flex-direction: column; gap: 4px; }
-  .top-left { gap: 10px; }
+  .top-left a:not(.site-name) { display: none; }  /* 页脚也有这两个链接 */
+  .top-center { gap: 6px; }
+  .state { padding-inline: 7px; }
   .seg button { padding-inline: 9px; }
   #refBtn { padding: 0 9px; }
   body.mode-read #textCard { --zh-size: 19px; --line-height: 34px; }

@@ -131,8 +131,8 @@ function checkChapter(chapter: SiteChapter, files: Map<string, string>, config: 
   const known = new Set(expected.values());
   for (const { wordId, title } of titled) if (title !== null && (expected.has(wordId) ? expected.get(wordId) !== title : !known.has(title))) errors.push(`小标题不是大纲（outline.json）里的：${title}`);
   for (const [, title] of html.matchAll(/<div class="ptitle">(.*?)<\/div>/g)) if (!known.has(decode(title))) errors.push(`页面小标题不是大纲（outline.json）里的：${decode(title)}`);
-  const label = /<span class="state (\w+)" data-review="(\w+)">(.*?)<\/span>/.exec(html);
-  if (!label) errors.push('页首没有审校状态');
+  const label = /<a class="state (\w+)" [^>]*data-review="(\w+)" title="(.*?)">/.exec(html);
+  if (!label) errors.push('顶栏没有审校状态');
   else if (label[1] !== chapter.review.state || decode(label[3]) !== chapter.review.label) errors.push(`审校状态与现在的内容不符：页面写「${decode(label[3])}」，应为「${chapter.review.label}」`);
   // 重新读工作目录算出的公开内容应与成品一致：改过没重新生成的，在这里拦下
   const current = JSON.stringify(chapter.data) === JSON.stringify(data);

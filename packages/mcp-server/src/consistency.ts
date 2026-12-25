@@ -25,6 +25,7 @@ import {
   type Token,
   type WorkFileStore,
 } from '@bs/core';
+import { checkPhrases } from './phrase-check.js';
 
 export type RenderingUse = { zh: string; clauseKey: string; note?: string; /** 旧约动词的被动形（isPassiveVerb）。 */ passive?: boolean };
 
@@ -223,12 +224,12 @@ export function glossaryFor(token: Token, bookName: string, glossary: GlossaryEn
   return candidates.sort((a, b) => rank(b) - rank(a))[0];
 }
 
-/** 对这个词（Strong、义项、词干、书卷）适用的全部条目，含各搭配的。 */
+/** 对这个词（Strong、义项、词干、书卷）适用的全部条目，含各搭配的；词组条目不算（见 phrase-check.ts）。 */
 export function glossaryCandidates(token: Token, bookName: string, glossary: GlossaryEntry[]): GlossaryEntry[] {
   const key = tokenSenseKey(token);
   const stem = verbStem(token.morph);
   return glossary.filter((entry) =>
-    entry.strong === token.strong
+    entry.strong === token.strong && !entry.phrase
     && (entry.senseKey === null || normalizeSenseKey(entry.senseKey) === key)
     && (!entry.stem || entry.stem === stem)
     && (entry.scope === 'all' || entry.scope === bookName));
@@ -378,7 +379,7 @@ export type ConsistencyIssue = {
 
 /** 检查一条子句译文的 renderings 是否符合术语表与既有译法。warning 在没有 note 时同样拦下。 */
 export function checkRenderings(
-  text: Pick<ClauseText, 'renderings'>,
+  text: Pick<ClauseText, 'renderings'> & Partial<Pick<ClauseText, 'formatted'>>,
   ordered: Token[],
   bookName: string,
   glossary: GlossaryEntry[],
@@ -388,16 +389,18 @@ export function checkRenderings(
   /** 同批提交的子句译法（textUses → addUses），查同根异词干同译时与 memory 一起看。 */
   batch?: RenderingMemory,
 ): ConsistencyIssue[] {
-  const issues: ConsistencyIssue[] = [];
+  // 词组条目（惯用语）先查：管到的词不再逐个按单词的条目与既有译法查
+  const { issues, covered } = checkPhrases(text, ordered, bookName, glossary);
   let owners: ReturnType<typeof zhOwners> | undefined;
   const frameLabel = (entry: GlossaryEntry) => (entry.frame ? `（搭配 ${entry.frame}）` : '');
   for (const rendering of text.renderings) {
     const token = singleContentToken(rendering, ordered);
+    if (token && covered.has(token.id)) continue;
     if (!token) {
       // 几个词合译的短语：里面的动词有对上的搭配条目时，短语译法里要有那个译法（搭配条目常常就是为动词 + 介词合译定的）
       const zh = renderingKey(rendering.zh);
       for (const inner of tokensOfRendering(rendering, ordered)) {
-        const entry = frames?.has(inner.id) ? glossaryFor(inner, bookName, glossary, frames.get(inner.id)) : undefined;
+        const entry = frames?.has(inner.id) && !covered.has(inner.id) ? glossaryFor(inner, bookName, glossary, frames.get(inner.id)) : undefined;
         if (!entry?.frame || phraseContains(zh, entry.zh)) continue;
         if (entry.level === 'preferred' && rendering.note) continue;
         issues.push({

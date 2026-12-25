@@ -141,6 +141,11 @@ export const GlossaryEntrySchema = z.object({
    */
   frame: z.string().nullish(),
   /**
+   * 词组（惯用语）条目：strong 是主词，这里是其余的词，按原文先后用 + 连（「עַל+לֵב」，见 phrase.ts）。
+   * 只管这几个词合起来的译法，不当作主词自己的条目；不与 frame 同用。
+   */
+  phrase: z.string().nullish(),
+  /**
    * 只对这个词干生效（希伯来、亚兰文动词，见 verbStem()：qal、piel、hiphil、peal…）。
    * 同一词根不同词干分开定译法（יָחַם Qal「交配」、Piel「使…交配」）；有词干的条目优先于同一词的普通条目。没有为不限词干。
    */

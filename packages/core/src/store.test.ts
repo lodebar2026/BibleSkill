@@ -73,3 +73,11 @@ test('术语表：同一个词不同搭配的条目各自一条；搭配写法�
   const entries = await store.readGlossary();
   assert.deepEqual(entries.map((entry) => [entry.frame ?? null, entry.zh]).sort(), [['ל+obj2', '算…为'], [null, '想']].sort());
 });
+
+test('术语表：词组条目与同一个词的普通条目各自一条，写法不同算同一条', async () => {
+  const store = await tempStore();
+  const base = { strong: 'H1696', senseKey: null, lemma: 'דָּבַר', level: 'preferred' as const, note: '', scope: 'all' };
+  await store.upsertGlossary([{ ...base, zh: '讲' }, { ...base, phrase: 'עַל+לֵב', zh: '对…的心说话' }]);
+  await store.upsertGlossary([{ ...base, phrase: 'על+לב', zh: '对...的心讲话' }]);
+  assert.deepEqual((await store.readGlossary()).map((entry) => entry.zh).sort(), ['对…的心讲话', '讲'].sort());
+});

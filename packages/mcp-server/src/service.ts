@@ -32,6 +32,7 @@ import {
   paraTitleText,
   paragraphStarts,
   strongMatches,
+  phraseParts,
   type BibleDb,
   type ParagraphBreak,
   type ParagraphStart,
@@ -56,6 +57,7 @@ import {
 } from '@bs/core';
 import { chaptersBetween } from './args.js';
 import { ruleResources, type ExtLexiconEntry } from './ext-lexicon.js';
+import { phraseBriefing, phraseLabel, phraseVerses, phrasesWithWord } from './phrase-check.js';
 import {
   RenderingMemoryIndex,
   buildConsistencyReport,
@@ -796,6 +798,7 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
     morphOverrides: morphOverrideLines(verses),
     paragraphStarts: paragraphStartsBriefing(paragraphBreaks(deps, range), verses),
     terms,
+    phrases: phraseBriefing(clauses.map((clause) => ({ id: clause.id, tokens: ownWords.get(clause.id) ?? [] })), range.bookName, glossary),
     lexiconTool: lexiconToolHint(deps),
     precedingTranslations: preceding.length > 0 ? preceding : undefined,
     outline: outlined,
@@ -1043,7 +1046,7 @@ const FIX_HINT = '只补交有问题的几处，不要整节重写：改个别�
 async function submittedGlossary(deps: Deps, entries: unknown[], pending: ConsistencyIssue[]) {
   const open = new Set([...deps.db.tokensByIds(pending.map((issue) => issue.tokenId)).values()].map((token) => token.strong));
   const strongOf = (entry: unknown) => String((entry as { strong?: unknown } | null)?.strong ?? '');
-  const held = entries.filter((entry) => open.has(strongOf(entry)));
+  const held = entries.filter((entry) => [...open].some((strong) => strongMatches(strongOf(entry), strong)));
   try {
     const { written } = await upsertGlossary(deps, entries.filter((entry) => !held.includes(entry)));
     return {
@@ -1065,10 +1068,26 @@ export async function upsertGlossary(deps: Deps, rawEntries: unknown[]) {
     if (!parsed.success) {
       throw new Error(`第 ${index + 1} 条术语格式不对: ${parsed.error.message}`);
     }
+    if (parsed.data.phrase && parsed.data.frame) {
+      throw new Error(`第 ${index + 1} 条术语：phrase（词组）与 frame（搭配）不能同时给`);
+    }
+    if (parsed.data.phrase && phraseParts(parsed.data.phrase).length === 0) {
+      throw new Error(`第 ${index + 1} 条术语：phrase 里没有词，写其余各词的原形，用 + 连（"עַל+לֵב"）`);
+    }
     return parsed.data;
   });
+  const written = await deps.store.upsertGlossary(entries);
+  const phrases = written.filter((entry) => entry.phrase).map((entry) => {
+    const verses = phraseVerses(deps.db, entry, (bcv) => entry.scope === 'all' || bookById(Math.floor(bcv / 1_000_000)).name === entry.scope);
+    return {
+      phrase: phraseLabel(entry), zh: entry.zh, verses: verses.length,
+      examples: verses.slice(0, 12).map((bcv) => `${bookById(Math.floor(bcv / 1_000_000)).name} ${verseLabel(bcv)}`).join('、') || undefined,
+      warning: verses.length === 0 ? '原文里一处也没找到：核对主词的 strong、各词的原形与先后次序' : undefined,
+    };
+  });
   return {
-    written: await deps.store.upsertGlossary(entries),
+    written,
+    phrases: phrases.length > 0 ? phrases : undefined,
     next: '已译的经文不会自动按新术语表复查：用 review_report(书卷) 列出需要改译的节',
   };
 }
@@ -1096,10 +1115,13 @@ export async function wordConsistency(deps: Deps, range: ScriptureRange | null, 
     const preference = preferenceFor(memory.get(sense.stem ? `${sense.senseKey}@${sense.stem}` : sense.senseKey)!, preferences);
     return { ...sense, ...(preference ? { preferred: preference.zh, avoid: preference.avoid } : {}) };
   });
+  const glossary = await deps.store.readGlossary();
+  const phrases = [...new Set(senses.flatMap((sense) => phrasesWithWord(sense, glossary)))];
   return {
     scope: range ? bookById(range.bookId).name : '全部',
     word: label,
     senses,
+    phrases: phrases.length > 0 ? phrases.map((entry) => ({ phrase: phraseLabel(entry), zh: entry.zh, level: entry.level, note: entry.note || undefined })) : undefined,
     note: senses.length === 0 ? '已译经文里还没有这个词的译法' : undefined,
     guidance: '同一义项内的非同义分叉才需统一；sharedWith 是同一中文词还译了哪些别的原文词（多词一译）。要统一时：replace_rendering 先预览再 apply，或 submit_translation 逐节改；定下的译法用 upsert_glossary 固化。',
   };

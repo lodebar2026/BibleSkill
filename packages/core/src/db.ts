@@ -141,6 +141,14 @@ export class BibleDb {
       .map((row) => applyMorphOverride(toToken(row), overrides));
   }
 
+  /** 有这个 Strong 的各节（不带后缀的基本号含所有后缀变体），按经文次序。 */
+  versesWithStrong(strong: string): number[] {
+    const rows = /[A-Za-z]$/.test(strong)
+      ? this.db.prepare('select distinct bcv from token where strong = ? order by bcv').all(strong)
+      : this.db.prepare(`select distinct bcv from token where strong = ? or strong glob ? order by bcv`).all(strong, `${strong}[A-Za-z]`);
+    return (rows as Array<{ bcv: number }>).map((row) => row.bcv);
+  }
+
   tokensByIds(ids: string[]): Map<string, Token> {
     const result = new Map<string, Token>();
     const overrides = this.morphOverrides();

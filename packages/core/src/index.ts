@@ -2,6 +2,7 @@ export * from './ref.js';
 export * from './ids.js';
 export * from './schemas.js';
 export * from './frame.js';
+export * from './phrase.js';
 export * from './logic.js';
 export * from './store.js';
 export * from './content-word.js';

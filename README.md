@@ -265,7 +265,7 @@ macOS 桌面应用，`scripts/install.sh` 在装了 Rust（cargo）时构建并�
 
 ```
 config.json                        数据库路径
-glossary.json                      术语表 {strong, senseKey, frame?, lemma, zh, level: locked|preferred, note, scope}
+glossary.json                      术语表 {strong, senseKey, stem?, frame?, phrase?, lemma, zh, level: locked|preferred, note, scope}
 rules.json                         分析/翻译规则 {id, task, pattern, resolution, examples}（手工维护，或由 bible-learn 写入）
 style.md                           个人风格：Markdown，可带 frontmatter 选项（disputes: off|on）
 terms.yaml                         术语偏好 [{lemma, strong?, senseKey?, zh, avoid?, note?}]，可写注释
@@ -298,6 +298,9 @@ morph-overrides.json               词法覆盖 [{token, morph, note}]（pnpm mo
 
 - **归并键**：`senseKey` = 扩展 Strong + Macula 义项（旧约 SDBH，新约 Louw-Nida）。扩展 Strong 已经区分同形词和专名个体。Macula 给一个词标了几个义项时取第一个（术语表里旧的多义项键照此归一）。
 - **搭配条目**：术语表条目可带 `frame`，只在动词带某几项搭配时生效，用来按 CDCH 那样的句法框架给同一个动词定不同译法：`{"strong": "H2803", "frame": "obj2+לְ", "zh": "算…为"}`（创 15:6 חָשַׁב 带双宾格与 לְ），`{"strong": "H8104", "frame": "עַל", "zh": "看守"}`。写法：介词原形（带不带元音都行，前缀 מ 与 מִן 算同一个）或 `obj`（宾语）、`obj2`（第二宾语），几项用 + 连，要几项都在才算对上；同一个词不同搭配各写一条（按搭配去元音、排序后合并，写法不同算同一条）。词的搭配取自 Macula 句法树：作谓语的动词（role v）所在子句直属的介词短语的介词与宾语（o / o2）。Macula 不分补语和状语，时间、处所的介词短语（创 22:3 בַּבֹּקֶר）也算在内，所以搭配条目宜用 `preferred`，碰上状语时在 note 说明。对上的搭配条目优先于同一词的普通条目（搭配项越多越优先），提交检查、`review_report` 与翻译 briefing 都按它：briefing 的 `terms[].glossaryFrames` 列出这个词的各搭配条目和本段哪几节对得上（`here`）。几个词合译成一个短语时，短语里要依次出现搭配条目的译法（「算…为」配「算他为义」），`locked` 不符拒绝，`preferred` 不符又没写 note 拒绝。术语表里没有搭配条目时不查句法树。
+- **词组条目（惯用语）**：几个词合起来定一个译法，条目带 `phrase`：`{"strong": "H1696", "phrase": "עַל+לֵב/לֵבָב", "zh": "对…的心讲话", "level": "preferred"}`（创 34:3 דִּבֶּר עַל־לֵב）。`strong` 是主词（多为动词；不带后缀的基本号配所有后缀变体；可再用 `senseKey`、`stem` 限定），`phrase` 是其余的词，写原形（带不带元音都行）或 Strong 号，按原文先后用 + 连，同一位置可换的词用 / 隔开。在一条译文所含的词里找：其余的词按次序出现，相邻两项至多隔 3 个词（冠词、词尾也各算一个）；主词是动词时位置不限，不是动词时也要挨着。同一处几条都对得上时取词多的。
+  - 提交检查、`review_report` 看这条译文的正文里有没有依次出现 `zh` 的各段（「对她的心讲话」合乎「对…的心讲话」），逐词对应还是合译都行。`locked` 不符拒绝；`preferred` 不符、其中的词又都没写 note 拒绝。合乎的，里面的词不再按单词条目、既有译法查；写了 note 的（同样几个词但不是惯用语，如撒上 1:13 指自己的心）各词照常逐个查。
+  - 翻译 briefing 的 `phrases` 列出本段对得上的词组和所在子句；`upsert_glossary` 返回全书对得上的节，一处也没有时提醒核对写法；`consistency_report` 按词查时列出含这个词的词组条目。词组条目不影响主词自己的普通条目；不与 `frame` 同用。
 - **译法对照**：提交译文时，每个实词（名词、动词、形容词）都要给出 `renderings`。这些对照构成译法记忆，不另外落盘，扫描工作目录实时汇总。它们同时就是词级对齐：`zh` 在译文里出现不止一处、或落在别的译词里（「地」在「大地」里）时，存盘时按「给定的 `at` → 长词优先 → 词序」定到具体位置，结构图与对照阅读据此做原文与译文的双向加亮（见上文「原文与译文对照」）。
 - **提交检查**：
   - 违反 `locked` 术语 → 拒绝该节。

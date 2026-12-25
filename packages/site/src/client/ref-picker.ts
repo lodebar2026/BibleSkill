@@ -39,7 +39,7 @@ export function setupRefPicker(): void {
       <div class="rpp-chapters">
         <div class="rpp-ch-title">${esc(selected.name)}</div>
         <div class="rpp-ch-grid">${Array.from({ length: selected.chapters }, (_, i) => cell(i + 1)).join('')}</div>
-        <div class="rpp-legend"><span><i class="done"></i>已人工审校</span><span><i class="half"></i>AI 译稿</span><span><i class="todo"></i>尚未公开</span></div>
+        <div class="rpp-legend"><span><i class="done"></i>已审校</span><span><i class="half"></i>未审校</span><span><i class="todo"></i>尚未公开</span></div>
       </div></div>`;
     pop.querySelector('.rpp-books-pane')!.scrollTop = scrolled;
   };

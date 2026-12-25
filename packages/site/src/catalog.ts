@@ -30,4 +30,4 @@ export function chapterGrid(book: CatalogBook, prefix: string): string {
   return `  <div class="rpp-ch-grid rpp-inline">${cells.join('')}</div>`;
 }
 
-export const LEGEND = '<div class="rpp-legend"><span><i class="done"></i>已人工审校</span><span><i class="half"></i>AI 译稿，或审校后有改动</span><span><i class="todo"></i>尚未公开</span></div>';
+export const LEGEND = '<div class="rpp-legend"><span><i class="done"></i>已审校</span><span><i class="half"></i>未审校</span><span><i class="todo"></i>尚未公开</span></div>';

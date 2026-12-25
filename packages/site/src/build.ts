@@ -19,9 +19,8 @@ export const FONT_LICENSE = 'fonts/SBL-BibLit-LICENSE.txt';
 const client = (name: string) => readFile(new URL(`./client/${name}`, import.meta.url), 'utf8');
 const short = (content: string) => createHash('sha256').update(content).digest('hex').slice(0, 8);
 const key = (chapter: SiteChapter) => `${chapter.slug}/${chapter.chapter}`;
-/** 顶栏里的审校状态：短说法，悬停看全文，点开看「关于」里的说明。 */
-const SHORT_STATE = { reviewed: '已人工审校', changed: '审校后有改动', unreviewed: 'AI 译稿' };
-const badge = ({ review }: SiteChapter, root: string) => `<a class="state ${review.state}" href="${root}about/#review" data-review="${review.state}" title="${esc(review.label)}">${SHORT_STATE[review.state]}</a>`;
+/** 顶栏里的审校状态：只写已审校、未审校（审校后又改过的算未审校），悬停看全文，点开看「关于」里的说明。 */
+const badge = ({ review }: SiteChapter, root: string) => `<a class="state ${review.state}" href="${root}about/#review" data-review="${review.state}" title="${esc(review.label)}">${review.state === 'reviewed' ? '已审校' : '未审校'}</a>`;
 /** 上一章、下一章的箭头，与 app 顶栏的相同。 */
 const arrow = (d: string) => `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const PREVIOUS = arrow('M15 5l-7 7 7 7');

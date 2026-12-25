@@ -50,6 +50,8 @@ export async function siteFiles(books: SiteBook[], versions: Versions, config: P
   const booksJs = catalogScript(catalog);
   files.set('assets/books.js', booksJs);
 
+  const all = books.flatMap((book) => book.chapters);
+  const first = all.find((chapter) => chapter.bookId === 1 && chapter.chapter === 1) ?? all[0];
   const layout = asset('layout.html');
   const page = (file: string, title: string, content: string, extra: { description?: string; data?: string; book?: SiteBook; chapter?: SiteChapter } = {}) => {
     const depth = file.split('/').length - 1;
@@ -64,8 +66,8 @@ export async function siteFiles(books: SiteBook[], versions: Versions, config: P
     };
     files.set(file, fill(layout, {
       previous: near(-1, 'refPrev', '上一章', PREVIOUS), next: near(1, 'refNext', '下一章', NEXT),
-      bookSlug: extra.book?.slug ?? '', refBook: extra.book?.bookName ?? '选择书卷', chapter: extra.chapter?.chapter ?? '', refHref: extra.chapter ? '../' : `${root}#books`,
-      title, root, site: site.title, description: extra.description ?? site.title, license: license(site), content,
+      bookSlug: extra.book?.slug ?? '', refBook: extra.book?.bookName ?? '选择书卷', chapter: extra.chapter?.chapter ?? '', refHref: extra.chapter ? '../' : `${root}${(extra.book ?? first).slug}/`,
+      title, root, start: `${root}${key(first)}/`, site: site.title, description: extra.description ?? site.title, license: license(site), content,
       bodyClass: extra.data ? 'mode-read read-rows' : 'plain',
       styles: `${extra.data ? `${style('diagram.css', diagramCss)}\n` : ''}${style('site.css', siteCss)}`,
       scripts: `${extra.data ? `<script src="data.js?v=${extra.data}" defer></script>\n` : ''}<script src="${root}assets/books.js?v=${short(booksJs)}" defer></script>\n<script src="${root}assets/site.js?v=${short(siteJs)}" defer></script>`,
@@ -73,7 +75,6 @@ export async function siteFiles(books: SiteBook[], versions: Versions, config: P
   };
   const latest = (chapter: SiteChapter): Revision => versions[key(chapter)].at(-1)!;
 
-  const all = books.flatMap((book) => book.chapters);
   for (const book of books) for (const chapter of book.chapters) {
     const version = latest(chapter);
     const file = `${key(chapter)}/index.html`;
@@ -88,10 +89,10 @@ export async function siteFiles(books: SiteBook[], versions: Versions, config: P
 
   const entry = (book: SiteBook) => catalog.find((item) => item.slug === book.slug)!;
   for (const book of books) {
-    page(`${book.slug}/index.html`, `${book.bookName} · ${site.title}`, fill(asset('book.html'), { book: book.bookName, chapters: chapterGrid(entry(book), ''), legend: LEGEND, units: unitsHtml(book) }), { book });
+    page(`${book.slug}/index.html`, `${book.bookName} · ${site.title}`, fill(asset('book.html'), { book: book.bookName, chapters: chapterGrid(entry(book), ''), legend: LEGEND, units: unitsHtml(book), others: othersHtml(books, book) }), { book });
   }
-  const bookList = books.map((book) => `<h2>${link(`${book.slug}/`, book.bookName)}</h2>\n${chapterGrid(entry(book), `${book.slug}/`)}`).join('\n  ');
-  page('index.html', site.title, fill(asset('home.html'), { site: site.title, books: bookList, legend: LEGEND }));
+  // 不设首页：根地址直接转到创世记 1（没公开时是清单里的第一章）
+  files.set('index.html', fill(asset('home.html'), { site: site.title, start: `${key(first)}/`, label: `${first.bookName} ${first.chapter}` }));
   page('about/index.html', `关于 · ${site.title}`, fill(asset('about.html'), { ownLicense: `${license(site)}。`, contact: contact(site.contact) }));
   const log = all.flatMap((chapter) => versions[key(chapter)].map((revision) => ({ chapter, revision }))).sort((a, b) => b.revision.at.localeCompare(a.revision.at));
   page('changelog/index.html', `更新记录 · ${site.title}`, fill(asset('changelog.html'), {
@@ -101,6 +102,12 @@ export async function siteFiles(books: SiteBook[], versions: Versions, config: P
   files.set('README.md', fill(asset('README.md'), { site: site.title, license: site.license || '许可待定' }, String));
   files.set('.nojekyll', '');
   return files;
+}
+
+/** 其他已公开的书卷；没有脚本、用不了选章弹出层时从这里换书卷。 */
+function othersHtml(books: SiteBook[], current: SiteBook): string {
+  const others = books.filter((book) => book !== current);
+  return others.length > 0 ? `<h2>其他书卷</h2>\n  <p>${others.map((book) => link(`../${book.slug}/`, book.bookName)).join('、')}</p>` : '';
 }
 
 /** 大单元作目录：只列与已公开的章有交集的，链接到其中第一章。 */

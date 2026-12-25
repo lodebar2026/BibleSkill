@@ -83,7 +83,7 @@ test('词典来源与许可、字体与许可', async () => {
 
 test('外部资源、失效链接、本机路径、私有名称', async () => {
   assert.match(await broken((_, edit) => edit(HTML, (html) => html.replace('</head>', '<script src="https://cdn.example/x.js"></script></head>'))), /从外部载入 https:\/\/cdn\.example/);
-  assert.match(await broken((_, edit) => edit('index.html', (html) => html.replace('href="psalms/"', 'href="genesis/"'))), /链接失效 genesis\//);
+  assert.match(await broken((_, edit) => edit('index.html', (html) => html.replaceAll('href="psalms/117/"', 'href="genesis/"'))), /链接失效 genesis\//);
   assert.match(await broken((_, edit) => edit(HTML, (html) => `${html}<!-- secrettool -->`)), /字样「SecretTool」/);
   assert.match(await broken((options, edit) => edit(HTML, (html) => `${html}<!-- ${options.workdir} -->`)), /本机路径/);
 

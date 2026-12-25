@@ -1,4 +1,4 @@
-/** 书卷目录：全部书卷的简称、章数与已公开各章的审校状态；选章弹出层（books.js）和首页、书卷页的章号网格都用它。 */
+/** 书卷目录：全部书卷的简称、章数与已公开各章的审校状态；选章弹出层（books.js）和书卷页的章号网格都用它。 */
 import { BibleDb, bookAbbr, bookSlug, chapterFromBcv, isOldTestamentBook, listBooks } from '@bs/core';
 import { esc } from './html.js';
 import type { SiteBook, SiteChapter } from './source.js';

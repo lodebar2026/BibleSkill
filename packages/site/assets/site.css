@@ -1,6 +1,6 @@
 /*
  * 公开网站的页面样式。顶栏、选章、阅读两种模式、设置面板直接用 app 的样式文件（构建时并进来），这里只写网站多出来的：
- * 站内字体、链接、首页等文字页、审校状态、手机宽度。经文与结构图本身的样式在 diagram.css（限定在 .bs-diagram 里）。
+ * 站内字体、链接、文字页、审校状态、手机宽度。经文与结构图本身的样式在 diagram.css（限定在 .bs-diagram 里）。
  */
 @import "../../../apps/studio/web/styles/shell.css";
 @import "../../../apps/studio/web/styles/ref-picker.css";
@@ -25,7 +25,7 @@ a:where(:not(.bs-diagram *)) { color: var(--accent); text-underline-offset: 3px;
 .ref-picker > button:disabled { cursor: default; }
 .settings-pop { font-size: 13px; }
 
-/* 章号网格：弹出层里、首页与书卷页（.rpp-inline）里已公开的章是链接 */
+/* 章号网格：弹出层里、书卷页（.rpp-inline）里已公开的章是链接 */
 :is(a, span).rpp-ch { display: grid; place-items: center; border: 1px solid var(--line); background: var(--panel); text-decoration: none; }
 .rpp-inline { grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); }
 
@@ -33,8 +33,6 @@ a:where(:not(.bs-diagram *)) { color: var(--accent); text-underline-offset: 3px;
 .page { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; font-size: 15px; line-height: 1.75; }
 .page h1 { font-size: 24px; line-height: 1.4; margin: 0 0 12px; }
 .page h2 { font-size: 18px; margin: 28px 0 10px; }
-.page h2 a { color: inherit; text-decoration: none; }
-.page h2 a:hover { color: var(--accent); }
 .page .muted { font-size: 13px; }
 .unit { margin: 0 0 14px; }
 .unit strong { display: block; }

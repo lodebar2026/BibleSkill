@@ -1,6 +1,6 @@
 /**
  * 选书卷与章，与 app 的顶栏书卷菜单相同：左边旧约、新约简称网格，右边所选书卷的章号网格，按审校状态着色。
- * 没公开的章是灰的，不能点；没有脚本时按钮就是普通链接，去书卷页或首页选。
+ * 没公开的章是灰的，不能点；没有脚本时按钮就是普通链接，去书卷页选。
  */
 import type { CatalogBook } from '../catalog.js';
 import { setupPopover } from './popover.js';

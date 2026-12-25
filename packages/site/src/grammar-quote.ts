@@ -97,7 +97,9 @@ export function quoteHtml(cell: string, verse: Token[]): { html: string; tokens:
         html += close(current) + open(mark);
         current = mark;
       }
-      html += `<span class="tok" data-id="${token.id}">${esc(token.surface)}</span>`;
+      // 同一个词拆成的几个词素：相接处不留内边距（js、je 与对照阅读相同，见 diagram.css）
+      const joined = `${index > first && verse[index - 1].after === '' ? ' js' : ''}${index < last && token.after === '' ? ' je' : ''}`;
+      html += `<span class="tok${joined}" data-id="${token.id}">${esc(token.surface)}</span>`;
       used.push(token);
       // 段落标记 פ、ס 与收尾的 ׃ 不属于例句
       const after = token.after.replace(/ [פס׆](?= )/g, '');

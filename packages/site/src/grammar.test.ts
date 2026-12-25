@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
-import type { DiagramWord } from '@bs/core';
+import type { DiagramWord, Token } from '@bs/core';
 import { buildSite } from './build.js';
 import { checkSite } from './check.js';
 import { createGrammar, createSite } from './fixture.js';
+import { quoteHtml } from './grammar-quote.js';
 
 const base = createSite();
 const site = { ...base, grammar: createGrammar(base.dir, base.db) };
@@ -31,6 +32,12 @@ test('以希伯来文开头、后面是中文的段落、列表项、格子：�
   assert.ok(html.includes(`<li>${he('יְהוָה')}、${he('הַלְלוּ')}：列表也是</li>`));
   assert.ok(html.includes(`data-label="怎么认">${he('הַלְלוּ')}：复数`));
   assert.doesNotMatch(html, /dir="auto"|<(?:p|li|td|tr|table|ul|h\d)[^>]*dir="rtl"/);
+});
+
+test('一个词拆成几个词素：相接处没有空白，词与词之间照旧', () => {
+  const verse = [['a', 'בְּ', ''], ['b', 'יָד', ''], ['c', 'וֹ', ' '], ['d', 'גָבַר', ' ']].map(([id, surface, after]) => ({ id, surface, after }) as Token);
+  const { html } = quoteHtml('בְּ**יָד**וֹ גָבַר', verse);
+  assert.equal(html, '<span class="tok je" data-id="a">בְּ</span><mark class="m-key"><span class="tok js je" data-id="b">יָד</span></mark><span class="tok js" data-id="c">וֹ</span> <span class="tok" data-id="d">גָבַר</span>');
 });
 
 test('例句照异文引用：用异文的词并注明，不与同一位置上正文的词相混', () => {

@@ -51,7 +51,7 @@
 .grammar .he { font-size: 1.32em; white-space: nowrap; }
 
 /* 标色：底色之外，要讲的加粗线、对照的加虚线，不只靠颜色分辨。希伯来文的元音在字下，线要让开，用底边画 */
-.grammar mark { background: var(--g-key); color: inherit; border-bottom: 2px solid #d39b00; border-radius: 3px 3px 0 0; padding: 0 1px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.grammar mark { background: var(--g-key); color: inherit; border-bottom: 2px solid #d39b00; border-radius: 3px 3px 0 0; padding: 0; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .grammar mark.m-ref { background: var(--g-ref); border-bottom: 2px dashed #4a86c5; }
 
 /* 表格 */

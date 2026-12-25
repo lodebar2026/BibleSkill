@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { BRIEF_MAX, briefPlaces, briefProblem } from './brief.js';
 import { addedRanges, clauseNote, hasLegacyBrackets, markupToSegments, plainText, segmentsMarkup, suppliedNotes } from './segments.js';
 
 test('补词：标记文本拆成补词段，再拼回原样', () => {
@@ -41,4 +42,22 @@ test('补词说明：supplied 挂到对应补词段，重复补词用 at 区分'
   assert.deepEqual(suppliedNotes(segments), [{ text: '他', note: '指扫罗', at: 3 }]);
   assert.deepEqual(markupToSegments('[他]说', '', [{ text: '他', note: '指扫罗' }])[0].note, '指扫罗');
   assert.throws(() => markupToSegments('他说', '', [{ text: '他', note: 'x' }]), /没有对应/);
+});
+
+test('note 与 log 分开存：整句的挂在最后一个普通段，补词的各归各，能原样还原', () => {
+  const supplied = [{ text: '他', log: '指代不清' }];
+  const segments = markupToSegments('[他]来了。', '给读者', supplied, { log: '为何这样译' });
+  assert.deepEqual(segments, [{ text: '他', styleName: 'added', log: '指代不清' }, { text: '来了。', note: '给读者', log: '为何这样译' }]);
+  assert.deepEqual(suppliedNotes(segments), [{ text: '他', log: '指代不清', at: 0 }]);
+});
+
+test('短注：词的跟在译词后（隔开的译法跟在末段后），整句的在句末标点前；写法不合的报出来', () => {
+  const formatted = JSON.stringify(markupToSegments('使他们蒙羞，生在我膝上。”', '', [], { brief: '指收作自己的孩子' }));
+  const places = briefPlaces({ formatted, renderings: [{ tokens: 'x', zh: '使…蒙羞', at: 0, brief: '指欺负' }] });
+  assert.deepEqual([...places], [[5, '指欺负'], [11, '指收作自己的孩子']]);
+  assert.equal(briefProblem('指收作自己的孩子'), null);
+  assert.match(briefProblem('长'.repeat(BRIEF_MAX + 1))!, /超过/);
+  assert.match(briefProblem('（指收养）')!, /括号/);
+  assert.match(briefProblem('בֶּרֶךְ 指膝')!, /原文/);
+  assert.match(briefProblem('指收养。')!, /标点/);
 });

@@ -248,7 +248,7 @@ export async function buildRevisionReport(
 
 // ---------------------------------------------------------------- 批量替换译词
 
-/** 把 segments 拼接文本中 [start, start+length)（length > 0）换成 replacement；跨段时并入第一段，空段（无 note/样式）删掉。 */
+/** 把 segments 拼接文本中 [start, start+length)（length > 0）换成 replacement；跨段时并入第一段，空段（无 note/log/样式）删掉。 */
 export function replaceInSegments(segments: TranslationSegment[], start: number, length: number, replacement: string): TranslationSegment[] {
   const end = start + length;
   let offset = 0;
@@ -266,7 +266,7 @@ export function replaceInSegments(segments: TranslationSegment[], start: number,
     const tail = segment.text.slice(Math.max(0, end - segStart));
     const text = head + (inserted ? '' : replacement) + tail;
     inserted = true;
-    if (text || segment.note || segment.styleName) {
+    if (text || segment.note || segment.log || segment.brief || segment.styleName) {
       result.push({ ...segment, text });
     }
   }

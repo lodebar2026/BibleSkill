@@ -34,10 +34,10 @@ export function lineCut(translation: DiagramText, wordId: string, order: Map<str
   let cut = side.indexOf(1);
   if (cut < 0) return null;
   if (side.slice(cut).includes(-1)) return null;
-  // 两行之间没有对照的片段：点号、后引号、注标及以点号收尾的补词留在前一行，前引号与其余补词归下一行
+  // 两行之间没有对照的片段：点号、后引号、注标、短注及以点号收尾的补词留在前一行，前引号与其余补词归下一行
   while (cut > 0 && side[cut - 1] === 0) {
     const part = translation[cut - 1];
-    if (part.marker || CLOSING.test(part.text)) break;
+    if (part.marker || part.brief || CLOSING.test(part.text)) break;
     cut -= 1;
   }
   return cut;

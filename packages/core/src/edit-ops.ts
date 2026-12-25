@@ -8,7 +8,7 @@ import { clauseOfWord, containerOf, embeds } from './clause-words.js';
 import { parseTokenRanges } from './ids.js';
 import type { ClauseLogic } from './schemas.js';
 import type { ClauseEntity, ClauseText, Rendering } from './schemas.js';
-import { ADDED_STYLE, clauseNote, markupToSegments, parseFormatted, plainText, suppliedNotes, type Segment } from './segments.js';
+import { ADDED_STYLE, attachNotes, clauseBrief, clauseLog, clauseNote, markupToSegments, parseFormatted, plainText, suppliedNotes, type ClauseNotes, type Segment } from './segments.js';
 
 type Word = { id: string };
 
@@ -327,6 +327,14 @@ function noteOf(formatted: string): string {
   return clauseNote(parseFormatted(formatted));
 }
 
+function logOf(formatted: string): string {
+  return clauseLog(parseFormatted(formatted));
+}
+
+function briefOf(formatted: string): string {
+  return clauseBrief(parseFormatted(formatted));
+}
+
 /** 两行译文的分段相接：补词段（连同说明）保留，主译理由合到最后一个普通段上。 */
 function concatFormatted(head: string, next: string): string {
   const segments: Segment[] = [...parseFormatted(head), ...parseFormatted(next)]
@@ -341,25 +349,18 @@ function concatFormatted(head: string, next: string): string {
       }
       return merged;
     }, []);
-  const note = [noteOf(head), noteOf(next)].filter(Boolean).join('；');
-  const target = [...segments].reverse().find((segment) => segment.styleName !== ADDED_STYLE);
-  if (note) {
-    if (target) {
-      target.note = note;
-    } else {
-      segments.push({ text: '', note });
-    }
-  }
+  const joined = (read: (formatted: string) => string) => [read(head), read(next)].filter(Boolean).join('；');
+  attachNotes(segments, { note: joined(noteOf), log: joined(logOf), brief: joined(briefOf) });
   return JSON.stringify(segments);
 }
 
 /** 人工改写的标记文本（补词带 [ ]）→ 分段；原来的补词说明按补词文字带过去。 */
-function formattedOf(markup: string, note: string, previous?: string): string {
+function formattedOf(markup: string, notes: ClauseNotes, previous?: string): string {
   const bracketed = new Set([...markup.matchAll(/\[([^[\]\n]*)\]/g)].map((match) => match[1]));
   const supplied = previous
-    ? suppliedNotes(parseFormatted(previous)).filter((item) => bracketed.has(item.text)).map(({ text, note: itemNote }) => ({ text, note: itemNote }))
+    ? suppliedNotes(parseFormatted(previous)).filter((item) => bracketed.has(item.text)).map(({ at: _, ...item }) => item)
     : [];
-  return JSON.stringify(markupToSegments(markup, note, [...new Map(supplied.map((item) => [item.text, item])).values()]));
+  return JSON.stringify(markupToSegments(markup, notes.note ?? '', [...new Map(supplied.map((item) => [item.text, item])).values()], { log: notes.log, brief: notes.brief }));
 }
 
 function verseTexts(texts: ClauseText[], bcv: number): ClauseText[] {
@@ -438,7 +439,7 @@ export function splitTranslation(texts: ClauseText[], entities: ClauseEntity[], 
       return {
         ...head,
         translationSpan: head.translationSpan - 1,
-        formatted: formattedOf(kept.trim(), noteOf(head.formatted), head.formatted),
+        formatted: formattedOf(kept.trim(), { note: noteOf(head.formatted), log: logOf(head.formatted), brief: briefOf(head.formatted) }, head.formatted),
         renderings: head.renderings.filter((rendering) => !moves(rendering.tokens)).map(withoutAt),
         sources,
       };
@@ -447,7 +448,7 @@ export function splitTranslation(texts: ClauseText[], entities: ClauseEntity[], 
       return {
         ...item,
         translationSpan: 1,
-        formatted: formattedOf(detached.trim(), '', head.formatted),
+        formatted: formattedOf(detached.trim(), {}, head.formatted),
         renderings: head.renderings.filter((rendering) => moves(rendering.tokens)).map(withoutAt),
         alternatives: [],
         sources,
@@ -490,18 +491,21 @@ function updateRow(texts: ClauseText[], key: string, update: (row: ClauseText) =
     : item));
 }
 
-/** 设定一条对齐：与它词范围重叠的旧对照被替换（词范围完全相同时保留旧 note），按词序插入。 */
+/** 设定一条对齐：与它词范围重叠的旧对照被替换（词范围完全相同时保留旧 note、log、brief），按词序插入。 */
 export function setRendering(texts: ClauseText[], key: string, rendering: Rendering): ClauseText[] {
   return updateRow(texts, key, (row) => {
     const same = row.renderings.find((item) => item.tokens === rendering.tokens);
-    const next = same?.note && rendering.note === undefined ? { ...rendering, note: same.note } : rendering;
+    const next: Rendering = { ...rendering };
+    if (same?.note && rendering.note === undefined) next.note = same.note;
+    if (same?.log && rendering.log === undefined) next.log = same.log;
+    if (same?.brief && rendering.brief === undefined) next.brief = same.brief;
     return [...row.renderings.filter((item) => !overlaps(item.tokens, rendering.tokens)), next]
       .sort((a, b) => rangeStart(a.tokens).localeCompare(rangeStart(b.tokens)));
   });
 }
 
-/** 改一条对照的 note / zh（设为 ∅ 时去掉位置）；patch 为 null 删除这条。 */
-export function updateRendering(texts: ClauseText[], key: string, tokens: string, patch: Partial<Pick<Rendering, 'zh' | 'note'>> | null): ClauseText[] {
+/** 改一条对照的 note / log / brief / zh（设为 ∅ 时去掉位置）；patch 为 null 删除这条。 */
+export function updateRendering(texts: ClauseText[], key: string, tokens: string, patch: Partial<Pick<Rendering, 'zh' | 'note' | 'log' | 'brief'>> | null): ClauseText[] {
   return updateRow(texts, key, (row) => {
     if (!row.renderings.some((item) => item.tokens === tokens)) {
       throw new Error(`没有 ${tokens} 的对照`);
@@ -516,6 +520,12 @@ export function updateRendering(texts: ClauseText[], key: string, tokens: string
       const next: Rendering = { ...item, ...patch };
       if (!next.note) {
         delete next.note;
+      }
+      if (!next.log) {
+        delete next.log;
+      }
+      if (!next.brief) {
+        delete next.brief;
       }
       return patch.zh !== undefined && patch.zh !== item.zh ? withoutAt(next) : next;
     });

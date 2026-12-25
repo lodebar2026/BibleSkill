@@ -17,6 +17,9 @@ import {
   setRange,
   splitClause,
   splitTranslation,
+  briefProblem,
+  clauseBrief,
+  clauseLog,
   suppliedNotes,
   toBcv,
   toggleBr,
@@ -50,11 +53,11 @@ export type ClauseOp =
   | { kind: 'setLogic'; clauseId: string; logic: ClauseLogic | null };
 
 export type TextOp =
-  /** 改一行译文：markup 里补词用 [ ]；note 是整句的说明；supplied 给补词写说明。 */
-  | { kind: 'updateText'; key: string; markup: string; note: string; supplied?: Array<{ text: string; note: string }> }
+  /** 改一行译文：markup 里补词用 [ ]；note 是整句给读者的说明，log 是翻译记录、brief 是短注（不给就保留原来的）；supplied 给补词写这两样。 */
+  | { kind: 'updateText'; key: string; markup: string; note: string; log?: string; brief?: string; supplied?: Array<{ text: string; note?: string; log?: string }> }
   | { kind: 'mergeText'; key: string }
   | { kind: 'splitText'; key: string; kept: string; detached: string }
-  | { kind: 'updateRendering'; key: string; tokens: string; patch: Partial<Pick<Rendering, 'zh' | 'note'>> | null }
+  | { kind: 'updateRendering'; key: string; tokens: string; patch: Partial<Pick<Rendering, 'zh' | 'note' | 'log' | 'brief'>> | null }
   | { kind: 'paraTitle'; key: string; title: string | null }
   /**
    * 对照阅读里改译一处，同时改正文与用词对照。原文侧给 tokens（选中的词 id）；
@@ -96,17 +99,32 @@ function applyClauseOp(ws: Workspace, bookName: string, chapter: number, entitie
   }
 }
 
+/** 编辑器里填的短注：去空白，写法不合的拒收。 */
+function checkBrief(brief: string | undefined): string | undefined {
+  const value = brief?.trim();
+  const problem = value ? briefProblem(value) : null;
+  if (problem) throw new HttpError(400, problem);
+  return value;
+}
+
 /** 一行译文改写：补词说明按补词文字从旧分段带过来，新给的覆盖。 */
 function updateText(texts: ClauseText[], op: Extract<TextOp, { kind: 'updateText' }>): ClauseText[] {
   const row = texts.find((item) => `${item.bcv}${item.sub}` === op.key);
   if (!row || row.translationSpan === 0) {
     throw new HttpError(400, `${op.key} 没有自己的译文行`);
   }
-  const previous = new Map(suppliedNotes(parseFormatted(row.formatted)).map((item) => [item.text, item.note]));
+  const old = parseFormatted(row.formatted);
+  const previous = new Map(suppliedNotes(old).map((item) => [item.text, item]));
   const bracketed = [...op.markup.matchAll(/\[([^[\]\n]*)\]/g)].map((match) => match[1]);
-  const given = new Map((op.supplied ?? []).map((item) => [item.text, item.note]));
-  const supplied = [...new Set(bracketed)].map((text) => ({ text, note: given.get(text) ?? previous.get(text) ?? '' })).filter((item) => item.note);
-  const formatted = JSON.stringify(markupToSegments(op.markup.trim(), op.note.trim(), supplied));
+  const given = new Map((op.supplied ?? []).map((item) => [item.text, item]));
+  const supplied = [...new Set(bracketed)].map((text) => ({
+    text,
+    note: given.get(text)?.note ?? previous.get(text)?.note ?? '',
+    log: given.get(text)?.log ?? previous.get(text)?.log ?? '',
+  }));
+  const formatted = JSON.stringify(markupToSegments(op.markup.trim(), op.note.trim(), supplied, {
+    log: (op.log ?? clauseLog(old)).trim(), brief: checkBrief(op.brief) ?? clauseBrief(old),
+  }));
   return texts.map((item) => (item === row ? { ...item, formatted, sources: [...new Set([...item.sources, 'human'])] } : item));
 }
 
@@ -138,6 +156,7 @@ function applyTextOp(texts: ClauseText[], entities: ClauseEntity[], op: TextOp):
     case 'splitText':
       return splitTranslation(texts, entities, op.key, op.kept, op.detached);
     case 'updateRendering':
+      checkBrief(op.patch?.brief);
       return updateRendering(texts, op.key, op.tokens, op.patch);
     case 'reviseWord':
       return reviseWord(texts, entities, op);

@@ -50,3 +50,4 @@ export * from './rendering-diff.js';
 export * from './background.js';
 export * from './public-diagram.js';
 export * from './publish.js';
+export * from './brief.js';

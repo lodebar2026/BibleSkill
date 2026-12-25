@@ -7,6 +7,7 @@ import {
   phraseParts,
   phrasePartMatches,
   plainText,
+  renderingReason,
   strongMatches,
   type BibleDb,
   type ClauseText,
@@ -22,7 +23,7 @@ export const phraseLabel = (entry: GlossaryEntry) => `${entry.lemma || entry.str
  * 查一条译文里的词组。译文正文里依次出现条目译法的各段（「对…的心讲话」配「对她的心讲话」）就算合乎条目：
  * 按正文而不按 renderings 查，因为词组可以逐词对应，中文语序也与原文不同。
  *
- * covered 是已由词组条目管到的实词，不再按单词的条目与既有译法查。写 note 说明不按 preferred 条目译的
+ * covered 是已由词组条目管到的实词，不再按单词的条目与既有译法查。写 log（或 note）说明不按 preferred 条目译的
  * （同样几个词但不是这个惯用语，撒上 1:13），各词照常逐个查。
  */
 export function checkPhrases(
@@ -51,7 +52,7 @@ export function checkPhrases(
       ? entry.zh.split('…').every((piece) => joined.includes(piece))
       : phraseContains(zh, entry.zh);
     if (!satisfied) {
-      if (entry.level === 'preferred' && renderings.some((rendering) => rendering.note)) continue;
+      if (entry.level === 'preferred' && renderings.some((rendering) => renderingReason(rendering))) continue;
       const label = `「${phraseLabel(entry)}」`;
       issues.push({
         tokenId: tokens[0].id,
@@ -61,7 +62,7 @@ export function checkPhrases(
         severity: entry.level === 'locked' ? 'error' : 'warning',
         message: entry.level === 'locked'
           ? `术语表锁定词组${label}译为「${entry.zh}」，译文里要依次有它的各段`
-          : `术语表词组${label}默认译为「${entry.zh}」，译文里要依次有它的各段；若此处不是这个惯用语或确需不同，在其中一个词的 rendering 写 note 说明理由`,
+          : `术语表词组${label}默认译为「${entry.zh}」，译文里要依次有它的各段；若此处不是这个惯用语或确需不同，在其中一个词的 rendering 写 log 说明理由`,
       });
     }
     content.forEach((token) => covered.add(token.id));

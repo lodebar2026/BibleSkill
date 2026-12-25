@@ -143,6 +143,23 @@ test('合并说明：几句合译时整句的 note 是合并理由，详情里�
   assert.equal(withAlt.clauses[0].records[0].tag, '译注');
 });
 
+test('翻译记录（log）只列在详情，不进词的译注、不在页首译文标注；合并理由写在 log 时 note 照常是译注', () => {
+  const texts: ClauseText[] = [
+    { ...TEXTS[0], translationSpan: 2, renderings: [{ tokens: 'n44007018004', zh: '王', at: 5, log: '与 7:10 同译' }],
+      formatted: JSON.stringify([{ text: '直到另一个王兴起，' }, { text: '他', styleName: 'added', log: '指代不清' }, { text: '不认识约瑟。', note: '指不顾念约瑟的功劳', log: '嵌入子句 44007018b 前置' }]) },
+    { ...TEXTS[1], translationSpan: 0, formatted: '[]', renderings: [], alternatives: [] },
+  ];
+  const data = buildDiagram({ title: '', isOT: false, clauses: CLAUSES, texts, tokens: TOKENS, morphExpansion: () => null });
+  assert.equal(data.words.n44007018004.renderingNote, undefined);
+  assert.deepEqual(data.clauses[0].records.filter((record) => record.tag !== '异文'), [
+    { tag: '译注', text: '指不顾念约瑟的功劳' }, { tag: '翻译记录', text: '嵌入子句 7:18b 前置' },
+    { tag: '翻译记录', text: '[他]：指代不清' }, { tag: '翻译记录', text: 'βασιλεὺς“王”：与 7:10 同译' },
+  ]);
+  const shown = JSON.stringify(data.verses);
+  assert.match(shown, /不顾念约瑟/);
+  assert.doesNotMatch(shown, /同译|指代不清|前置/);
+});
+
 test('主句与从句合译：译文显示在主句框头，首句（从句）框头留空；几句并列合译时照旧在首句', () => {
   // 18a 改作挂在 18b 之下的从句（从句在前、主句在后）
   const clauses = [{ ...CLAUSES[0], parentId: '44007018b' }, { ...CLAUSES[1], parentId: null }];
@@ -1168,4 +1185,18 @@ test('多段谓语：两个 wayyiqtol 共用后置主语合成一句时，两个
   const data = buildDiagram({ title: '', isOT: true, clauses: [entity], texts: [], tokens: words, morphExpansion: () => null, syntax });
   const show = data.clauses[0].chips.map((chip) => `${chip.role ?? '-'}:${chip.wordIds.map((id) => Number(id.slice(-4, -1))).join(',')}`);
   assert.deepEqual(show, ['v:1,2', 'adv:3', 'v:4,5', 's:6,7,8', 'o:9,10', 'adv:11,12']);
+});
+
+test('短注是译文里 text 为空的部件：不改译文字数，补词、对齐照旧；详情也列出，框头不带', () => {
+  const texts: ClauseText[] = [
+    { ...TEXTS[0], translationSpan: 2, renderings: [{ tokens: 'n44007018004', zh: '王', at: 5, brief: '指法老' }],
+      formatted: JSON.stringify([{ text: '直到另一个王兴起，' }, { text: '他', styleName: 'added' }, { text: '不认识约瑟。', brief: '指不顾念' }]) },
+    { ...TEXTS[1], translationSpan: 0, formatted: '[]', renderings: [], alternatives: [] },
+  ];
+  const data = buildDiagram({ title: '', isOT: false, clauses: CLAUSES, texts, tokens: TOKENS, morphExpansion: () => null });
+  const parts = data.verses[0].translation;
+  assert.equal(parts.map((part) => part.text).join(''), '直到另一个王兴起，他不认识约瑟。');
+  assert.equal(parts.map((part) => (part.brief ? `（${part.brief}）` : part.text)).join(''), '直到另一个王（指法老）兴起，他不认识约瑟（指不顾念）。');
+  assert.deepEqual(data.clauses[0].records.filter((record) => record.tag === '短注').map((record) => record.text), ['指不顾念', 'βασιλεὺς“王”：指法老']);
+  assert.doesNotMatch(JSON.stringify(data.clauses.map((item) => item.gist)), /指法老|指不顾念/);
 });

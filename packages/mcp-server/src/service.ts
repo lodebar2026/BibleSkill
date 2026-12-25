@@ -818,11 +818,11 @@ export async function buildTranslationBriefing(deps: Deps, range: ScriptureRange
       : undefined,
     rules: rules.length > 0 ? rules : undefined,
     style: await styleBriefing(deps, 'translate'),
-    submit: `submit_translation：translations（JSON 数组），每个子句一项 {clauseId, span, text, renderings:[{tokens, zh, note?}], alternatives?:[{text, kind, basis}], note?, supplied?:[{text, note}], paraTitle?}；${paragraphs
+    submit: `submit_translation：translations（JSON 数组），每个子句一项 {clauseId, span, text, renderings:[{tokens, zh, note?, log?, brief?}], alternatives?:[{text, kind, basis}], note?, log?, brief?, supplied?:[{text, note?, log?}], paraTitle?}；${paragraphs
       ? '段首由系统按分段数据设定（带 paragraph 的子句），只有它们能给 paraTitle；段首前一子句的译文要收住句子；'
       : 'paraTitle 给在自然段开头；'}${outlined
       ? '小标题照大纲（paragraph.heading），不写 paraTitle 就自动用它，只有用词与译文对不上时才给改过的；'
-      : '还没有大纲：译完后按自己的译文给每个新场景、新话题的段首拟小标题，写进 paraTitle，与译文同次提交；'}text 里补出的词用 [ ]，补词说明写进 supplied；renderings 的 zh 与 at 按去掉 [ ] 的译文算；contentTokens 里的每个实词都要有 rendering${withDisputes ? '；status 为 ambiguous 的子句须给 alternatives 并在 note 写主译理由，有 disputes.textual 的须给 textual alternative 或 note' : ''}。`,
+      : '还没有大纲：译完后按自己的译文给每个新场景、新话题的段首拟小标题，写进 paraTitle，与译文同次提交；'}text 里补出的词用 [ ]，补词说明写进 supplied；直译看不懂的写 brief（短注，15 字内，译文里用括号直接显示），note 写给读者的细节，选词、补词、合并的理由写 log；renderings 的 zh 与 at 按去掉 [ ] 的译文算；contentTokens 里的每个实词都要有 rendering${withDisputes ? '；status 为 ambiguous 的子句须给 alternatives 并在 note 写主译理由，有 disputes.textual 的须给 textual alternative 或 note' : ''}。`,
   };
 }
 
@@ -1038,7 +1038,7 @@ export async function submitTranslation(deps: Deps, range: ScriptureRange, submi
   };
 }
 
-const FIX_HINT = '只补交有问题的几处，不要整节重写：改个别词给 {clauseId, fix: [{tokens, zh?, note?}]}（只补说明就只给 note；换了 zh，译文里的旧词自动换掉，要连带改句子时同时给 text）；'
+const FIX_HINT = '只补交有问题的几处，不要整节重写：改个别词给 {clauseId, fix: [{tokens, zh?, note?, log?, brief?}]}（只补理由就只给 log，给读者的说明写 note；换了 zh，译文里的旧词自动换掉，要连带改句子时同时给 text）；'
   + '别的字段写错的给 {clauseId, fix: [], 那个字段}，如 {clauseId, fix: [], merge: "reorder"}；'
   + '合并、漏词等要重写的，只给那几句完整的一项；没给的句子照暂存的（已写入的节也可以这样改，没给的照已存的）。全部放在**一次** submit_translation 里，range 取这些节的首尾';
 

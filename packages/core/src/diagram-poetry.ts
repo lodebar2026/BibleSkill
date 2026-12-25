@@ -13,6 +13,7 @@ import {
   DEVICE_LABELS, STROPHE_KIND_LABELS, STROPHE_PATTERN_LABELS, WORD_PAIR_LABELS, memberBcv, parseColonId, parseMemberRange, type PoetryContent,
 } from './poetry-schema.js';
 import { parseClauseId } from './ref.js';
+import { briefPlaces } from './brief.js';
 import type { ClauseEntity, ClauseText } from './schemas.js';
 import { ADDED_STYLE, parseFormatted } from './segments.js';
 
@@ -86,10 +87,12 @@ function textLines(text: ClauseText, tokens: Token[], row: Token[], stored?: Wor
   const segments = parseFormatted(text.formatted);
   const plain = segments.map((segment) => segment.text).join('');
   const cover = stored && stored.length === plain.length ? stored : wordCover(text, plain, tokens, row);
+  const briefs = briefPlaces(text);
   const lines: DiagramText[] = [[]];
   let offset = 0;
   for (const segment of segments) {
-    const cuts = coverCuts(cover, offset, offset + segment.text.length);
+    const end = offset + segment.text.length;
+    const cuts = [...new Set([...coverCuts(cover, offset, end), ...[...briefs.keys()].filter((at) => at > offset && at < end)])].sort((a, b) => a - b);
     for (let i = 0; i + 1 < cuts.length; i += 1) {
       segment.text.slice(cuts[i] - offset, cuts[i + 1] - offset).split('\n').forEach((value, index) => {
         if (index > 0) {
@@ -103,6 +106,8 @@ function textLines(text: ClauseText, tokens: Token[], row: Token[], stored?: Wor
           });
         }
       });
+      const brief = briefs.get(cuts[i + 1]);
+      if (brief && cuts[i + 1] > cuts[i]) lines.at(-1)!.push({ text: '', brief });
     }
     offset += segment.text.length;
   }
@@ -110,9 +115,10 @@ function textLines(text: ClauseText, tokens: Token[], row: Token[], stored?: Wor
   return lines.map((line) => {
     if (line.length > 0) {
       line[0] = { ...line[0], text: line[0].text.trimStart() };
-      line[line.length - 1] = { ...line.at(-1)!, text: line.at(-1)!.text.trimEnd() };
+      const last = line.map((part) => part.text !== '').lastIndexOf(true);
+      if (last >= 0) line[last] = { ...line[last], text: line[last].text.trimEnd() };
     }
-    return line.filter((part) => part.text);
+    return line.filter((part) => part.text || part.brief);
   });
 }
 

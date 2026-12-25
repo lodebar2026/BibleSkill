@@ -60,7 +60,7 @@ test('补交：已写入的节只交一句，其余照已存的；整节重交�
 });
 
 test('提交的一项：merge 写成 {reason, note} 的拆开，程序的标记不收', () => {
-  assert.deepEqual(tidySubmitted({ ...city, stored: true, note: '取本义。', merge: { reason: 'reorder', note: '定语提前' } }), { ...city, note: '取本义；定语提前', merge: 'reorder' });
+  assert.deepEqual(tidySubmitted({ ...city, stored: true, note: '取本义。', merge: { reason: 'reorder', note: '定语提前' } }), { ...city, note: '取本义。', log: '定语提前', merge: 'reorder' });
   assert.deepEqual(tidySubmitted({ ...city, merge: 'reorder' }), { ...city, merge: 'reorder' });
 });
 

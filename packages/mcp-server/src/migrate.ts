@@ -3,6 +3,8 @@
  * 文字内容不变；rendering 的 at 按删掉的括号前移，再用 resolveAlignment 核对。
  */
 import {
+  clauseBrief,
+  clauseLog,
   clauseNote,
   hasLegacyBrackets,
   markupToSegments,
@@ -21,7 +23,7 @@ export function migrateClauseText(text: ClauseText): ClauseText | null {
     return null;
   }
   const markup = segmentsMarkup(segments);
-  const next = markupToSegments(markup, clauseNote(segments));
+  const next = markupToSegments(markup, clauseNote(segments), [], { log: clauseLog(segments), brief: clauseBrief(segments) });
   const plain = next.map((segment) => segment.text).join('');
   // 旧位置 → 新位置：减去它前面的括号数
   const shift = (at: number) => at - [...markup.slice(0, at)].filter((char) => char === '[' || char === ']').length;

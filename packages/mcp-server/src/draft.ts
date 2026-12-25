@@ -2,15 +2,15 @@
  * 退回的译文暂存与补交：submit_translation 没写入的节，把模型交来的各子句留在内存里（本服务器进程，与模型会话同寿命），
  * 模型只补交有问题的几处，不必整节重写。
  *
- * - `{clauseId, fix: [{tokens, zh?, note?}]}`：改暂存的这一句里几个词的译法或说明，其余照旧；同一项里另给的字段（text、note、merge…）覆盖暂存的。
+ * - `{clauseId, fix: [{tokens, zh?, note?, log?, brief?}]}`：改暂存的这一句里几个词的译法或说明，其余照旧；同一项里另给的字段（text、note、log、merge…）覆盖暂存的。
  * - 一节只交了几句完整的：没交的句子用暂存的补齐。
  * - 已经写入、没有暂存的节也能这样补交：没交的句子用已存的译文补齐（stored）。
  * 合出来的整节照常走全部校验，标准不变。
  */
 /** stored：这一句取自已存的译文（程序加的标记）：合并理由没有存盘，不再要求 merge；小标题不算这次新拟的。 */
 type Item = Record<string, unknown> & { clauseId: string; stored?: boolean };
-type Fix = { tokens: string; zh?: string; note?: string };
-type DraftRendering = { tokens: string; zh: string; note?: string; at?: number };
+type Fix = { tokens: string; zh?: string; note?: string; log?: string; brief?: string };
+type DraftRendering = { tokens: string; zh: string; note?: string; log?: string; brief?: string; at?: number };
 
 /** 节 → 子句 id → 上次交来的那一项。 */
 export type TranslationDrafts = Map<number, Map<string, Item>>;
@@ -19,15 +19,15 @@ const bcvOf = (clauseId: string) => Number(/^\d+/.exec(clauseId)?.[0] ?? NaN);
 const isItem = (raw: unknown): raw is Item => typeof raw === 'object' && raw !== null && typeof (raw as Item).clauseId === 'string';
 
 /**
- * 模型交来的一项先理顺：合并理由写成 {reason, note} 的拆开（note 并入本句的说明）；程序用的标记不收。
+ * 模型交来的一项先理顺：合并理由写成 {reason, note} 的拆开（note 是合并理由，并入本句的翻译记录 log）；程序用的标记不收。
  */
 export function tidySubmitted(raw: unknown): unknown {
   if (!isItem(raw)) return raw;
   const { stored: _, ...item } = raw;
   const merge = item.merge as { reason?: unknown; note?: unknown } | null | undefined;
   if (merge === null || typeof merge !== 'object' || typeof merge.reason !== 'string') return item;
-  const notes = [item.note, merge.note].filter((note): note is string => typeof note === 'string' && note.trim() !== '');
-  return { ...item, merge: merge.reason, ...(notes.length > 0 ? { note: notes.map((note, index) => (index < notes.length - 1 ? note.trim().replace(/[。；]$/, '') : note.trim())).join('；') } : {}) };
+  const logs = [item.log, merge.note].filter((note): note is string => typeof note === 'string' && note.trim() !== '');
+  return { ...item, merge: merge.reason, ...(logs.length > 0 ? { log: logs.map((note, index) => (index < logs.length - 1 ? note.trim().replace(/[。；]$/, '') : note.trim())).join('；') } : {}) };
 }
 
 /** 译文里只出现一次时换掉这个词；对不准（没有、不止一处、「算…为」这类分段的）时不动，由校验指出译文里没有新译法。 */
@@ -37,7 +37,7 @@ function replaceOnce(text: string, from: string, to: string): string {
 }
 
 function applyFix(base: Item, item: Item): Item {
-  if (!Array.isArray(item.fix)) throw new Error(`${item.clauseId} 的 fix 要写成数组：[{tokens, zh?, note?}]`);
+  if (!Array.isArray(item.fix)) throw new Error(`${item.clauseId} 的 fix 要写成数组：[{tokens, zh?, note?, log?, brief?}]`);
   const { fix, ...own } = item;
   const renderings = [...((own.renderings ?? base.renderings ?? []) as DraftRendering[])];
   let text = String(own.text ?? base.text ?? '');

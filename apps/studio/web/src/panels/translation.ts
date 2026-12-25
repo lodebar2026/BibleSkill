@@ -1,5 +1,5 @@
 /** 「译文」面板：选中子句所在译文行的文字（补词用 [ ]）、说明、补词说明、段落标题、对照，合并 / 拆分行，改动记录。 */
-import { clauseNote, parseFormatted, segmentsMarkup, suppliedNotes } from '@bs/core/segments';
+import { clauseBrief, clauseLog, clauseNote, parseFormatted, segmentsMarkup, suppliedNotes } from '@bs/core/segments';
 import type { ClauseText } from '@bs/core';
 import { api } from '../api.js';
 import { $, $$, clauseLabel, esc, time } from '../dom.js';
@@ -65,8 +65,10 @@ function render(): void {
     <p class="verse">${verse.filter((text) => text.translationSpan > 0).map((text) => `<span class="${text === row ? 'cur' : ''}">${esc(markupOf(text.formatted))}</span>`).join(' ')}</p>
     <form id="textForm" class="fields">
       <label>译文（补出的词用 [ ] 标出） <textarea name="markup" rows="3">${esc(segmentsMarkup(segments))}</textarea></label>
-      <div id="suppliedNotes">${supplied.map((item) => `<label>补词「${esc(item.text)}」的说明 <input data-supplied="${esc(item.text)}" value="${esc(item.note)}"></label>`).join('')}</div>
-      <label>说明（为什么这样译） <textarea name="note" rows="2">${esc(clauseNote(segments))}</textarea></label>
+      <div id="suppliedNotes">${supplied.map((item) => `<label>补词「${esc(item.text)}」的说明（给读者） <input data-supplied="${esc(item.text)}" value="${esc(item.note ?? '')}"></label><label>补词「${esc(item.text)}」的翻译记录 <input data-supplied-log="${esc(item.text)}" value="${esc(item.log ?? '')}"></label>`).join('')}</div>
+      <label>短注（译文里用括号直接显示，15 字内） <input name="brief" value="${esc(clauseBrief(segments))}"></label>
+      <label>说明（给读者看，点开才显示） <textarea name="note" rows="2">${esc(clauseNote(segments))}</textarea></label>
+      <label>翻译记录（为什么这样译，不公开） <textarea name="log" rows="2">${esc(clauseLog(segments))}</textarea></label>
       <div class="actions"><button type="submit" class="primary">保存译文</button></div>
     </form>
     <form id="titleForm" class="fields row">
@@ -86,7 +88,7 @@ function render(): void {
     ${row.renderings.length === 0 ? '<p class="muted small">没有对照。</p>' : `<table class="renderings"><tbody>${row.renderings.map((rendering) => `
       <tr data-tokens="${esc(rendering.tokens)}"><td class="o">${esc(tokensText(rendering.tokens))}</td>
         <td><input data-field="zh" value="${esc(rendering.zh)}"></td>
-        <td><input data-field="note" value="${esc(rendering.note ?? '')}" placeholder="用词说明"></td>
+        <td><input data-field="brief" value="${esc(rendering.brief ?? '')}" placeholder="短注" title="短注：在译文里用括号直接显示，15 字内"><input data-field="note" value="${esc(rendering.note ?? '')}" placeholder="给读者的说明" title="给读者的说明"><input data-field="log" value="${esc(rendering.log ?? '')}" placeholder="翻译记录" title="翻译记录：为什么这样选词，不公开"></td>
         <td><button type="button" data-act="saveRendering" title="保存">✓</button><button type="button" data-act="dropRendering" title="删除这条">×</button></td></tr>`).join('')}</tbody></table>`}
     ${row.alternatives.length ? `<h4>其他译法</h4><ul class="small">${row.alternatives.map((alt) => `<li>${esc(alt.text)} <span class="muted">（${esc(alt.kind)}：${esc(alt.basis)}）</span></li>`).join('')}</ul>` : ''}
     <h4>改动记录</h4><div id="textHistory"><p class="muted small">载入中…</p></div>`;
@@ -98,8 +100,9 @@ function bind(key: string): void {
   $<HTMLFormElement>('#textForm').addEventListener('submit', (event) => {
     event.preventDefault();
     const form = new FormData(event.target as HTMLFormElement);
-    const supplied = $$<HTMLInputElement>('[data-supplied]').map((input) => ({ text: input.dataset.supplied!, note: input.value.trim() }));
-    void edit('texts', key, { kind: 'updateText', key, markup: String(form.get('markup') ?? ''), note: String(form.get('note') ?? ''), supplied });
+    const supplied = $$<HTMLInputElement>('[data-supplied]').map((input) => ({ text: input.dataset.supplied!, note: input.value.trim(),
+      log: $$<HTMLInputElement>('[data-supplied-log]').find((other) => other.dataset.suppliedLog === input.dataset.supplied)?.value.trim() ?? '' }));
+    void edit('texts', key, { kind: 'updateText', key, markup: String(form.get('markup') ?? ''), note: String(form.get('note') ?? ''), log: String(form.get('log') ?? ''), brief: String(form.get('brief') ?? ''), supplied });
   });
   $<HTMLFormElement>('#titleForm').addEventListener('submit', (event) => {
     event.preventDefault();
@@ -118,7 +121,9 @@ function bind(key: string): void {
     row.querySelector('[data-act="saveRendering"]')!.addEventListener('click', () => {
       const zh = $<HTMLInputElement>('[data-field="zh"]', row).value;
       const note = $<HTMLInputElement>('[data-field="note"]', row).value.trim();
-      void edit('texts', key, { kind: 'updateRendering', key, tokens, patch: { zh, note } });
+      const brief = $<HTMLInputElement>('[data-field="brief"]', row).value.trim();
+      const log = $<HTMLInputElement>('[data-field="log"]', row).value.trim();
+      void edit('texts', key, { kind: 'updateRendering', key, tokens, patch: { zh, note, log, brief } });
     });
     row.querySelector('[data-act="dropRendering"]')!.addEventListener('click', () => void edit('texts', key, { kind: 'updateRendering', key, tokens, patch: null }));
   }

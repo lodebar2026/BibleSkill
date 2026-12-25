@@ -23,6 +23,8 @@ import {
   parseTokenRange,
   parseTokenRanges,
   containsRendering,
+  briefProblem,
+  renderingReason,
   resolveAlignment,
   DISPUTE_KINDS,
   type ClauseEntity,
@@ -691,10 +693,15 @@ export const SubmittedTranslationSchema = z.object({
   alternatives: z.array(TranslationAlternativeSchema.extend({ text: translationText.pipe(z.string().min(1)) })).default([]),
   /** 主译的取舍理由；存进 formatted 的 note。 */
   note: z.string().default(''),
-  /** 补词（text 里的 [ ]）的说明，存进对应补词段的 note。 */
+  /** 整句的翻译记录（合并理由等）；存进 formatted 的 log。 */
+  log: z.string().default(''),
+  /** 整句的短注，在译文里用括号显示；存进 formatted 的 brief。 */
+  brief: z.string().default(''),
+  /** 补词（text 里的 [ ]）的说明与翻译记录，存进对应补词段的 note、log。 */
   supplied: z.array(z.object({
     text: z.string().min(1),
     note: z.string().default(''),
+    log: z.string().default(''),
     at: z.coerce.number().int().nonnegative().optional(),
   })).default([]),
   paraTitle: nullableString.default(null),
@@ -796,7 +803,7 @@ export type TranslationCheckOptions = { saved?: boolean; disputes?: boolean; par
  * - span>0 的子句 text 非空；span=0 的 text 必须为空
  * - text 里的 [ ] 是补词，拆成 styleName=added 的段
  * - renderings 的词落在所覆盖子句内，zh 必须出现在去掉 [ ] 的译文里；存盘时补上 at（zh 在译文中的位置）
- * - 覆盖子句内每个实词都要有 rendering；∅（不译）须写 note
+ * - 覆盖子句内每个实词都要有 rendering；∅（不译）须写 log 或 note
  * - 争议：子句分析为 ambiguous → 必须给 alternatives 并在 note 写主译理由；
  *   options.disputes=false 时不查这几项
  * - 段首（paraTitle 非 null）：不能是 span=0 的子句，前一子句的译文要收住句子；
@@ -926,10 +933,11 @@ export function checkTranslations(
         fail(bcv, clause.id, 'text 为空');
       }
       const note = item.note.trim();
+      const log = item.log.trim();
       const text = item.text.trim();
       let segments: ReturnType<typeof markupToSegments>;
       try {
-        segments = markupToSegments(text, note, item.supplied);
+        segments = markupToSegments(text, note, item.supplied, { log, brief: item.brief.trim() });
       } catch (error) {
         fail(bcv, clause.id, (error as Error).message);
         segments = [{ text: text.replace(/[[\]]/g, '') }];
@@ -939,6 +947,10 @@ export function checkTranslations(
       const first = covered[0].firstWordId;
       const last = covered.map((c) => c.lastWordId).sort().at(-1)!;
       const span = tokens.filter((token) => token.id >= first && token.id <= last);
+      for (const brief of [item.brief.trim(), ...item.renderings.map((rendering) => rendering.brief ?? '')]) {
+        const problem = brief ? briefProblem(brief) : null;
+        if (problem) fail(bcv, clause.id, problem);
+      }
       const renderedIds = new Set<string>();
       for (const rendering of item.renderings) {
         const hit = tokensOfRendering(rendering, span);
@@ -946,8 +958,8 @@ export function checkTranslations(
           fail(bcv, clause.id, `rendering ${rendering.tokens} 不在本句（含合并句）范围内`);
         }
         if (rendering.zh === NOT_TRANSLATED) {
-          if (!rendering.note) {
-            fail(bcv, clause.id, `rendering ${rendering.tokens} 标为不译（∅）时必须写 note`);
+          if (!renderingReason(rendering)) {
+            fail(bcv, clause.id, `rendering ${rendering.tokens} 标为不译（∅）时必须写 log（读者需要知道的写 note）`);
           }
         } else if (!containsRendering(plain, rendering.zh)) {
           fail(bcv, clause.id, `rendering「${rendering.zh}」没有出现在译文里`);
@@ -956,7 +968,7 @@ export function checkTranslations(
       }
       const unrendered = span.filter((token) => isContentWord(token.morph, token.strong) && !renderedIds.has(token.id));
       if (unrendered.length > 0) {
-        fail(bcv, clause.id, `实词缺 rendering: ${unrendered.map((token) => `${token.id}(${token.surface} ${token.glossEn})`).join('、')}；若该词确实不译，给 rendering 写 zh="${NOT_TRANSLATED}" 并加 note`);
+        fail(bcv, clause.id, `实词缺 rendering: ${unrendered.map((token) => `${token.id}(${token.surface} ${token.glossEn})`).join('、')}；若该词确实不译，给 rendering 写 zh="${NOT_TRANSLATED}" 并加 log`);
       }
       const coveredDisputes = covered.map((c) => disputes.get(c.id)).filter((d): d is ClauseDisputes => d !== undefined);
       if (coveredDisputes.some((d) => d.analysis.length > 0)) {
@@ -979,10 +991,10 @@ export function checkTranslations(
       if (item.span > 1 && !options.saved && item.stored !== true) {
         if (!item.merge) {
           fail(bcv, clause.id, `span=${item.span} 要写 merge 说明合并理由：reorder、constituent。中文顺序与原文相同、断开处也不在一个成分中间的，不合并，拆开各自 span=1`);
-        } else if (item.merge === 'constituent' && !note) {
-          fail(bcv, clause.id, 'merge=constituent 时在 note 写明断开会切在哪两个成分之间（如主语从句与谓语之间；动词与宾语从句之间不算，拆开各自成句）');
+        } else if (item.merge === 'constituent' && !note && !log) {
+          fail(bcv, clause.id, 'merge=constituent 时在 log 写明断开会切在哪两个成分之间（如主语从句与谓语之间；动词与宾语从句之间不算，拆开各自成句）');
         } else if (item.merge === 'reorder' && sameOrder(plain, item.renderings, positions, covered, span)) {
-          fail(bcv, clause.id, `声明 merge=reorder，但合并后 ${item.span} 行与 ${covered.map((c) => c.id).join('、')} 一一对应、顺序和原文相同，没有调换语序：拆开各自 span=1；若断开会切在一个成分中间，改为 merge=constituent 并在 note 写明`);
+          fail(bcv, clause.id, `声明 merge=reorder，但合并后 ${item.span} 行与 ${covered.map((c) => c.id).join('、')} 一一对应、顺序和原文相同，没有调换语序：拆开各自 span=1；若断开会切在一个成分中间，改为 merge=constituent 并在 log 写明`);
         }
       }
       rows.push({

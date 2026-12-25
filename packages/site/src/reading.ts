@@ -36,7 +36,7 @@ function flow() {
   };
 }
 
-const zh = (parts: DiagramText): string => parts.map((part) => (part.added ? `<span class="added">${esc(part.text)}</span>`
+const zh = (parts: DiagramText): string => parts.map((part) => (part.brief ? `<span class="brief" data-brief="${esc(part.brief)}"></span>` : part.added ? `<span class="added">${esc(part.text)}</span>`
   : part.aside ? `<span class="aside">${esc(part.text)}</span>` : esc(part.text))).join('');
 const plain = (parts: DiagramText): string => parts.map((part) => part.text).join('');
 

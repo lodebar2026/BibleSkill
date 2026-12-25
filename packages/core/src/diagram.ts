@@ -9,6 +9,7 @@ import { HEBREW_STEMS } from './clause-type.js';
 import { clauseOfWord, clauseWords, containerOf, embedSlots } from './clause-words.js';
 import { isAppositive } from './appositive.js';
 import { cellFields, coverCuts, orderTexts, rowWords, wordCover, type WordCell } from './diagram-align.js';
+import { briefPlaces } from './brief.js';
 import { alignmentCells, ensureAlignment } from './alignment-store.js';
 import { type BibleDb, type SyntaxNode, type Token, type TokenSyntax, type VerseLine } from './db.js';
 import { parseTokenRange, parseTokenRanges } from './ids.js';
@@ -17,7 +18,7 @@ import { LOGIC_LABELS } from './logic.js';
 import { morphZh } from './morph-zh.js';
 import { masoreticStarts, paraTitleText } from './paragraphs.js';
 import { type ClauseEntity, type ClauseText } from './schemas.js';
-import { ADDED_STYLE, clauseNote, parseFormatted, type Segment } from './segments.js';
+import { ADDED_STYLE, clauseBrief, clauseLog, clauseNote, parseFormatted, type Segment } from './segments.js';
 import type { WorkFileStore } from './store.js';
 import { placeVerseLines, type DiagramVerseLine } from './diagram-cite.js';
 import { buildPoetryView, type DiagramPoetry } from './diagram-poetry.js';
@@ -293,6 +294,8 @@ export type DiagramParagraph = { title: string | null };
  */
 export type DiagramText = Array<{
   text: string; added?: true; note?: string; aside?: true; wordNote?: string; wordSource?: string; marker?: true;
+  /** 短注：显示成译文里的括号（text 为空，不算译文、不占位置，复制时不带）。 */
+  brief?: string;
   /** 节的译文片段来自哪一行译文（`${bcv}${sub}`）、在该行纯文本里从哪起：对照阅读里选中译文改译时据此定位。 */
   row?: string; at?: number;
   /**
@@ -379,9 +382,10 @@ const renderedAs = (zh: string) => (zh === '∅' ? '（不译）' : `“${zh}”
 /**
  * 给读者看的整句说明。几句合译（translationSpan > 1）时，整句的 note 是提交时要求写的合并理由（嵌入子句译成前置定语、
  * 断开会切在哪两个成分之间），不是译注，返回空；有其他译法时 note 是主译的取舍理由，照常算译注。
+ * 合并理由写在 log 里的（分出 log 以后的译文），note 就是给读者的说明，照常算译注。
  */
 function readerNote(text: ClauseText, segments: Segment[]): string {
-  return text.translationSpan > 1 && text.alternatives.length === 0 ? '' : clauseNote(segments);
+  return text.translationSpan > 1 && text.alternatives.length === 0 && !clauseLog(segments) ? '' : clauseNote(segments);
 }
 
 /**
@@ -414,11 +418,12 @@ function annotatedText(text: ClauseText, tokens: Token[], cover: WordCell[], rou
       loose.push(`${surfaceOf(rendering.tokens, tokens)}${renderedAs(rendering.zh)}：${rendering.note}`);
     }
   }
+  const briefs = briefPlaces(text);
   const parts: DiagramText = [];
   let offset = 0;
   for (const segment of segments) {
     const end = offset + segment.text.length;
-    const cuts = [...new Set([...coverCuts(cover, offset, end), ...marks.flatMap((mark) => [mark.start, mark.end]).filter((at) => at > offset && at < end)])]
+    const cuts = [...new Set([...coverCuts(cover, offset, end), ...[...marks.flatMap((mark) => [mark.start, mark.end]), ...briefs.keys()].filter((at) => at > offset && at < end)])]
       .sort((a, b) => a - b);
     for (let i = 0; i + 1 < cuts.length; i += 1) {
       const piece = segment.text.slice(cuts[i] - offset, cuts[i + 1] - offset).replace(/\s*\n\s*/g, '');
@@ -435,6 +440,8 @@ function annotatedText(text: ClauseText, tokens: Token[], cover: WordCell[], rou
           ...cellFields(cover[cuts[i]]),
         });
       }
+      const brief = briefs.get(cuts[i + 1]);
+      if (brief && cuts[i + 1] > cuts[i]) parts.push({ text: '', brief });
     }
     offset = end;
   }
@@ -1459,6 +1466,22 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
         records.push({ tag: routine(rendering) ? '用词（常规）' : '用词', text: `${surface}${renderedAs(rendering.zh)}：${rendering.note}` });
       }
     }
+    // 短注：译文里已用括号显示，框头不带，这里也列出
+    if (text && clauseBrief(segments)) records.push({ tag: '短注', text: clauseBrief(segments) });
+    for (const rendering of text?.renderings ?? []) {
+      if (rendering.brief) records.push({ tag: '短注', text: `${surfaceOf(rendering.tokens, tokens)}${renderedAs(rendering.zh)}：${rendering.brief}` });
+    }
+    // 翻译记录（log）：选词、补词、合并的理由，只列在详情里，不算译注
+    if (text) {
+      const log = (value: string) => records.push({ tag: '翻译记录', text: value });
+      if (clauseLog(segments)) log(clauseLog(segments));
+      for (const segment of segments) {
+        if (segment.styleName === ADDED_STYLE && segment.log) log(`[${segment.text.replace(/\s*\n\s*/g, '')}]：${segment.log}`);
+      }
+      for (const rendering of text.renderings) {
+        if (rendering.log) log(`${surfaceOf(rendering.tokens, tokens)}${renderedAs(rendering.zh)}：${rendering.log}`);
+      }
+    }
     for (const alternative of text?.alternatives ?? []) {
       records.push({ tag: `其他译法·${KIND_ZH[alternative.kind] ?? alternative.kind}`, text: `${alternative.text.replace(/\n/g, '')}（${alternative.basis}）` });
     }
@@ -1567,6 +1590,7 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
   const readable = (value: string) => readableIds(value, tokenById);
   const readableText = (parts: DiagramText) => parts.forEach((part) => {
     if (part.note) part.note = readable(part.note);
+    if (part.brief) part.brief = readable(part.brief);
     if (part.wordNote) part.wordNote = readable(part.wordNote);
   });
   for (const clause of clauses) {

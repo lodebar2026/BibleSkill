@@ -29,3 +29,8 @@ test('译文语序与原文交叉、一段跨两行、没有译文：切不开',
   assert.equal(lineCut(straddle, 'w4', order), null);
   assert.equal(lineCut([], 'w4', order), null);
 });
+
+test('短注留在前一行', () => {
+  const translation = [{ text: '诗人', w: 'w2 w3' }, { text: '', brief: '指亚拉突' }, { text: '我们也是', w: 'w4' }] as DiagramText;
+  assert.equal(lineCut(translation, 'w4', order), 2);
+});

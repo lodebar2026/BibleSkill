@@ -17,6 +17,7 @@ import {
   parseTokenRange,
   senseKey,
   renderingKey,
+  renderingReason,
   verbStem,
   type BibleDb,
   type ClauseText,
@@ -77,7 +78,7 @@ export function textUses(texts: Array<Pick<ClauseText, 'bcv' | 'sub' | 'renderin
     for (const rendering of text.renderings) {
       const token = singleContentToken(rendering, ordered);
       if (token) {
-        uses.push({ token, use: { zh: renderingKey(rendering.zh), clauseKey: `${text.bcv}${text.sub}`, note: rendering.note } });
+        uses.push({ token, use: { zh: renderingKey(rendering.zh), clauseKey: `${text.bcv}${text.sub}`, note: renderingReason(rendering) } });
       }
     }
   }
@@ -402,13 +403,13 @@ export function checkRenderings(
       for (const inner of tokensOfRendering(rendering, ordered)) {
         const entry = frames?.has(inner.id) && !covered.has(inner.id) ? glossaryFor(inner, bookName, glossary, frames.get(inner.id)) : undefined;
         if (!entry?.frame || phraseContains(zh, entry.zh)) continue;
-        if (entry.level === 'preferred' && rendering.note) continue;
+        if (entry.level === 'preferred' && renderingReason(rendering)) continue;
         issues.push({
           tokenId: inner.id, surface: inner.surface, senseKey: tokenSenseKey(inner), zh,
           severity: entry.level === 'locked' ? 'error' : 'warning',
           message: entry.level === 'locked'
             ? `术语表锁定这个搭配（${entry.frame}）译为「${entry.zh}」，短语里要有它`
-            : `术语表这个搭配（${entry.frame}）默认译为「${entry.zh}」；若此处确需不同，在该 rendering 写 note 说明理由`,
+            : `术语表这个搭配（${entry.frame}）默认译为「${entry.zh}」；若此处确需不同，在该 rendering 写 log 说明理由`,
         });
       }
       continue;
@@ -424,18 +425,18 @@ export function checkRenderings(
       issues.push({ ...base, severity: 'error', message: `术语表锁定${frameLabel(entry)}译为「${entry.zh}」` });
       continue;
     }
-    if (rendering.note) {
+    if (renderingReason(rendering)) {
       continue;
     }
     if (entry?.level === 'preferred' && wanted !== zh) {
-      issues.push({ ...base, severity: 'warning', message: `术语表${frameLabel(entry)}默认译为「${entry.zh}」；若此处确需不同（比如这个介词短语是时间、处所状语，不是动词带的），在该 rendering 写 note 说明理由` });
+      issues.push({ ...base, severity: 'warning', message: `术语表${frameLabel(entry)}默认译为「${entry.zh}」；若此处确需不同（比如这个介词短语是时间、处所状语，不是动词带的），在该 rendering 写 log 说明理由` });
       continue;
     }
     // 不译（∅）不算既有译法；数词、系动词不查一词多译
     const distribution = renderingDistribution(memory.get(usageKey(token))).filter((item) => item.zh !== '∅');
     if (!entry && zh !== '∅' && !isNumeralOrLightVerb(token) && distribution.length > 0 && !distribution.some((item) => sameRendering(item.zh, zh))) {
       const summary = distribution.slice(0, 3).map((item) => `「${item.zh}」×${item.count}（${item.examples.join(',')}）`).join('、');
-      issues.push({ ...base, severity: 'warning', message: `同一义项既有译法为 ${summary}；统一用既有译法，或在 note 说明为何不同` });
+      issues.push({ ...base, severity: 'warning', message: `同一义项既有译法为 ${summary}；统一用既有译法，或在 log 说明为何不同` });
       continue;
     }
     // 同根异词干同译：附近几节里同一个词的别的词干也译成这个词。术语表为这个词干定的译法不查
@@ -446,7 +447,7 @@ export function checkRenderings(
         const summary = others.slice(0, 3).map((item) => `${item.stem}（${item.clauses.join(',')}）`).join('、');
         issues.push({
           ...base, severity: 'warning',
-          message: `本处是 ${stem}，附近同词根的 ${summary} 也译「${zh}」；不同词干按各自词义用中文分开（使动、被动、加强等），词典把两者当同义时也用近义的两个词区分，或在 note 写明词干与为何同译`,
+          message: `本处是 ${stem}，附近同词根的 ${summary} 也译「${zh}」；不同词干按各自词义用中文分开（使动、被动、加强等），词典把两者当同义时也用近义的两个词区分，或在 log 写明词干与为何同译`,
         });
         continue;
       }
@@ -464,7 +465,7 @@ export function checkRenderings(
     const clashes = (owners.get(zh) ?? []).filter((owner) => owner.history.key !== key && isCollision(token, owner.history));
     if (clashes.length > 0) {
       const summary = clashes.slice(0, 3).map((owner) => `${owner.history.lemma}（${owner.history.strong}）×${owner.count}（${owner.examples.join(',')}）`).join('、');
-      issues.push({ ...base, severity: 'warning', message: `「${zh}」已用来译 ${summary}；不同的原文词默认用不同的中文词：换一个词，或在 note 说明为何同译` });
+      issues.push({ ...base, severity: 'warning', message: `「${zh}」已用来译 ${summary}；不同的原文词默认用不同的中文词：换一个词，或在 log 说明为何同译` });
     }
   }
   return issues;

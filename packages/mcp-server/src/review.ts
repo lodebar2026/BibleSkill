@@ -6,6 +6,8 @@
  */
 import {
   chapterFromBcv,
+  clauseBrief,
+  clauseLog,
   clauseNote,
   hasLegacyBrackets,
   parseClauseId,
@@ -50,6 +52,8 @@ export function toSubmission(text: ClauseText) {
     renderings: text.renderings,
     alternatives: text.alternatives,
     note: clauseNote(segments),
+    log: clauseLog(segments),
+    brief: clauseBrief(segments),
     supplied: suppliedNotes(segments),
     paraTitle: text.paraTitle,
     sources: text.sources,

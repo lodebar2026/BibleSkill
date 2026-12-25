@@ -229,3 +229,11 @@ test('多段谓语：两个 wayyiqtol 共用后一句的主语时合并成两段
   const appended = setRange([verse[0]], `${V1}a`, 'verbRange', w(1, 5), w(1, 5), true)[0];
   assert.equal(appended.verbRange, `${w(1, 1)},${w(1, 5)}`);
 });
+
+test('词级对照：重设译法时保留短注，清空才去掉', () => {
+  const formatted = JSON.stringify([{ text: '生在我膝上，', brief: '指收养' }]);
+  const row = { bcv: 1001001, sub: 'a', translationSpan: 1, formatted, paraTitle: null, renderings: [{ tokens: w(1, 1), zh: '膝', at: 3, brief: '指名下' }], alternatives: [], sources: ['ai'], version: 0 } as unknown as ClauseText;
+  const again = setRendering([row], '1001001a', { tokens: w(1, 1), zh: '膝上', at: 3 });
+  assert.equal(again[0].renderings[0].brief, '指名下');
+  assert.equal('brief' in updateRendering(again, '1001001a', w(1, 1), { brief: '' })[0].renderings[0], false);
+});

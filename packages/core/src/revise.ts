@@ -96,7 +96,7 @@ export function reviseRow(row: ClauseText, revision: Revision, to: string, note?
     if (!done && from && at >= offset && end <= segEnd) {
       const text = segment.text.slice(0, at - offset) + replacement + segment.text.slice(end - offset);
       done = true;
-      if (text || segment.note) next.push({ ...segment, text });
+      if (text || segment.note || segment.log || segment.brief) next.push({ ...segment, text });
     } else {
       next.push(segment);
     }
@@ -132,7 +132,9 @@ export function reviseRow(row: ClauseText, revision: Revision, to: string, note?
   });
   if (revision.tokens) {
     const keptNote = note === undefined && revision.covered.length === 1 ? revision.covered[0].note : note;
-    moved.push({ tokens: revision.tokens, zh: replacement, at, ...(keptNote ? { note: keptNote } : {}) });
+    const keptLog = revision.covered.length === 1 ? revision.covered[0].log : undefined;
+    const keptBrief = revision.covered.length === 1 ? revision.covered[0].brief : undefined;
+    moved.push({ tokens: revision.tokens, zh: replacement, at, ...(keptNote ? { note: keptNote } : {}), ...(keptLog ? { log: keptLog } : {}), ...(keptBrief ? { brief: keptBrief } : {}) });
   }
   moved.sort((a, b) => first(a.tokens).localeCompare(first(b.tokens)));
   return { ...row, formatted: JSON.stringify(next), renderings: moved, sources: [...new Set([...row.sources, 'human'])] };

@@ -75,7 +75,10 @@ export type ClauseEntity = z.infer<typeof ClauseEntitySchema>;
 export const TranslationSegmentSchema = z.object({
   text: z.string(),
   styleName: z.string().optional(),
+  /** 给读者看的说明与翻译记录，分法同 RenderingSchema。 */
   note: z.string().optional(),
+  log: z.string().optional(),
+  brief: z.string().optional(),
 });
 
 export type TranslationSegment = z.infer<typeof TranslationSegmentSchema>;
@@ -85,13 +88,20 @@ export const RenderingSchema = z.object({
   /** 单个词 id 或 `首-末` 范围（短语整体译为一个中文词时）。 */
   tokens: TokenRange,
   zh: z.string().min(1),
-  /** 偏离术语表 preferred 或既有主导译法时必须说明理由。 */
+  /** 给读者看的说明：直译费解处的意思、字面、谐音、专名所指。（分出 log 以前的旧数据，两类都写在这里。） */
   note: z.string().optional(),
+  /** 短注：直译看不懂时几个字点明意思，在译文里用括号直接显示（见 brief.ts）。 */
+  brief: z.string().optional(),
+  /** 翻译记录：为什么这样选词（同译、区分、偏离既有译法、不译）。只列在结构图详情里，不公开。偏离术语表 preferred 或既有主导译法时，note、log 至少写一个。 */
+  log: z.string().optional(),
   /** zh 在本行译文中的起始位置（UTF-16 下标）。提交时可省，存盘时由 resolveAlignment 定位补上。 */
   at: z.number().int().nonnegative().optional(),
 });
 
 export type Rendering = z.infer<typeof RenderingSchema>;
+
+/** 这条译法写没写理由（偏离既有译法、不译时要有）：给读者的说明与翻译记录都算。 */
+export const renderingReason = (rendering: Pick<Rendering, 'note' | 'log'>): string | undefined => rendering.note || rendering.log || undefined;
 
 export const DISPUTE_KINDS = ['textual', 'punctuation', 'syntax', 'lexical', 'other'] as const;
 

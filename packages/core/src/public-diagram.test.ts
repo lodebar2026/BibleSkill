@@ -72,3 +72,9 @@ test('敏感译注的判断；没译的节（合译并进前一节的不算）',
   const verse = (n: number, text: string, through?: number) => ({ bcv: 44015000 + n, verse: n, wordIds: [], translation: text ? [{ text }] : [], paragraphs: [], ...(through ? { through: 44015000 + through } : {}) });
   assert.deepEqual(untranslatedVerses({ verses: [verse(17, '合译', 18), verse(18, ''), verse(19, '')] }), [19]);
 });
+
+test('短注公开时照样显示；提到不公开资料的扣下，部件仍占位', () => {
+  const data = sample();
+  data.verses[0].translation = [{ text: '王' }, { text: '', brief: '指法老' }, { text: '', brief: 'HALOT 如此' }];
+  assert.deepEqual(toPublicDiagram(data, { titles: new Map() }).data.verses[0].translation, [{ text: '王' }, { text: '', brief: '指法老' }, { text: '' }]);
+});

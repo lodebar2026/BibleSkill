@@ -72,8 +72,9 @@ export function toPublicDiagram(data: DiagramData, options: PublicDiagramOptions
   const texts = (parts: DiagramText): DiagramText => parts.map((part) => {
     const own = note(part.note);
     const word = note(part.wordNote);
-    if (part.marker && !own) return { text: '' };
-    const copy: DiagramText[number] = { ...pick(part, TEXT_KEYS), ...(own ? { note: own } : {}), ...(word ? { wordNote: word } : {}) };
+    const brief = note(part.brief);
+    if ((part.marker && !own) || (part.brief && !brief)) return { text: '' };
+    const copy: DiagramText[number] = { ...pick(part, TEXT_KEYS), ...(own ? { note: own } : {}), ...(brief ? { brief } : {}), ...(word ? { wordNote: word } : {}) };
     if (!word) delete copy.wordSource;
     return copy;
   });

@@ -15,6 +15,7 @@ import type { Outline } from './outline.js';
 import { bookById, chapterFromBcv, parseClauseId, parseScriptureRange, toBcv } from './ref.js';
 import type { PoetryFile } from './poetry-schema.js';
 import type { ClauseEntity, ClauseText } from './schemas.js';
+import type { Segment } from './segments.js';
 import type { WorkFileStore } from './store.js';
 
 export const PUBLISH_FILE = 'publish.yaml';
@@ -147,14 +148,17 @@ function canonical(value: unknown): string {
 }
 export const contentHash = (value: unknown): string => createHash('sha256').update(canonical(value)).digest('hex').slice(0, 16);
 
+/** 翻译记录（log）不公开，不算进指纹。 */
+const withoutLog = (formatted: string): unknown => (JSON.parse(formatted) as Segment[]).map(({ log: _log, ...segment }) => segment);
+
 /** 一章的内容指纹。译文里只取成文的部分；段首（paraTitle 是否为空）算在内，旧标题文字不算。 */
 export function chapterFingerprint(content: ChapterContent, bookId: number, chapter: number): string {
   const inChapter = (bcv: number) => bcv >= toBcv(bookId, chapter, 0) && bcv <= toBcv(bookId, chapter, 999);
   const { version: _version, ...poetry } = content.poetry;
   return contentHash({
     texts: content.texts.map((text) => ({
-      id: `${text.bcv}${text.sub}`, span: text.translationSpan, formatted: JSON.parse(text.formatted) as unknown, paragraph: text.paraTitle !== null,
-      renderings: text.renderings.map((item) => ({ tokens: item.tokens, zh: item.zh, note: item.note })), alternatives: text.alternatives,
+      id: `${text.bcv}${text.sub}`, span: text.translationSpan, formatted: withoutLog(text.formatted), paragraph: text.paraTitle !== null,
+      renderings: text.renderings.map((item) => ({ tokens: item.tokens, zh: item.zh, note: item.note, brief: item.brief })), alternatives: text.alternatives,
     })).sort((a, b) => (a.id < b.id ? -1 : 1)),
     clauses: content.entities.map(({ version: _v, sources: _s, seedDiff: _d, reviewReasons: _r, ...clause }) => clause).sort((a, b) => (a.id < b.id ? -1 : 1)),
     headings: content.outline.headings.filter((item) => inChapter(bcvOfTokenId(item.start))).map((item) => ({ start: item.start, title: item.title })),

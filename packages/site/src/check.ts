@@ -40,7 +40,7 @@ export function checkData(data: DiagramData, approved: ReadonlySet<string>): str
   const banned = new Set(['compare', 'morphNote', 'row']);
   const walk = (value: unknown, field: string): void => {
     if (typeof value === 'string') {
-      const reason = /note$/i.test(field) ? sensitiveNote(value) : null;
+      const reason = /(note|brief)$/i.test(field) ? sensitiveNote(value) : null;
       if (reason && !approved.has(noteHash(value))) errors.add(`译注点名${reason}、未经批准：${value.slice(0, 40)}`);
       return;
     }

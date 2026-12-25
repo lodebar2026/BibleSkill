@@ -428,7 +428,7 @@ test('补词：[ ] 拆成补词段，renderings 按去掉括号的译文定位�
   assert.match(unpaired.errors[0].messages.join(), /不成对/);
 });
 
-test('合并理由：span>1 须写 merge；reorder 却各行顺序同原文的拒绝；constituent 须写 note；编辑器提交不查', () => {
+test('合并理由：span>1 须写 merge；reorder 却各行顺序同原文的拒绝；constituent 须写 log（旧的写 note 也收）；编辑器提交不查', () => {
   const submit = (first: Record<string, unknown>, options = {}) => checkTranslations([
     { clauseId: '1001001a', span: 2, renderings: allRendered, ...first },
     { clauseId: '1001001b', span: 0, text: '' },
@@ -437,20 +437,21 @@ test('合并理由：span>1 须写 merge；reorder 却各行顺序同原文的�
   const inOrder = { text: '创造了，\n神和大地' };
   assert.match(submit(inOrder), /要写 merge/);
   assert.match(submit({ ...inOrder, merge: 'reorder' }), /没有调换语序/);
-  assert.match(submit({ ...inOrder, merge: 'constituent' }), /note 写明/);
+  assert.match(submit({ ...inOrder, merge: 'constituent' }), /log 写明/);
+  assert.equal(submit({ ...inOrder, merge: 'constituent', log: '切在动词与宾语之间' }), '');
   assert.equal(submit({ ...inOrder, merge: 'constituent', note: '切在动词与宾语之间' }), '');
   // b 的词挪到了第一行：确实调换了语序
   assert.equal(submit({ text: '神创造了\n大地', merge: 'reorder' }), '');
   assert.equal(submit(inOrder, { saved: true }), '');
 });
 
-test('∅ 须写 note；〚 〛 可用', () => {
+test('∅ 须写 log（写 note 也收）；〚 〛 可用', () => {
   const messages = checkTranslations([
     { clauseId: '1001001a', span: 1, text: '[他]创造', renderings: [{ tokens: id(2), zh: '创造' }] },
     { clauseId: '1001001b', span: 1, text: '〚神大地〛', renderings: [{ tokens: id(3), zh: '神' }, { tokens: id(4), zh: '∅' }] },
   ], clausesByVerse, verses).errors[0].messages;
   assert.equal(messages.length, 1);
-  assert.match(messages[0], /∅）时必须写 note/);
+  assert.match(messages[0], /∅）时必须写 log/);
 });
 
 test('关联读法：分析只标一句时提示；成组的读法在译文里每句都要有同组的 alternative', () => {
@@ -631,4 +632,17 @@ test('希腊文复合词去掉介词前缀算同根；趋向补语「来 / 去�
   assert.ok(sameRendering('赶出去', '赶出'));
   assert.ok(sameRendering('带进来', '带进'));
   assert.ok(!sameRendering('来', '去'));
+});
+
+test('短注 brief：存进整句与该词；太长、带括号的拒绝', () => {
+  const submit = (brief: string, word?: string) => checkTranslations([
+    { clauseId: '1001001a', span: 1, text: '[他]创造', brief, renderings: [{ tokens: id(2), zh: '创造', ...(word ? { brief: word } : {}) }] },
+    { clauseId: '1001001b', span: 1, text: '神大地', renderings: [{ tokens: id(3), zh: '神' }, { tokens: id(4), zh: '大地' }] },
+  ], clausesByVerse, verses);
+  const ok = submit('指从无到有', '指造出');
+  assert.deepEqual(ok.errors, []);
+  assert.match(ok.accepted[0].formatted, /"brief":"指从无到有"/);
+  assert.equal(ok.accepted[0].renderings[0].brief, '指造出');
+  assert.match(submit('（指造出）').errors[0].messages.join(), /括号/);
+  assert.match(submit('', '造'.repeat(16)).errors[0].messages.join(), /超过/);
 });

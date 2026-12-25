@@ -258,7 +258,7 @@ function openRevise(): void {
       ${quote.side === 'source' ? `<span class="o">${esc(quote.text)}</span>` : ''}
       <span class="muted">${quote.side === 'source' ? '现译' : ''}「${esc(revision.from)}」→</span>
       <input name="to" value="${esc(revision.from)}" size="8" required>
-      ${quote.side === 'source' ? `<input name="note" value="${esc(note)}" placeholder="用词说明（可空）" size="14">` : ''}
+      ${quote.side === 'source' ? `<input name="note" value="${esc(note)}" placeholder="给读者的说明（可空）" size="14">` : ''}
       <button type="submit" class="primary">保存</button>
     </form>`;
   place();

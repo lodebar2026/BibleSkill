@@ -317,6 +317,43 @@ test('成分分块：新约按 Macula 短语树分出间接宾语、宾语，主
   assert.equal(data.words.n44007018003.gcase, 'acc');
 });
 
+test('成分分块：短语树里没有的宾格冠词（[τὰ] περί…）把介词短语名词化，标宾语；没有冠词的照旧是状语', () => {
+  const build = (withArticle: boolean) => {
+    // 徒 19:8c πείθων [τὰ] περὶ τῆς βασιλείας
+    const tokens = [token(1, 'πείθων', 'V-PAP-NSM'), token(2, withArticle ? 'τὰ' : 'νῦν', withArticle ? 'T-APN' : 'ADV'), token(3, 'περὶ', 'PREP'), token(4, 'τῆς', 'T-GSF'), token(5, 'βασιλείας', 'N-GSF')];
+    const cl: SyntaxNode = { id: 1, role: null, rule: 'V-ADV', cls: 'cl', clauseType: null };
+    const pp: SyntaxNode = { id: 2, role: 'adv', rule: 'PrepNp', cls: 'pp', clauseType: null };
+    const syntax = new Map<string, TokenSyntax>([[tokens[0].id, { role: 'v', path: [cl] }], ...tokens.slice(2).map((item): [string, TokenSyntax] => [item.id, { role: null, path: [cl, pp] }])]);
+    const data = buildDiagram({ title: '', isOT: false, clauses: [clause('44007018a', 1, 5, { verbRange: 'n44007018001' })], texts: [], tokens, syntax, morphExpansion: () => null });
+    return data.clauses[0].chips.map((chip) => `${chip.role ?? '-'}:${chip.wordIds.map((id) => Number(id.slice(-3))).join(',')}`);
+  };
+  assert.deepEqual(build(true), ['v:1', 'o:2,3,4,5']);
+  assert.equal(build(false).at(-1), 'adv:3,4,5');
+});
+
+test('成分分块：短语树（SBL）里没有的词按词法归属，不一律并进前一个成分', () => {
+  // 每项：[词, 词法, 成分结点（0 = 不在树上）]；结点的角色在 roles 里
+  const build = (items: Array<[string, string, number]>, roles: Record<number, string>) => {
+    const tokens = items.map(([surface, morph], index) => token(index + 1, surface, morph));
+    const cl: SyntaxNode = { id: 1, role: null, rule: 'V-O', cls: 'cl', clauseType: null };
+    const syntax = new Map<string, TokenSyntax>(items.flatMap(([, , node], index): Array<[string, TokenSyntax]> => (node === 0 ? []
+      : [[tokens[index].id, node === 1 ? { role: 'v', path: [cl] } : { role: null, path: [cl, { id: node, role: roles[node], rule: 'Np', cls: 'np', clauseType: null }] }]])));
+    const verb = items.findIndex(([, , node]) => node === 1) + 1;
+    const data = buildDiagram({ title: '', isOT: false, clauses: [clause('44007018a', 1, items.length, { verbRange: `n44007018${String(verb).padStart(3, '0')}` })], texts: [], tokens, syntax, morphExpansion: () => null });
+    return data.clauses[0].chips.map((chip) => `${chip.role ?? '-'}:${chip.wordIds.map((id) => Number(id.slice(-3))).join(',')}`);
+  };
+  // 提后 3:15 ἀπὸ βρέφους [τὰ] ἱερὰ γράμματα οἶδας
+  assert.deepEqual(build([['ἀπὸ', 'PREP', 2], ['βρέφους', 'N-GSN', 2], ['τὰ', 'T-APN', 0], ['ἱερὰ', 'A-APN', 3], ['γράμματα', 'N-APN', 3], ['οἶδας', 'V-RAI-2S', 1]], { 2: 'adv', 3: 'o' }), ['adv:1,2', 'o:3,4,5', 'v:6']);
+  // 约 6:39 ἀναστήσω αὐτὸ [ἐν] τῇ ἐσχάτῃ ἡμέρᾳ：树上只有与格，标作间接宾语
+  assert.deepEqual(build([['ἀναστήσω', 'V-FAI-1S', 1], ['αὐτὸ', 'P-ASN', 2], ['ἐν', 'PREP', 0], ['τῇ', 'T-DSF', 3], ['ἡμέρᾳ', 'N-DSF', 3]], { 2: 'o', 3: 'io' }), ['v:1', 'o:2', 'adv:3,4,5']);
+  // 约 2:24 ἐπίστευεν [αὐτὸν] αὐτοῖς
+  assert.deepEqual(build([['ἐπίστευεν', 'V-IAI-3S', 1], ['αὐτὸν', 'P-ASM', 0], ['αὐτοῖς', 'P-DPM', 2]], { 2: 'io' }), ['v:1', 'o:2', 'io:3']);
+  // 路 9:62 εἶπεν [πρὸς αὐτὸν] ὁ Ἰησοῦς：介词短语整个不在树上
+  assert.deepEqual(build([['εἶπεν', 'V-2AAI-3S', 1], ['πρὸς', 'PREP', 0], ['αὐτὸν', 'P-ASM', 0], ['με', 'P-1AS', 2]], { 2: 'o' }), ['v:1', 'adv:2,3', 'o:4']);
+  // 属格照旧随前一个（徒 7:43 τοῦ θεοῦ [ὑμῶν]）
+  assert.deepEqual(build([['ἀνελάβετε', 'V-2AAI-2P', 1], ['τὸ', 'T-ASN', 2], ['ἄστρον', 'N-ASN', 2], ['ὑμῶν', 'P-2GP', 0]], { 2: 'o' }), ['v:1', 'o:2,3,4']);
+});
+
 test('块内按短语树折行：嵌入的分词短语连同冠词自成一行并缩进，并列的 καί 另起一行', () => {
   // 徒 7:38 γενόμενος μετὰ τοῦ ἀγγέλου τοῦ λαλοῦντος αὐτῷ καὶ τῶν πατέρων
   const words = ['γενόμενος', 'μετὰ', 'τοῦ', 'ἀγγέλου', 'τοῦ', 'λαλοῦντος', 'αὐτῷ', 'καὶ', 'τῶν', 'πατέρων'];

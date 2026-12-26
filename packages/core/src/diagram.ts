@@ -656,17 +656,93 @@ function constituentsOf(words: Token[], verbId: string | undefined, syntax: Map<
     const outer = own.path.find((node) => !aboveClause.has(node.id) && [...covered.get(node.id) ?? []].every((id) => inClause.has(id)));
     return outer ? { key: `n${outer.id}`, role: roleOf(outer.role) } : { key: `w${word.id}`, role: roleOf(own.role) };
   });
-  // 不在树上的词（NA28 有而 SBL 没有，如 7:43 的 [ὑμῶν]）随前一个成分，句首的随后一个；
-  // 前一个是谓语、这个词又不是动词、连词、小品词、副词时随后一个（徒 16:12b ἐστὶν πρώτη μερίδος …：NA28 的 πρώτη SBL 作 πρώτης，属表语，不属谓语）
-  return groups.map((group, index) => {
-    if (group) {
-      return group;
+  return placeOffTree(words, groups);
+}
+
+type Constituent = { key: string; role: ChipRole | null };
+
+/**
+ * 给不在短语树上的词定成分。正文照 NA28 / UBS5，Macula 的短语树照 SBL，两边有出入时这些词没有标注，按词法归属：
+ * - 冠词、介词管后面的词，随后一个成分（提后 3:15 ἀπὸ βρέφους | [τὰ] ἱερὰ γράμματα，约 6:39 αὐτὸ | [ἐν] τῇ ἐσχάτῃ ἡμέρᾳ）；
+ *   介词短语整个不在树上的自成状语（路 9:62 [πρὸς αὐτόν]），后面接着树上的属格时随它（路 23:42 εἰς τὴν βασιλείαν σου）；
+ * - 宾格冠词把后面的介词短语名词化时，整个是宾语，不是状语（徒 19:8c πείθων [τὰ] περὶ τῆς βασιλείας τοῦ θεοῦ）；
+ * - 其余的随前一个成分，句首的随后一个；前一个是谓语、这个词又不是动词、连词、小品词、副词时随后一个
+ *   （徒 16:12b ἐστὶν πρώτη μερίδος …：NA28 的 πρώτη SBL 作 πρώτης，属表语，不属谓语）；
+ * - 但名词、代词、形容词（属格除外）不并进介词短语的前头，也不并进格不同的成分，自成一块，宾格名词、代词作宾语
+ *   （可 2:10c [ἁμαρτίας] ἐπὶ τῆς γῆς，约 2:24 [αὐτὸν] αὐτοῖς）。
+ */
+function placeOffTree(words: Token[], groups: Array<Constituent | null>): Constituent[] {
+  const caseOf = (word?: Token) => (word && /^[NAPTDRFSCKQX]-/.test(word.morph) ? greekMorph(word.morph).gcase : null);
+  const isNominal = (word: Token) => /^[NAPD]-/.test(word.morph);
+  const leads = (word?: Token) => !!word && (word.morph === 'PREP' || word.morph.startsWith('T-'));
+  const placed = [...groups];
+  words.forEach((word, index) => {
+    if (placed[index] || leads(word)) {
+      return;
     }
-    const before = groups.slice(0, index).reverse().find(Boolean);
-    const after = groups.slice(index).find(Boolean);
-    const toNext = before?.role === 'v' && after && !/^(V|CONJ|PRT|ADV)/.test(words[index].morph);
-    return (toNext ? after : before ?? after) ?? { key: `w${words[index].id}`, role: null };
+    // 介词短语整个不在树上
+    let start = index;
+    while (start > 0 && !groups[start - 1] && leads(words[start - 1])) {
+      start -= 1;
+    }
+    if (words[start].morph === 'PREP' && isNominal(word)) {
+      const next = groups[index + 1];
+      const phrase = next && caseOf(words[index + 1]) === 'gen' ? next : { key: `w${words[start].id}+`, role: 'adv' as const };
+      placed.fill(phrase, start, index + 1);
+      return;
+    }
+    const before = placed.slice(0, start).reverse().find(Boolean);
+    const afterAt = groups.findIndex((group, at) => at > index && group);
+    const after = afterAt < 0 ? undefined : groups[afterAt]!;
+    const toNext = before?.role === 'v' && after && !/^(V|CONJ|PRT|ADV)/.test(word.morph);
+    const target = (toNext ? after : before ?? after) ?? { key: `w${word.id}`, role: null };
+    const own = caseOf(word);
+    if (isNominal(word) && own && own !== 'gen') {
+      // 与归入的成分相邻的那个词：介词短语的前头、格不同的名词，都不是一个成分
+      const near = target === after ? words[afterAt] : words[start - 1];
+      const clash = (item?: Token) => (item === words[afterAt] && item?.morph === 'PREP') || (caseOf(item) !== null && caseOf(item) !== own && caseOf(item) !== 'gen');
+      if (near && clash(near)) {
+        const following = words[index + 1];
+        const joinsNext = after && after !== target && ((afterAt === index + 1 && caseOf(following) === own) || /^(ἢ|ἤ|καὶ|καί)$/.test(words[afterAt].surface.normalize('NFC')));
+        placed[index] = joinsNext ? after : { key: `w${word.id}+`, role: own === 'acc' && /^[NP]-/.test(word.morph) ? 'o' : null };
+        return;
+      }
+    }
+    placed[index] = target;
   });
+  // 冠词、介词：从后往前，随后面的词
+  for (let index = words.length - 1; index >= 0; index -= 1) {
+    if (placed[index]) {
+      continue;
+    }
+    const next = placed[index + 1];
+    placed[index] = next && words[index + 1].morph !== 'CONJ' ? next : { key: `w${words[index].id}`, role: null };
+    // 补上宾格冠词的介词短语是宾语；树上只有与格、标作间接宾语的，补上介词后是状语（约 6:39 [ἐν] τῇ ἐσχάτῃ ἡμέρᾳ）
+    const role = next?.role === 'adv' && /^T-A/.test(words[index].morph) && words[index + 1].morph === 'PREP' ? 'o'
+      : next?.role === 'io' && words[index].morph === 'PREP' ? 'adv' : null;
+    if (next && role) {
+      placed.forEach((group, at) => {
+        if (group?.key === next.key) {
+          placed[at] = { ...next, role };
+        }
+      });
+    }
+  }
+  return placed as Constituent[];
+}
+
+/** 每个词在短语树上的祖先链；不在树上的词，冠词、介词借后一个词的，其余借前一个词的（句首借后面的）。 */
+function treePaths(ids: string[], syntax: Map<string, TokenSyntax>, morphOf: (id: string) => string): Array<SyntaxNode[] | undefined> {
+  const paths = ids.map((id) => syntax.get(id)?.path);
+  for (let i = ids.length - 2; i >= 0; i -= 1) {
+    if (/^(T-|PREP$)/.test(morphOf(ids[i]))) {
+      paths[i] ??= paths[i + 1];
+    }
+  }
+  paths.forEach((path, i) => {
+    paths[i] = path ?? paths[i - 1] ?? paths.slice(i).find(Boolean);
+  });
+  return paths;
 }
 
 /** 子句、或带冠词的子句（τοῦ λαλοῦντος…）：块内自成一行、缩进一级。 */
@@ -683,10 +759,7 @@ function isLightPronoun(word: Pick<Token, 'surface' | 'morph'>): boolean {
 }
 
 function treeLayout(chipWords: Token[], syntax: Map<string, TokenSyntax>, isOT: boolean): { pauses: number[]; indents: number[] } | null {
-  const paths = chipWords.map((word) => syntax.get(word.id)?.path);
-  paths.forEach((path, i) => {
-    paths[i] = path ?? paths[i - 1] ?? paths.slice(i).find(Boolean);
-  });
+  const paths = treePaths(chipWords.map((word) => word.id), syntax, (id) => chipWords.find((word) => word.id === id)!.morph);
   if (paths.some((path) => !path)) {
     return null;
   }
@@ -786,11 +859,7 @@ function pairAppositives<T extends DiagramChip>(chips: T[], syntax: Map<string, 
   const out: T[] = [];
   const headOf = new Map<T, T>();
   for (const chip of chips) {
-    // 不在树上的词（NA28 有、SBL 没有，如 7:43 的 [ὑμῶν]）随前一个词
-    const paths = chip.wordIds.map((id) => syntax.get(id)?.path);
-    paths.forEach((path, i) => {
-      paths[i] = path ?? paths[i - 1] ?? paths.slice(i).find(Boolean);
-    });
+    const paths = treePaths(chip.wordIds, syntax, morphOf);
     const node = !['v', 'conj', 'appos'].includes(chip.role ?? '') && chip.wordIds.length > 1 && paths.every(Boolean)
       ? paths[0]!.find((item) => item.rule === 'Np-Appos' && paths.every((path) => path!.some((other) => other.id === item.id)))
       : undefined;

@@ -319,6 +319,8 @@ test('补全：语境简义没有的常见译法（μή「绝」、ἀμήν「�
   assert.ok(covered('回来的时候', [word('n1', 'PREP', 'G1722', ''), word('n2', 'T-DSN', 'G3588'), word('n3', 'V-PAN', 'G5290')], [{ tokens: 'n3', zh: '回来' }]).endsWith('时候=n1]'));
   // 可 5:27 τὰ περὶ τοῦ Ἰησοῦ；路 22:49 οἱ περὶ αὐτὸν τὸ ἐσόμενον：περί 是「周围」
   assert.equal(covered('耶稣的事', [word('n1', 'PREP', 'G4012', '关于'), word('n2', 'N-GSM-P', 'G2424')], [{ tokens: 'n2', zh: '耶稣' }]), '[耶稣=n2]{的<n2}[事=n1]');
+  // 徒 28:23 πείθων αὐτοὺς περὶ τοῦ Ἰησοῦ：语境简义没给「有关」也认，「有关」「事」都归 περί
+  assert.equal(covered('说服他们有关耶稣的事', [word('n1', 'V-PAP-NSM', 'G3982'), word('n2', 'P-APM', 'G0846', '他们'), word('n3', 'PREP', 'G4012', ''), word('n4', 'N-GSM-P', 'G2424')], [{ tokens: 'n1', zh: '说服' }, { tokens: 'n4', zh: '耶稣' }]).replace(/^.*(?=\[有关)/, ''), '[有关=n3][耶稣=n4]{的<n4}[事=n3]');
   assert.ok(covered('在他周围的人看见将要发生的事', [word('n1', 'T-NPM', 'G3588'), word('n2', 'PREP', 'G4012', '周围'), word('n3', 'P-ASM', 'G0846', '他'), word('n4', 'T-ASN', 'G3588'), word('n5', 'V-FDP-ASN', 'G1510'), word('n6', 'V-2AAP-NPM', 'G3708')], [{ tokens: 'n5', zh: '发生' }, { tokens: 'n6', zh: '看见' }]).includes('[周围=n2]'));
 });
 

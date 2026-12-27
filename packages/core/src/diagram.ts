@@ -1133,11 +1133,11 @@ export function shownTexts(texts: ClauseText[], clauses: Pick<ClauseEntity, 'id'
   return shown;
 }
 
-/** 一个原文词在词卡里的内容，只看这个词本身；译法、读型写型的位置等由上下文定的另加。结构图与公开网站的语法文章共用。 */
-export function wordCard(token: Token, isOT: boolean, morphExpansion: (code: string) => string | null): DiagramWord {
+/** 一个原文词在词卡里的内容，只看这个词本身；译法、读型写型的位置等由上下文定的另加。nextMorph 是下一个词的词法代码（见 morphZh）。结构图与公开网站的语法文章共用。 */
+export function wordCard(token: Token, isOT: boolean, morphExpansion: (code: string) => string | null, nextMorph?: string | null): DiagramWord {
   return {
     id: token.id, bcv: token.bcv, text: token.surface, after: token.after, lemma: token.lemma, translit: token.translit,
-    strong: token.strong, morph: token.morph, morphExp: morphZh(morphExpansion(token.morph)), glossEn: token.glossEn,
+    strong: token.strong, morph: token.morph, morphExp: morphZh(morphExpansion(token.morph), nextMorph), glossEn: token.glossEn,
     ...(token.morphOriginal ? { morphOriginal: token.morphOriginal, morphNote: token.morphNote ?? '' } : {}),
     glossZh: token.glossZh, sense: token.sense, rendering: null,
     ...(isOT ? { gcase: null, ...hebrewVerb(token.morph), voice: null } : greekMorph(token.morph)),
@@ -1191,7 +1191,7 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     const next = tokens[index + 1];
     const qereEnd = token.qere && (token.after !== '' || !next?.qere || next.bcv !== token.bcv);
     words[token.id] = {
-      ...wordCard(token, isOT, input.morphExpansion), rendering: renderings.get(token.id) ?? null,
+      ...wordCard(token, isOT, input.morphExpansion, next?.bcv === token.bcv ? next.morph : null), rendering: renderings.get(token.id) ?? null,
       ...(phrases.has(token.id) ? { phrase: phrases.get(token.id)! } : {}),
       ...(token.qere ? { qere: qereEnd ? 'end' as const : true as const } : {}), ...(token.ketiv ? { ketiv: token.ketiv } : {}),
       ...(renderingNotes.has(token.id) ? { renderingNote: renderingNotes.get(token.id)! } : {}),

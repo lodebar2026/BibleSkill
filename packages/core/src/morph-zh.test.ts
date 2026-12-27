@@ -19,6 +19,15 @@ test('旧约：词干带作用与语态，动词形式带转写名，不定式�
   assert.equal(morphZh('Function=Noun ; Form=Common ; Gender=Masculine; Number=Singular; State=Construct'), '普通名词 · 阳性 · 单数 · 附属形');
   assert.equal(morphZh('Function=Particle ; Form=Definite article (Hebrew)'), '定冠词');
   assert.equal(morphZh('Function=Particle ; Form=Object indicator'), '宾语标记');
+  assert.equal(morphZh('Function=Particle ; Form=Conditional'), '从句连词');
+});
+
+test('旧约介词标为含冠词的：后面接代词后缀时只说介词', () => {
+  const definite = 'Function=Preposition ; Form=Definite';
+  assert.equal(morphZh(definite), '介词（含冠词）');
+  assert.equal(morphZh(definite, 'HNcbsa'), '介词（含冠词）');
+  assert.equal(morphZh(definite, 'HSp3mp'), '介词');
+  assert.equal(morphZh(definite, 'ASp3ms'), '介词');
 });
 
 test('没有展开时返回 null，认不得的值照原文保留', () => {

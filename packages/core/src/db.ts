@@ -299,6 +299,12 @@ export class BibleDb {
     return row?.id;
   }
 
+  /** 同一节里下一个词的词法代码；节末的词为 null。 */
+  nextMorph(token: Pick<Token, 'bcv' | 'ord'>): string | null {
+    const row = this.db.prepare('select morph from token where bcv = ? and ord = ?').get(token.bcv, token.ord + 1) as { morph: string } | undefined;
+    return row?.morph ?? null;
+  }
+
   /**
    * Macula 编号的一节（`o` / `n` + 书 2 + 章 3 + 节 3，旧约希伯来节号）换成本库的英文节号 bcv；
    * 找不到映射上的词时为 null。

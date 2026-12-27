@@ -74,7 +74,7 @@ export function localLexicon(db: BibleDb, tokenId: string): LocalLexicon {
     strong: token.strong,
     morph: token.morph,
     morphExpansion: db.morphExpansion(token.morph),
-    morphZh: morphZh(db.morphExpansion(token.morph)),
+    morphZh: morphZh(db.morphExpansion(token.morph), db.nextMorph(token)),
     glossZh: token.glossZh,
     glossEn: token.glossEn,
     sense: token.sense,

@@ -54,7 +54,10 @@ const FUNCTION: Record<string, string> = {
   'Reflexive pronoun': '反身代词', 'Relative pronoun': '关系代词', Suffix: '后缀', Verb: '动词',
 };
 
-/** 旧约名词性词的 Form 与词类合成一个词（「普通名词」「定冠词」「代词后缀」）；键为「词类|Form」。 */
+/**
+ * 旧约名词性词的 Form 与词类合成一个词（「普通名词」「定冠词」「代词后缀」）；键为「词类|Form」。
+ * 标注里的 Conditional 大半是 כִּי，另有 אִם、לְמַעַן、פֶּן，不限于条件，所以叫「从句连词」。
+ */
 const FUNCTION_FORM: Record<string, string> = {
   'Noun|Common': '普通名词', 'Noun|Proper': '专有名词', 'Noun|Gentilic': '族名', 'Noun|Title': '称号',
   'Adjective|Common': '形容词', 'Adjective|Numerical': '基数词', 'Adjective|Numerical position': '序数词', 'Adjective|Gentilic': '族名形容词',
@@ -62,7 +65,7 @@ const FUNCTION_FORM: Record<string, string> = {
   'Pronoun|Indefinite': '不定代词',
   'Particle|Definite article (Hebrew)': '定冠词', 'Particle|Definite article (Aramaic)': '定冠词', 'Particle|Object indicator': '宾语标记',
   'Particle|Negative': '否定词', 'Particle|Interrogative': '疑问词', 'Particle|Interjection': '感叹词', 'Particle|Demonstrative': '指示词',
-  'Particle|Relative': '关系词', 'Particle|Conditional': '条件词', 'Particle|Affirmation': '肯定词', 'Particle|Exhortation': '劝勉词',
+  'Particle|Relative': '关系词', 'Particle|Conditional': '从句连词', 'Particle|Affirmation': '肯定词', 'Particle|Exhortation': '劝勉词',
   'Suffix|Personal': '代词后缀', 'Suffix|Directional': '方向 he 后缀', 'Suffix|Paragogic Hé': '附加 he', 'Suffix|Paragogic Nun': '附加 nun',
   'Preposition|Definite': '介词（含冠词）', 'Conjunction|Consecutive': '连续 vav',
 };
@@ -122,17 +125,21 @@ function stemNote(hence: Map<string, string>): string {
   return notes.length > 0 ? `（${notes.join('·')}）` : '';
 }
 
-/** 英文词法展开译成中文；没有展开（代码不在表里）时返回 null。两个词合写的（各段以「 + 」相连）逐段译，仍以「 + 」相连。 */
-export function morphZh(expansion: string | null | undefined): string | null {
+/**
+ * 英文词法展开译成中文；没有展开（代码不在表里）时返回 null。两个词合写的（各段以「 + 」相连）逐段译，仍以「 + 」相连。
+ * nextMorph 是下一个词的词法代码：旧约介词接代词后缀时（לָהֶם、בּוֹ）标注也写成含冠词，其实没有，这时只说「介词」。
+ */
+export function morphZh(expansion: string | null | undefined, nextMorph?: string | null): string | null {
   if (!expansion) return null;
-  if (expansion.includes(' + ')) return expansion.split(' + ').map(morphZh).join(' + ');
+  if (expansion.includes(' + ')) return expansion.split(' + ').map((part) => morphZh(part)).join(' + ');
   const list = fields(expansion);
   const func = list.find((field) => field.key === 'Function')?.value ?? '';
   const isVerb = func === 'Verb';
   const hebrew = list.some((field) => field.hence.size > 0 || field.key === 'Stem' || field.key === 'State');
   const out: string[] = [];
   const formField = list.find((field) => field.key === 'Form');
-  const merged = formField && !isVerb ? FUNCTION_FORM[`${func}|${formField.value}`] : undefined;
+  const beforeSuffix = func === 'Preposition' && /^[HA]Sp/.test(nextMorph ?? '');
+  const merged = beforeSuffix ? FUNCTION.Preposition : formField && !isVerb ? FUNCTION_FORM[`${func}|${formField.value}`] : undefined;
   for (const { key, value, hence } of list) {
     switch (key) {
       case 'Function':

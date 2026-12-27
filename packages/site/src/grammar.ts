@@ -68,7 +68,7 @@ export function buildGrammar(dir: string, dbPath: string, published: ReadonlySet
       const context = contextFor(grammar, '../../../../', published);
       const { html, tokens } = grammarBody(chapter, { ...context, verse });
       const words = Object.fromEntries(tokens.map((token) => [token.id, publicWord({
-        ...wordCard(token, chapter.language.isOT, (code) => db.morphExpansion(code)),
+        ...wordCard(token, chapter.language.isOT, (code) => db.morphExpansion(code), db.nextMorph(token)),
         ...(token.id.endsWith('v') ? { variant: true as const } : {}),
         ...(token.qere ? { qere: true as const } : {}), ...(token.ketiv ? { ketiv: token.ketiv } : {}),
       })]));

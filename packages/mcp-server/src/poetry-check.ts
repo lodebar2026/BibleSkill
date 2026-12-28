@@ -17,6 +17,7 @@ import {
   parseColonId,
   parseMemberRange,
   parseScriptureRange,
+  inTokenRanges,
   parseTokenRange,
   segmentsText,
   type ClauseEntity,
@@ -401,9 +402,8 @@ export function renderedZh(texts: ClauseText[], verses: Map<number, Token[]>): M
   const map = new Map<string, string>();
   for (const text of texts) {
     for (const rendering of text.renderings) {
-      const [first, last] = parseTokenRange(rendering.tokens);
       for (const token of verses.get(text.bcv) ?? []) {
-        if (token.id >= first && token.id <= last && !map.has(token.id)) {
+        if (inTokenRanges(rendering.tokens, token.id) && !map.has(token.id)) {
           map.set(token.id, rendering.zh);
         }
       }

@@ -14,6 +14,7 @@ import { optionalBoolean, optionalString, resolveArray, resolveRange } from './a
 import { connectExt, workdirServer, type ExtClient } from './ext-client.js';
 import { briefingText } from './briefing-text.js';
 import { briefingGlosses, fullArticle, lexiconDefinition, ruleResources, type BriefingGlosses } from './ext-lexicon.js';
+import { lexiconEvidence, type PrepEvidenceLookup } from './verb-preps.js';
 import { applyOutline, buildOutlineBriefing, submitOutline } from './outline.js';
 import { senseExcerpt, senseText } from './citation-sense.js';
 import { buildComparisonBriefing, comparisonReport, setComparisonStatus, submitComparison } from './compare.js';
@@ -56,7 +57,7 @@ function getDeps(): Deps {
  * 每个词取简义，再按词类（lexicon.briefingBy，没有对上的照 briefing）取几部词典的整篇词条，找出列了本节出处的义项（citation-sense.ts）。
  * 简义按 Macula 词 id、词条按「词典 + Strong + 原形」缓存；出错的不缓存（扩展修好后下一次就能取到）。出错时 briefing 停下（见 service.ts）。
  */
-function extLexiconLookup(config: RuntimeConfig, db: BibleDb): { extLexicon?: ExtLexiconLookup; extDefinition?: ExtDefinitionLookup } {
+function extLexiconLookup(config: RuntimeConfig, db: BibleDb): { extLexicon?: ExtLexiconLookup; extDefinition?: ExtDefinitionLookup; prepEvidence?: PrepEvidenceLookup } {
   const lexicon = config.lexicon;
   const server = lexicon?.briefing?.length ? workdirServer(config.workdir, lexicon.server) : undefined;
   if (!lexicon || !server) return {};
@@ -110,7 +111,7 @@ function extLexiconLookup(config: RuntimeConfig, db: BibleDb): { extLexicon?: Ex
     }
     return { glosses: glosses.glosses, ...(Object.keys(sense).length > 0 ? { sense } : {}) };
   };
-  return { extLexicon, extDefinition };
+  return { extLexicon, extDefinition, prepEvidence: lexiconEvidence(db, lexicon, connect) };
 }
 
 /**

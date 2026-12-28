@@ -78,7 +78,8 @@ export function parseTokenRange(range: string): [string, string] {
 
 /**
  * 可分几段的词范围（`a-b,c`）→ 各段 [首, 末]，按词序。用于 verbRange：两个 wayyiqtol 共用后置主语合成一句时
- * （创 30:7 וַתַּהַר עוֹד וַתֵּלֶד בִּלְהָה），谓语是两个动词，中间隔着别的词。
+ * （创 30:7 וַתַּהַר עוֹד וַתֵּלֶד בִּלְהָה），谓语是两个动词，中间隔着别的词；也用于 rendering 的 tokens：
+ * 动词与它带的介词合译成一个词、中间隔着别的词（徒 3:26 ἀποστρέφειν ἕκαστον ἀπό「转离」）。
  */
 export function parseTokenRanges(range: string): Array<[string, string]> {
   return range.split(',').map((part) => parseTokenRange(part.trim())).sort((a, b) => a[0].localeCompare(b[0]));
@@ -87,4 +88,25 @@ export function parseTokenRanges(range: string): Array<[string, string]> {
 /** 词是否落在（可分段的）范围内。 */
 export function inTokenRanges(range: string | null, id: string): boolean {
   return range ? parseTokenRanges(range).some(([first, last]) => id >= first && id <= last) : false;
+}
+
+/** 几个（可分段的）范围合成一个：去掉重复与被包含的段，按词序用逗号连起来；相邻的段不合并（不知道中间有没有别的词）。 */
+export function joinTokenRanges(ranges: string[]): string {
+  const segments = ranges.flatMap(parseTokenRanges).sort((a, b) => a[0].localeCompare(b[0]) || b[1].localeCompare(a[1]));
+  const kept: Array<[string, string]> = [];
+  for (const [first, last] of segments) {
+    const previous = kept.at(-1);
+    if (previous && first <= previous[1]) {
+      if (last > previous[1]) previous[1] = last;
+    } else {
+      kept.push([first, last]);
+    }
+  }
+  return kept.map(([first, last]) => (first === last ? first : `${first}-${last}`)).join(',');
+}
+
+/** 两个（可分段的）范围有没有共同的词：逐段比，段与段之间隔着的词不算。 */
+export function tokenRangesOverlap(a: string, b: string): boolean {
+  const others = parseTokenRanges(b);
+  return parseTokenRanges(a).some(([first, last]) => others.some(([from, to]) => first <= to && from <= last));
 }

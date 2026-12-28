@@ -65,7 +65,8 @@ export function wordEl(clause: Clause, chip: Pick<Clause['chips'][number], 'word
   const samePhrase = (other: typeof word | undefined) => !!word.phrase && other?.phrase === word.phrase && other.rendering === word.rendering;
   const more = samePhrase(prev);
   const phrase = more || samePhrase(words[chip.wordIds[index + 1]]) ? ` zp${more ? '' : ' first'}${samePhrase(words[chip.wordIds[index + 1]]) ? '' : ' last'}` : '';
-  const noted = !!word.renderingNote && !more;
+  // 与隔开的实词合译的介词（phraseRest）：译法与译注标在那个词下，这里只写「…」
+  const noted = !!word.renderingNote && !more && !word.phraseRest;
   w.className = `w${targets.has(id) ? ' target' : ''}${joined && !bound ? ' join' : ''}${emph ? ' emph' : ''}${bound ? ' bound' : ''}${noted ? ' noted' : ''}${phrase}`;
   w.dataset.id = id;
   for (const key of ['gcase', 'tense', 'mood'] as const) {
@@ -81,7 +82,7 @@ export function wordEl(clause: Clause, chip: Pick<Clause['chips'][number], 'word
   const tail = punct(word.after);
   // 原文一行（.gl）：词本身（.g，着色、分词外框、加亮都只画在它上面）后接语态 / 词干角标、标点、读写型标记，角标不进框
   w.innerHTML = `<span class="gl"><span class="g o${word.qere ? ' qr' : ''}">${esc(lead + word.text)}</span>${word.voice ? `<sup class="vc ${word.voice}">${VOICE_MARK[word.voice]}</sup>` : ''}${stemMark(word.stem)}${tail ? `<span class="o">${tailHtml(tail)}</span>` : ''}${qereMarks(word)}</span>`
-    + `<span class="m">${esc(word.morph)}</span><span class="z"${noted || word.rendering === '∅' ? ` title="${esc([word.rendering === '∅' ? '∅ = 这个词有意不译出' : '', word.renderingNote ? `译注：${word.renderingNote}` : ''].filter(Boolean).join('\n'))}"` : ''}>${more ? '' : esc(word.rendering ?? '')}</span><span class="e">${esc(word.glossEn)}</span>`;
+    + `<span class="m">${esc(word.morph)}</span><span class="z"${noted || word.rendering === '∅' ? ` title="${esc([word.rendering === '∅' ? '∅ = 这个词有意不译出' : '', word.renderingNote ? `译注：${word.renderingNote}` : ''].filter(Boolean).join('\n'))}"` : ''}>${more ? '' : word.phraseRest ? '…' : esc(word.rendering ?? '')}</span><span class="e">${esc(word.glossEn)}</span>`;
   if (chip.pauses) {
     w.dataset.pause = String(chip.pauses[chip.wordIds.indexOf(id)]);
   }

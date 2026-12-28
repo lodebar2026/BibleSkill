@@ -71,3 +71,9 @@ test('补交：重新分析后子句变少，已存里多出来的旧句子不�
   assert.deepEqual(dropRemoved(items, [city], new Set([city.clauseId, fire.clauseId])), items);
   assert.deepEqual(dropRemoved([fire], [fire], new Set()), [fire]);
 });
+
+test('补交：动词改成「动词,介词」时取代原来只写动词的那条，说明照旧', () => {
+  const { items } = mergeDrafts([{ clauseId: '28008014c', fix: [{ tokens: 'o1,o3', zh: '增多' }] }],
+    drafts({ ...city, renderings: [{ tokens: 'o1', zh: '增多', log: '理由' }, city.renderings[1]] } as typeof city), all);
+  assert.deepEqual((items[0] as typeof city).renderings, [{ tokens: 'o1,o3', zh: '增多', log: '理由' }, city.renderings[1]]);
+});

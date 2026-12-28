@@ -36,6 +36,7 @@ export type LexicalUse = {
 
 /** 一行里各词的词义字、语法字。 */
 function usesOfRow(rowKey: string, cells: WordCell[], plain: string[], words: Token[], inferred: Set<string>): LexicalUse[] {
+  const contentIds = new Set(words.filter((token) => isContentWord(token.morph, token.strong)).map((token) => token.id));
   return words.map((token) => {
     let lexical = '';
     let lastIn = -2;
@@ -47,7 +48,8 @@ function usesOfRow(rowKey: string, cells: WordCell[], plain: string[], words: To
         if (lexical && lastIn !== offset - 1) lexical += '…';
         lexical += plain[offset];
         lastIn = offset;
-        if (ids.length > 1) phrase = true;
+        // 动词与它带的介词合译（ἴσχυσεν κατ᾽「胜过」）：字算动词的译法，介词算合译；几个实词合译的都算合译
+        if (ids.length > 1 && !(contentIds.has(token.id) && ids.every((id) => id === token.id || !contentIds.has(id)))) phrase = true;
       }
       if (cell.g && cell.g.split(' ').includes(token.id)) {
         const kind = cell.k || '语法';

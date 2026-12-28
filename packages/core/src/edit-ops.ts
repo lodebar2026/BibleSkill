@@ -5,7 +5,7 @@
  * 存盘仍走 MCP 提交的同一套校验（mcp-server 的 editClauseAnalysis / submitTranslation）。
  */
 import { clauseOfWord, containerOf, embeds } from './clause-words.js';
-import { parseTokenRanges } from './ids.js';
+import { parseTokenRanges, tokenRangesOverlap } from './ids.js';
 import type { ClauseLogic } from './schemas.js';
 import type { ClauseEntity, ClauseText, Rendering } from './schemas.js';
 import { ADDED_STYLE, attachNotes, clauseBrief, clauseLog, clauseNote, markupToSegments, parseFormatted, plainText, suppliedNotes, type ClauseNotes, type Segment } from './segments.js';
@@ -477,10 +477,6 @@ export function textRowOfWord(texts: ClauseText[], entities: ClauseEntity[], wor
   return null;
 }
 
-function overlaps(a: string, b: string): boolean {
-  return rangeStart(a) <= rangeEnd(b) && rangeStart(b) <= rangeEnd(a);
-}
-
 function updateRow(texts: ClauseText[], key: string, update: (row: ClauseText) => Rendering[]): ClauseText[] {
   const row = texts.find((item) => `${item.bcv}${item.sub}` === key);
   if (!row || row.translationSpan === 0) {
@@ -499,7 +495,7 @@ export function setRendering(texts: ClauseText[], key: string, rendering: Render
     if (same?.note && rendering.note === undefined) next.note = same.note;
     if (same?.log && rendering.log === undefined) next.log = same.log;
     if (same?.brief && rendering.brief === undefined) next.brief = same.brief;
-    return [...row.renderings.filter((item) => !overlaps(item.tokens, rendering.tokens)), next]
+    return [...row.renderings.filter((item) => !tokenRangesOverlap(item.tokens, rendering.tokens)), next]
       .sort((a, b) => rangeStart(a.tokens).localeCompare(rangeStart(b.tokens)));
   });
 }

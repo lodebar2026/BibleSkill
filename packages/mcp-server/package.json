@@ -26,6 +26,10 @@
       "types": "./dist/ext-lexicon.d.ts",
       "import": "./dist/ext-lexicon.js"
     },
+    "./verb-preps": {
+      "types": "./dist/verb-preps.d.ts",
+      "import": "./dist/verb-preps.js"
+    },
     "./compare": {
       "types": "./dist/compare.d.ts",
       "import": "./dist/compare.js"

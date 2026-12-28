@@ -47,7 +47,15 @@ function applyFix(base: Item, item: Item): Item {
     const old = renderings[index];
     if (!old) {
       if (!change.zh) throw new Error(`${item.clauseId} 暂存的译文里没有 ${change.tokens} 这条 rendering：tokens 照原来的写法，或给出 zh 作为新的一条`);
-      renderings.push({ ...change, zh: change.zh });
+      // 动词改成「动词,介词」：原来只写动词、译法相同的那条由新的一条取代，说明照旧
+      const parts = change.tokens.split(',');
+      const narrower = parts.length > 1 ? renderings.findIndex((rendering) => parts.includes(rendering.tokens) && rendering.zh === change.zh) : -1;
+      if (narrower >= 0) {
+        const { at: _, ...kept } = renderings[narrower];
+        renderings[narrower] = { ...kept, ...change, zh: change.zh };
+      } else {
+        renderings.push({ ...change, zh: change.zh });
+      }
       continue;
     }
     // 给了新的 text 就以它为准；没给时把译文里的旧词换成新词

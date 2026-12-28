@@ -336,3 +336,8 @@ test('rowWords：合译可以延到下一节开头的子句（徒 15:17c–18a�
   assert.deepEqual([...rows.keys()], ['44015017c']);
   assert.deepEqual(rows.get('44015017c')!.map((word) => word.id), ['n44015017023', 'n44015017025', 'n44015018001']);
 });
+
+test('词级对照：动词与隔开的介词合译（tokens 用逗号分段），中间的词不算在内', () => {
+  const cover = wordCover({ renderings: [{ tokens: 'o1,o3', zh: '扑向' }, { tokens: 'o2', zh: '人' }] }, '人扑向他们', tokens);
+  assert.deepEqual(lex(cover), ['o2', 'o1 o3', 'o1 o3', '', '']);
+});

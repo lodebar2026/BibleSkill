@@ -226,13 +226,27 @@ test('span 不合法、实词缺 rendering、rendering 不在译文里都被拒'
   assert.match(absent.errors[0].messages.join(), /没有出现在译文里/);
 });
 
+test('tokens 用逗号分段：只连一个实词与隔开的虚词，每段都要在本句内', () => {
+  const run = (parts: string) => checkTranslations([
+    { clauseId: '1001001a', span: 1, text: '创造', renderings: [{ tokens: parts, zh: '创造' }] },
+    { clauseId: '1001001b', span: 1, text: '神大地', renderings: [{ tokens: id(3), zh: '神' }, { tokens: id(4), zh: '大地' }] },
+  ], clausesByVerse, verses).errors.map((error) => error.messages.join()).join();
+  assert.equal(run(`${id(1)},${id(2)}`), '');
+  assert.match(run(`${id(2)},${id(3)}`), /里的 .* 不在本句/);
+  const merged = checkTranslations([
+    { clauseId: '1001001a', span: 2, merge: 'reorder', text: '神创造了大地', renderings: [{ tokens: `${id(2)},${id(4)}`, zh: '创造' }, { tokens: id(3), zh: '神' }] },
+    { clauseId: '1001001b', span: 0, text: '' },
+  ], clausesByVerse, verses);
+  assert.match(merged.errors[0].messages.join(), /用逗号连了几个实词/);
+});
+
 test('格式错误附上出错字段的正确写法', () => {
   // 认得出是哪一句的只退这一节，认不出的整批退回
-  const bad = { span: 'καὶ', text: '神', renderings: [{ tokens: `${id(2)},${id(3)}`, zh: '神' }] };
+  const bad = { span: 'καὶ', text: '神', renderings: [{ tokens: `${id(2)} ${id(3)}`, zh: '神' }] };
   const { errors, accepted } = checkTranslations([{ clauseId: '1001001a', ...bad }], clausesByVerse, verses);
   assert.deepEqual(accepted, []);
   assert.deepEqual(errors.map((error) => error.bcv), [1001001]);
-  assert.match(errors[0].messages.join(), /span 是整数[\s\S]*不连续的几个词分成几条 rendering/);
+  assert.match(errors[0].messages.join(), /span 是整数[\s\S]*不连续的词分成几条 rendering/);
   assert.throws(() => checkTranslations([{ clauseId: '一', ...bad }], clausesByVerse, verses), /span 是整数/);
   assert.throws(() => checkClauseAnalysis([{ id: '1001001a', firstWordId: 1 }], verses, []), /firstWordId \/ lastWordId 是/);
 });

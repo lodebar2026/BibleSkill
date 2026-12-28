@@ -11,18 +11,19 @@ import { bookFromBcv } from '@bs/core';
  * 各卷在学术词典里常见的写法（按书卷号，1 创世记 … 66 启示录）：BDAG、HALOT、SBL 等的缩写与全名。
  * 数字开头的（1 Cor、1S）数字与字母之间可有可无空格。
  */
+// 希伯来圣经各卷还收了 CDCH 的写法（Nm、Jg、Ec、Mc……）
 const BOOK_ABBR: Record<number, string[]> = {
-  1: ['Gn', 'Gen', 'Genesis'], 2: ['Ex', 'Exod', 'Exodus'], 3: ['Lv', 'Lev', 'Leviticus'], 4: ['Nu', 'Num', 'Numbers'],
-  5: ['Dt', 'Deut', 'Deuteronomy'], 6: ['Jos', 'Josh', 'Joshua'], 7: ['Ju', 'Jdg', 'Judg', 'Judges'], 8: ['Ru', 'Ruth'],
+  1: ['Gn', 'Gen', 'Genesis'], 2: ['Ex', 'Exod', 'Exodus'], 3: ['Lv', 'Lev', 'Leviticus'], 4: ['Nu', 'Nm', 'Num', 'Numbers'],
+  5: ['Dt', 'Deut', 'Deuteronomy'], 6: ['Jos', 'Josh', 'Joshua'], 7: ['Ju', 'Jg', 'Jdg', 'Judg', 'Judges'], 8: ['Ru', 'Ruth'],
   9: ['1S', '1 Sam', '1 Km', '1 Kgdms', '1 Samuel'], 10: ['2S', '2 Sam', '2 Km', '2 Kgdms', '2 Samuel'],
   11: ['1K', '1 Kgs', '3 Km', '3 Kgdms', '1 Kings'], 12: ['2K', '2 Kgs', '4 Km', '4 Kgdms', '2 Kings'],
   13: ['1C', '1 Ch', '1 Chr', '1 Chronicles'], 14: ['2C', '2 Ch', '2 Chr', '2 Chronicles'], 15: ['Ezr', 'Ezra', '2 Esdr'],
-  16: ['Neh', 'Nehemiah'], 17: ['Est', 'Esth', 'Esther'], 18: ['Jb', 'Job'], 19: ['Ps', 'Pss', 'Psalm', 'Psalms'],
-  20: ['Pr', 'Prov', 'Proverbs'], 21: ['Qoh', 'Eccl', 'Ecclesiastes'], 22: ['Ct', 'Cant', 'SSol', 'Song'], 23: ['Is', 'Isa', 'Isaiah'],
-  24: ['Jr', 'Jer', 'Jeremiah'], 25: ['Lam', 'Lamentations'], 26: ['Ezk', 'Ezek', 'Ezekiel'], 27: ['Da', 'Dan', 'Daniel'],
+  16: ['Neh', 'Ne', 'Nehemiah'], 17: ['Est', 'Esth', 'Esther'], 18: ['Jb', 'Job'], 19: ['Ps', 'Pss', 'Psalm', 'Psalms'],
+  20: ['Pr', 'Prov', 'Proverbs'], 21: ['Qoh', 'Ec', 'Eccl', 'Ecclesiastes'], 22: ['Ct', 'Ca', 'Cant', 'SSol', 'Song'], 23: ['Is', 'Isa', 'Isaiah'],
+  24: ['Jr', 'Jer', 'Jeremiah'], 25: ['Lam', 'Lm', 'Lamentations'], 26: ['Ezk', 'Ezek', 'Ezekiel'], 27: ['Da', 'Dn', 'Dan', 'Daniel'],
   28: ['Ho', 'Hos', 'Hosea'], 29: ['Jl', 'Joel'], 30: ['Am', 'Amos'], 31: ['Ob', 'Obad', 'Obadiah'], 32: ['Jon', 'Jonah'],
-  33: ['Mi', 'Mic', 'Micah'], 34: ['Na', 'Nah', 'Nahum'], 35: ['Hab', 'Habakkuk'], 36: ['Zeph', 'Zep', 'Zephaniah'],
-  37: ['Hg', 'Hag', 'Haggai'], 38: ['Zech', 'Zch', 'Zechariah'], 39: ['Mal', 'Malachi'],
+  33: ['Mi', 'Mc', 'Mic', 'Micah'], 34: ['Na', 'Nah', 'Nahum'], 35: ['Hab', 'Hb', 'Habakkuk'], 36: ['Zeph', 'Zp', 'Zep', 'Zephaniah'],
+  37: ['Hg', 'Hag', 'Haggai'], 38: ['Zech', 'Zc', 'Zch', 'Zechariah'], 39: ['Mal', 'Ml', 'Malachi'],
   40: ['Mt', 'Matt', 'Matthew'], 41: ['Mk', 'Mark'], 42: ['Lk', 'Luke'], 43: ['J', 'Jn', 'John'], 44: ['Ac', 'Acts'],
   45: ['Ro', 'Rom', 'Romans'], 46: ['1 Cor', '1 Corinthians'], 47: ['2 Cor', '2 Corinthians'], 48: ['Gal', 'Galatians'],
   49: ['Eph', 'Ephesians'], 50: ['Phil', 'Philippians'], 51: ['Col', 'Colossians'], 52: ['1 Th', '1 Thess', '1 Thessalonians'],

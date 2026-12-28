@@ -68,3 +68,11 @@ test('译文侧：按偏移或唯一出现处定位；重合的对照跟着改�
     { text: '她', styleName: 'added', note: '补主语' }, { text: '说' },
   ]);
 });
+
+test('原文侧：改译动词 + 隔开的介词时，对照仍是分段的；中间的词不受牵连', () => {
+  const split = row([{ text: '人扑向他们' }], [{ tokens: `${w(2)},${w(5)}`, zh: '扑向' }, { tokens: w(3), zh: '人' }]);
+  assert.equal(locateWords(split, [w(3)]).tokens, w(3));
+  const verb = locateWords(split, [w(2)]);
+  assert.deepEqual([verb.from, verb.tokens], ['扑向', `${w(2)},${w(5)}`]);
+  assert.equal(reviseRow(split, verb, '扑到').renderings.find((item) => item.zh === '扑到')!.tokens, `${w(2)},${w(5)}`);
+});

@@ -8,12 +8,13 @@
  * 两侧都只在一个分段内换字：跨了补词与普通段的边界时报错。其余对照在改动之前的位置不变、之后的顺移，压在改动上的去掉 at，存盘时重新定位。
  */
 import { partRanges, renderingParts, resolveAlignment } from './align.js';
+import { joinTokenRanges, parseTokenRanges, tokenRangesOverlap } from './ids.js';
 import { parseFormatted, plainText, type Segment } from './segments.js';
 import type { ClauseText, Rendering } from './schemas.js';
 
 const NOT_TRANSLATED = '∅';
-const first = (range: string) => range.split('-')[0];
-const last = (range: string) => range.split('-')[1] ?? range;
+const first = (range: string) => parseTokenRanges(range)[0][0];
+const last = (range: string) => parseTokenRanges(range).at(-1)![1];
 const keyOf = (row: ClauseText) => `${row.bcv}${row.sub}`;
 
 /** 要换掉的一段：本行纯文本里 [at, at + from.length)。tokens 有值时是原文侧，换完写成这一条对照。 */
@@ -23,7 +24,8 @@ export type Revision = { key: string; at: number; from: string; tokens?: string;
 export function locateWords(row: ClauseText, wordIds: string[]): Revision {
   const ids = [...wordIds].sort();
   const [lo, hi] = [ids[0], ids.at(-1)!];
-  const covered = row.renderings.filter((item) => first(item.tokens) <= hi && lo <= last(item.tokens));
+  const covered = row.renderings.filter((item) => (item.tokens.includes(',')
+    ? ids.some((id) => tokenRangesOverlap(item.tokens, id)) : first(item.tokens) <= hi && lo <= last(item.tokens)));
   if (covered.length === 0) {
     throw new Error('这个词没有用词对照：请选中译文里对应的字来改');
   }
@@ -44,7 +46,9 @@ export function locateWords(row: ClauseText, wordIds: string[]): Revision {
   const at = spans[0].at;
   const end = Math.max(...spans.map((span) => span.end));
   const tokenIds = [...covered.flatMap((item) => [first(item.tokens), last(item.tokens)]), ...ids].sort();
-  const tokens = tokenIds[0] === tokenIds.at(-1) ? tokenIds[0] : `${tokenIds[0]}-${tokenIds.at(-1)}`;
+  // 有分段的对照（动词 + 隔开的介词）时逐段合并，不把中间的词包进来
+  const tokens = covered.some((item) => item.tokens.includes(',')) ? joinTokenRanges([...covered.map((item) => item.tokens), ...ids])
+    : tokenIds[0] === tokenIds.at(-1) ? tokenIds[0] : `${tokenIds[0]}-${tokenIds.at(-1)}`;
   return { key: keyOf(row), at, from: plain.slice(at, end), tokens, covered };
 }
 

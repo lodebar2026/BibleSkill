@@ -12,7 +12,8 @@ import { cellFields, coverCuts, orderTexts, rowWords, wordCover, type WordCell }
 import { briefPlaces } from './brief.js';
 import { alignmentCells, ensureAlignment } from './alignment-store.js';
 import { type BibleDb, type SyntaxNode, type Token, type TokenSyntax, type VerseLine } from './db.js';
-import { parseTokenRange, parseTokenRanges } from './ids.js';
+import { isContentWord } from './content-word.js';
+import { inTokenRanges, parseTokenRange, parseTokenRanges } from './ids.js';
 import { chapterFromBcv, parseClauseId, toBcv, type ScriptureRange } from './ref.js';
 import { LOGIC_LABELS } from './logic.js';
 import { morphZh } from './morph-zh.js';
@@ -47,6 +48,8 @@ export type DiagramWord = {
   rendering: string | null;
   /** 几个词合译成一个译法时（הֵיכַל קָדְשֶׁךָ「圣殿」），这一段的首词 id；同一段的词相同，译法只显示一次。 */
   phrase?: string;
+  /** 与隔开的实词合译（动词带的介词：徒 3:26 ἀποστρέφειν … ἀπό「转离」）：译法写在那个词下面，这里只写「…」。 */
+  phraseRest?: true;
   /** 译法的说明（rendering 的 note）；没有时不给。 */
   renderingNote?: string;
   /** 新约：这个词是异文，不在正文里（语法例句照这种读法引用时才有）。 */
@@ -355,14 +358,14 @@ function transitionalHayah(rendering: { tokens: string; zh: string }, tokenById:
   if (rendering.zh !== '∅') {
     return false;
   }
-  const [first, last] = parseTokenRange(rendering.tokens);
+  const [first, last] = parseTokenRanges(rendering.tokens)[0];
   const token = tokenById.get(first);
   return first === last && token !== undefined && /^H1961/.test(token.strong) && /^HVq[wq]3ms/.test(token.morph);
 }
 
 /** 带说明的译法的归类键：首词的 Strong 号 + 译法。 */
 export function noteKey(rendering: { tokens: string; zh: string }, tokenById: Map<string, Pick<Token, 'strong'>>): string | null {
-  const strong = tokenById.get(parseTokenRange(rendering.tokens)[0])?.strong;
+  const strong = tokenById.get(parseTokenRanges(rendering.tokens)[0][0])?.strong;
   return strong ? `${strong}|${rendering.zh}` : null;
 }
 
@@ -392,11 +395,10 @@ function readerNote(text: ClauseText, segments: Segment[]): string {
  * 页首段落的译文：在 diagramText 之外把译注标上去。有说明的译法按 at 定位，落在对应文字上（wordNote，跨补词段时分开标）；
  * 整句的说明与定位不到的译法说明（译作 ∅、at 缺失或与 zh 对不上）合成一个注标，放在这个子句译文的末尾。
  */
-/** 一个 rendering 所译的原文：范围内各词按原文连写（语素、maqqef 相连处不加空格）。 */
+/** 一个 rendering 所译的原文：范围内各词按原文连写（语素、maqqef 相连处不加空格），隔开的几段用「…」连接。 */
 function surfaceOf(range: string, tokens: Token[]): string {
-  const [first, last] = parseTokenRange(range);
-  return tokens.filter((token) => token.id >= first && token.id <= last)
-    .map((token, index, list) => token.surface + (index < list.length - 1 ? token.after : '')).join('').trim();
+  return parseTokenRanges(range).map(([first, last]) => tokens.filter((token) => token.id >= first && token.id <= last)
+    .map((token, index, list) => token.surface + (index < list.length - 1 ? token.after : '')).join('').trim()).filter(Boolean).join(' … ');
 }
 
 function annotatedText(text: ClauseText, tokens: Token[], cover: WordCell[], routine: (rendering: RenderingLike) => boolean): DiagramText {
@@ -1168,19 +1170,25 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
   const renderings = new Map<string, string>();
   const renderingNotes = new Map<string, string>();
   const phrases = new Map<string, string>();
+  const phraseRests = new Set<string>();
   const append = (map: Map<string, string>, id: string, value: string) => map.set(id, map.has(id) ? `${map.get(id)}；${value}` : value);
   for (const text of input.texts) {
     for (const rendering of text.renderings) {
-      const [first, last] = parseTokenRange(rendering.tokens);
-      for (const token of tokens) {
-        if (token.id >= first && token.id <= last) {
-          append(renderings, token.id, rendering.zh);
-          if (first !== last) {
-            phrases.set(token.id, first);
-          }
-          if (rendering.note && !routine(rendering)) {
-            append(renderingNotes, token.id, rendering.note);
-          }
+      const segments = parseTokenRanges(rendering.tokens);
+      const covered = tokens.filter((token) => inTokenRanges(rendering.tokens, token.id));
+      // 分段的（动词 + 隔开的介词）：译法只写在实词那一段下面，别的段记 phraseRest，图上写「…」
+      const mainWord = segments.length > 1 ? covered.find((token) => isContentWord(token.morph, token.strong)) ?? covered[0] : undefined;
+      const main = mainWord && segments.find(([first, last]) => mainWord.id >= first && mainWord.id <= last);
+      for (const token of covered) {
+        append(renderings, token.id, rendering.zh);
+        if (segments.length > 1 || segments[0][0] !== segments[0][1]) {
+          phrases.set(token.id, segments[0][0]);
+        }
+        if (main && (token.id < main[0] || token.id > main[1])) {
+          phraseRests.add(token.id);
+        }
+        if (rendering.note && !routine(rendering)) {
+          append(renderingNotes, token.id, rendering.note);
         }
       }
     }
@@ -1193,6 +1201,7 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     words[token.id] = {
       ...wordCard(token, isOT, input.morphExpansion, next?.bcv === token.bcv ? next.morph : null), rendering: renderings.get(token.id) ?? null,
       ...(phrases.has(token.id) ? { phrase: phrases.get(token.id)! } : {}),
+      ...(phraseRests.has(token.id) ? { phraseRest: true as const } : {}),
       ...(token.qere ? { qere: qereEnd ? 'end' as const : true as const } : {}), ...(token.ketiv ? { ketiv: token.ketiv } : {}),
       ...(renderingNotes.has(token.id) ? { renderingNote: renderingNotes.get(token.id)! } : {}),
     };
@@ -1530,7 +1539,6 @@ export function buildDiagram(input: DiagramInput): Omit<DiagramData, 'lexicon'> 
     }
     for (const rendering of text?.renderings ?? []) {
       if (rendering.note) {
-        const [first, last] = parseTokenRange(rendering.tokens);
         const surface = surfaceOf(rendering.tokens, tokens);
         records.push({ tag: routine(rendering) ? '用词（常规）' : '用词', text: `${surface}${renderedAs(rendering.zh)}：${rendering.note}` });
       }

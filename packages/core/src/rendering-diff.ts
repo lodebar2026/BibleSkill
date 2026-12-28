@@ -6,6 +6,7 @@
  * - 参照一方只有连词、小品词、标点、补词（pos=conj，semantic 为 grammar_* / punct / addition），或没有对齐。
  * 近义词要看语境，留给模型判断，不在这里去。
  */
+import { inTokenRanges } from './ids.js';
 import type { Rendering } from './schemas.js';
 import type { ReferenceWord } from './reference-project.js';
 
@@ -41,8 +42,7 @@ export function lexicalWord(word: ReferenceWord): boolean {
 }
 
 function inRange(id: string, tokens: string): boolean {
-  const [first, last = first] = tokens.split('-');
-  return id >= first && id <= last;
+  return inTokenRanges(tokens, id);
 }
 
 export function diffRenderings(

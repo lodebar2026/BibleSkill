@@ -72,7 +72,7 @@ const nullableClauseId = z.preprocess((value) => (isNullish(value) ? null : cano
 const FORMAT_HINTS: Record<string, string> = {
   span: 'span 是整数，不是原文：不合并为 1；合并 N 个连续子句时首句写 N，其后各句写 0、text 为 ""（只有下一节开头没有谓词的子句可以并进本节末句，两节一起提交）',
   merge: 'merge 是合并理由（只写在 span>1 的首句上）：reorder（中文调换了语序）、constituent（断开会切在一个成分中间，note 写明切在哪两个成分之间）',
-  tokens: 'tokens 是一个字符串：单个词 id（如 o010010010012、n40001001001）或连续范围「首id-末id」；不连续的几个词分成几条 rendering，不要用逗号或数组',
+  tokens: 'tokens 是一个字符串：单个词 id（如 o010010010012、n40001001001）或连续范围「首id-末id」；动词与它带的介词合译成一个中文词、中间隔着别的词时用逗号连接（「动词id,介词id」）；别的不连续的词分成几条 rendering，不要用数组',
   zh: 'zh 是这个（些）词在本行译文里的中文，必须原样出现在去掉 [ ] 的 text 中；被别的词隔开时用「…」连接各段（παθεῖν 在「受多少苦」里写「受…苦」）',
   kind: `kind 只能是 ${DISPUTE_KINDS.join('、')}`,
   firstWordId: 'firstWordId / lastWordId 是 briefing 里的词 id 字符串，如 o010010010011',
@@ -956,6 +956,15 @@ export function checkTranslations(
         const hit = tokensOfRendering(rendering, span);
         if (hit.length === 0) {
           fail(bcv, clause.id, `rendering ${rendering.tokens} 不在本句（含合并句）范围内`);
+        } else if (rendering.tokens.includes(',')) {
+          // 分段只给「动词 + 隔开的介词」这类：每段都要在本句里，实词最多一个
+          const outside = rendering.tokens.split(',').filter((part) => tokensOfRendering({ tokens: part }, span).length === 0);
+          if (outside.length > 0) {
+            fail(bcv, clause.id, `rendering ${rendering.tokens} 里的 ${outside.join('、')} 不在本句（含合并句）范围内`);
+          }
+          if (hit.filter((token) => isContentWord(token.morph, token.strong)).length > 1) {
+            fail(bcv, clause.id, `rendering ${rendering.tokens} 用逗号连了几个实词：逗号只用来连一个实词与隔开的虚词（动词 + 它带的介词），实词各写一条`);
+          }
         }
         if (rendering.zh === NOT_TRANSLATED) {
           if (!renderingReason(rendering)) {

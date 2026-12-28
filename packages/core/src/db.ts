@@ -241,6 +241,50 @@ export class BibleDb {
     return result;
   }
 
+  /**
+   * 范围内动词带的介词：[动词词 id, 介词词 id]，新旧约都认；旧约并列的介词短语各算一个，介词后接不定式的不算。与 clauseFrames 同一套认法（介词短语直属动词所在的子句），
+   * 从介词往上找，中间隔着别的词也认得出（徒 3:26 ἀποστρέφειν ἕκαστον ἀπό）。Macula 不分补语与状语，时间、处所的也在内。
+   */
+  verbPrepositions(startBcv: number, endBcv: number): Array<{ verb: string; prep: string }> {
+    const words = this.db.prepare(`select t.id, t.morph, ts.role, ts.node_id as nodeId from token t join token_syntax ts on ts.token_id = t.id
+      where t.bcv between ? and ? and (t.morph = 'PREP' or t.morph glob '[HA]R*' or ((t.morph like 'V-%' or t.morph glob '[HA]V*') and ts.role = 'v')) order by t.id`)
+      .all(startBcv, endBcv) as Array<{ id: string; morph: string; nodeId: number }>;
+    const nodeOf = this.db.prepare('select parent_id as parentId, class as cls, rule from syntax_node where id = ?');
+    const isPrep = (morph: string) => morph === 'PREP' || /^[HA]R/.test(morph);
+    const verbs = new Map<number, string[]>();
+    for (const word of words.filter((item) => !isPrep(item.morph))) {
+      let id: number | null = word.nodeId;
+      while (id !== null) {
+        const node = nodeOf.get(id) as { parentId: number | null; cls: string | null } | undefined;
+        if (!node) break;
+        if (node.cls === 'cl') {
+          verbs.set(id, [...(verbs.get(id) ?? []), word.id]);
+          break;
+        }
+        id = node.parentId;
+      }
+    }
+    const taken = new Set<number>();
+    const pairs: Array<{ verb: string; prep: string }> = [];
+    for (const word of words.filter((item) => isPrep(item.morph))) {
+      const node = nodeOf.get(word.nodeId) as { parentId: number | null; cls: string | null; rule: string | null } | undefined;
+      if (node?.cls !== 'pp' || node.parentId === null || taken.has(word.nodeId)) continue;
+      taken.add(word.nodeId);
+      let clause: number = node.parentId;
+      if (/^[HA]R/.test(word.morph)) {
+        // לְ + 不定式是另一个动词子句，不是搭配
+        if (node.rule === 'PrepCL') continue;
+        // 并列的介词短语（מֵאַרְצְךָ וּמִמּוֹלַדְתְּךָ）外面还套着一层 pp；套在另一个介词里的（מֵעַל）归外层那个介词
+        for (let outer = nodeOf.get(clause) as typeof node; outer?.cls === 'pp' && outer.parentId !== null && !outer.rule?.startsWith('Prep');) {
+          clause = outer.parentId;
+          outer = nodeOf.get(clause) as typeof node;
+        }
+      }
+      for (const verb of verbs.get(clause) ?? []) pairs.push({ verb, prep: word.id });
+    }
+    return pairs;
+  }
+
   seedsInRange(startBcv: number, endBcv: number): SeedClause[] {
     const rows = this.db
       .prepare(`select seed_id as seedId, bcv_first as bcvFirst, bcv_last as bcvLast, parent_seed_id as parentSeedId,
@@ -281,6 +325,11 @@ export class BibleDb {
   tokenOfMacula(maculaId: string): string | undefined {
     const row = this.db.prepare('select token_id as id from token_macula where macula_id = ? order by token_id limit 1').get(maculaId) as { id: string } | undefined;
     return row?.id;
+  }
+
+  /** 用这个 Strong 号（带后缀）的前几个词。 */
+  tokensOfStrong(strong: string, limit: number): string[] {
+    return (this.db.prepare('select id from token where strong = ? order by id limit ?').all(strong, limit) as Array<{ id: string }>).map((row) => row.id);
   }
 
   /** 用这个 Strong 号（带后缀）的第一个词；没有为 undefined。 */

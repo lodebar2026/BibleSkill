@@ -342,6 +342,17 @@ morph-overrides.json               词法覆盖 [{token, morph, note}]（pnpm mo
 
   词义统计里每个原文词的译法只取它的词义字，复数「们」、完成体「了」、属格「的」等语法带出的字不算（「他们」与「他」算同一译法）。实词按 senseKey 列一词多译，按 Strong 号（不带字母后缀，同名的不同人物、同一个词的不同义项译成同一个字不算）列多词一译；虚词、代词、代词词尾按 Strong 号另列（大多靠推断对上，只作参考）；语法字按来源统计译成了哪些字（复数：们 923、些 36……）；几个词合译成同一段中文的只计数。现有三卷的报告：已译的词 36,151 个，对上词义 77%（其中靠推断 9,885），没对上的多是不译的冠词、宾格标记、连词。
 
+动词带的介词，意思已并进动词译法的（徒 19:16 `ἴσχυσεν κατ᾽`「胜过」、`ἐφαλόμενος ὁ ἄνθρωπος ἐπ᾽`「扑向」），与动词写成一条 rendering：相邻的写区间 `首-末`，隔着别的词的写「动词id,介词id」，中间的词不算在内。逗号只连一个实词与隔开的虚词。结构图里译法写在动词下，介词下写「…」。已有译文里漏了关联的，用命令列候选：
+
+  ```bash
+  pnpm verb-preps 使徒行传 --workdir ~/圣经翻译     # 写 <书名>/动词介词待核-<书名>.md；不改译文
+  pnpm verb-preps 徒 19-20 --workdir ~/圣经翻译     # 只看这几章，直接打印，译完一章自查用
+  pnpm verb-preps 旧约 --workdir ~/圣经翻译         # 旧约已译各卷，每卷一份；另有「新约」「全部」
+  pnpm verb-preps 全部 --no-lexicon                 # 不查词典，都不分档
+  ```
+
+  清单列动词所在子句里、译文中没有着落的介词，按学术词典的词条分档：在本节写了这个搭配、列有搭配但没写在本节、没提（多半是时间、处所状语）。是否并入仍要看译文定。配置了学术词典时，`submit_translation` 写入后（`prepHint`）、`review_report` 审一卷以内时（`prepHints`）也会列出第一档，只提醒，不退回。
+
 ## 审校
 
 提交时的检查只在提交那一刻生效。之后术语表改了，或者重新做了子句分析，已写入的译文不会自动复查。`review_report` 会把已存的译文还原成提交格式，按当前数据重跑提交检查：
@@ -518,7 +529,7 @@ pnpm verify:passage            # 用真实 MCP client 在临时目录走一遍�
 | `packages/diagram` | 结构图页面：`src/assets/` 样式（限定在 `.bs-diagram` 里，构建时压平嵌套）与页面模板，`src/client/` 页面脚本（构建时用 esbuild 打包成一个 diagram.js；`mount.ts` 也以 `@bs/diagram/client` 供编辑器直接挂图；编辑器的 `apps/studio/web/dist/studio.js` 把它打包在里面，改了 `src/client/` 只重建本包时静态图变了、编辑器里还是旧的，要在仓库根目录 `pnpm build` 连编辑器一起重建，再重开编辑器） |
 | `packages/mcp-server` | MCP 工具与提交校验；编辑器的人工保存（`edit.ts`）、调扩展 MCP 工具（`ext-client.ts`） |
 | `packages/site` | 公开网站：生成、检查、本机预览、章级人工审核（`pnpm site`） |
-| `packages/viewer` | 命令行：生成结构图（`--diagram`）、导入修改历史、迁移译文分段、词级对照补生成与词义统计（`pnpm alignment`） |
+| `packages/viewer` | 命令行：生成结构图（`--diagram`）、导入修改历史、迁移译文分段、词级对照补生成与词义统计（`pnpm alignment`）、动词＋介词待关联清单（`pnpm verb-preps`） |
 | `apps/studio` | 结构图编辑器：`server/` Node 服务（接口、译读与对话的排队执行、会话与撤销、译本对照与词典的扩展调用），`web/` 前端（`src/panels/` 是右侧各页），`src-tauri/` macOS 外壳 |
 | `skills/`、`prompts/` | skill 与规则文档（安装时把 prompts 复制进各 skill 的 `references/`） |
 

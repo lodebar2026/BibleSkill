@@ -57,6 +57,7 @@ import {
 } from '@bs/core';
 import { chaptersBetween } from './args.js';
 import { ruleResources, type ExtLexiconEntry } from './ext-lexicon.js';
+import { chapterVerbPreps, prepHints, type PrepEvidenceLookup, type VerbPrepCandidate } from './verb-preps.js';
 import { phraseBriefing, phraseLabel, phraseVerses, phrasesWithWord } from './phrase-check.js';
 import {
   RenderingMemoryIndex,
@@ -117,17 +118,19 @@ export type Deps = {
   extLexicon?: ExtLexiconLookup; extDefinition?: ExtDefinitionLookup; reference?: ReferenceConfig; comparisonLookup?: ComparisonLookup;
   /** 扩展学术词典工具（ext.json 的 lexicon）：briefing 里告诉模型要查释义时怎么调、用哪一档。 */
   lexicon?: LexiconTool;
+  /** 「动词 + 介词」搭配的词典依据（server.ts 接上）：提交与审校时提示漏关联的介词；没有就不提示。 */
+  prepEvidence?: PrepEvidenceLookup;
   /** 退回的译文，等模型补交（draft.ts）。 */
   drafts: TranslationDrafts;
 };
 
 /** 工作目录 config.json 里声明的扩展工具与模型（resolveConfig 的结果），都可以没有。 */
-export type DepsOptions = Pick<Deps, 'criticalText' | 'lxx' | 'grammar' | 'models' | 'extLexicon' | 'extDefinition' | 'reference' | 'comparisonLookup' | 'lexicon'>;
+export type DepsOptions = Pick<Deps, 'criticalText' | 'lxx' | 'grammar' | 'models' | 'extLexicon' | 'extDefinition' | 'reference' | 'comparisonLookup' | 'lexicon' | 'prepEvidence'>;
 
 export function createDeps(db: BibleDb, store: WorkFileStore, options: DepsOptions = {}): Deps {
   db.setMorphOverrides(() => store.morphOverrides.current());
-  const { criticalText, lxx, grammar, models, extLexicon, extDefinition, reference, comparisonLookup, lexicon } = options;
-  return { db, store, memory: new RenderingMemoryIndex(store, db), criticalText, lxx, grammar, models, extLexicon, extDefinition, reference, comparisonLookup, lexicon, drafts: new Map() };
+  const { criticalText, lxx, grammar, models, extLexicon, extDefinition, reference, comparisonLookup, lexicon, prepEvidence } = options;
+  return { db, store, memory: new RenderingMemoryIndex(store, db), criticalText, lxx, grammar, models, extLexicon, extDefinition, reference, comparisonLookup, lexicon, prepEvidence, drafts: new Map() };
 }
 
 export function groupByVerse(tokens: Token[]): Map<number, Token[]> {
@@ -917,6 +920,21 @@ function storedDrafts(texts: ClauseText[]): TranslationDrafts {
   return drafts;
 }
 
+/** 几节里词典有依据、介词却没关联的动词；只作提示，查不成不影响提交与审校。 */
+async function unlinkedPreps(deps: Deps, book: { id: number; name: string }, chapters: number[], only: (bcv: number) => boolean): Promise<VerbPrepCandidate[]> {
+  if (!deps.prepEvidence) return [];
+  try {
+    const found: VerbPrepCandidate[] = [];
+    for (const chapter of chapters) {
+      found.push(...await chapterVerbPreps({ db: deps.db, store: deps.store, evidence: deps.prepEvidence }, book, chapter, only));
+    }
+    return found;
+  } catch (error) {
+    process.stderr.write(`动词＋介词的提示没有查成：${(error as Error).message}\n`);
+    return [];
+  }
+}
+
 export async function submitTranslation(deps: Deps, range: ScriptureRange, submitted: unknown[], options: SubmitOptions = {}) {
   // 编辑器的提交不碰模型的暂存
   const drafting = options.origin !== 'human';
@@ -1022,6 +1040,10 @@ export async function submitTranslation(deps: Deps, range: ScriptureRange, submi
   if (drafting) {
     keepDrafts(deps.drafts, raw, unwritten);
   }
+  const writtenBcvs = new Set(toWrite.map((text) => text.bcv));
+  const preps = drafting && writtenBcvs.size > 0
+    ? await unlinkedPreps(deps, { id: bookFromBcv(range.startBcv), name: range.bookName }, chapters, (bcv) => writtenBcvs.has(bcv))
+    : [];
   const glossaryResult = options.glossary?.length ? await submittedGlossary(deps, options.glossary, consistency.filter((item) => blocked.has(parseClauseId(item.clauseId).bcv)).flatMap((item) => item.issues)) : undefined;
   return {
     writtenVerses: written,
@@ -1030,6 +1052,7 @@ export async function submitTranslation(deps: Deps, range: ScriptureRange, submi
     consistency: consistency.length > 0 ? consistency : undefined,
     readingWarnings: structural.readingWarnings.length > 0 ? structural.readingWarnings : undefined,
     headingHint,
+    prepHint: prepHints(preps),
     glossary: glossaryResult,
     next: structural.errors.length + blocked.size > 0
       ? `未写入的节：${unwrittenLabel(structural.errors.map((error) => error.bcv), blocked)}。按 errors 修正；consistency 中的用词要么统一为既有/术语表译法，要么写 note 说明理由。`
@@ -1186,6 +1209,9 @@ export async function reviewReport(deps: Deps, target: { range?: ScriptureRange;
   const legacy: string[] = [];
   const poetryHints: string[] = [];
   const poetryStale: string[] = [];
+  // 整卷以上要查的词条太多，只在审一卷以内时给
+  const withPreps = range !== undefined || target.books?.size === 1;
+  const preps: VerbPrepCandidate[] = [];
   for (const { bookName, chapter } of chapters) {
     const keep = (bcv: number) => !range || inRange(bcv, range);
     const entities = (await deps.store.readClauseEntities(bookName, chapter)).filter((clause) => keep(parseClauseId(clause.id).bcv));
@@ -1214,6 +1240,9 @@ export async function reviewReport(deps: Deps, target: { range?: ScriptureRange;
       review.issues.push(...poetry.issues.filter((issue) => keep(issue.bcv)).map((issue) => ({ kind: 'poetry' as const, ...issue })));
       poetryHints.push(...poetry.hints.map((hint) => `${bookName} ${hint}`));
       poetryStale.push(...poetry.stale.map((message) => `${bookName} ${chapter} 章 ${message}`));
+    }
+    if (withPreps && texts.length > 0) {
+      preps.push(...await unlinkedPreps(deps, { id: bookFromBcv(startBcv), name: bookName }, [chapter], keep));
     }
     issues.push(...review.issues.map((issue) => ({ ...issue, bookName })));
     humanReview.push(...review.humanReview);
@@ -1256,6 +1285,7 @@ export async function reviewReport(deps: Deps, target: { range?: ScriptureRange;
         note: 'hints 只作提示（词对的译法），由用户决定；stale 是子句改过后失效的诗歌结构，要用 bible-analyze 重提这些节的 poetry',
       }
       : undefined,
+    prepHints: prepHints(preps),
     style: await styleBriefing(deps, 'translate'),
     next: retranslate.length > 0
       ? 'retranslate 中的范围按 bible-translate 流程整节重提（structure 里提示没有子句分析或子句对不上的，先 analyze）；humanReview 逐条列给用户复核'

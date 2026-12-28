@@ -9,7 +9,7 @@ import { segmentsMarkup } from './segments.js';
 
 const TokenId = z.string().refine(isTokenId, { message: '不是合法词 id' });
 const TokenRange = z.string().regex(/^[on]\d{11,12}(-[on]\d{11,12})?$/, '词范围应为 id 或 id-id');
-/** 可分几段的词范围，逗号隔开（谓语是隔开的两个动词时：创 30:7 וַתַּהַר עוֹד וַתֵּלֶד）。 */
+/** 可分几段的词范围，逗号隔开（谓语是隔开的两个动词时：创 30:7 וַתַּהַר עוֹד וַתֵּלֶד；动词与隔开的介词合译时）。 */
 const TokenRanges = z.string().regex(/^[on]\d{11,12}(-[on]\d{11,12})?(,[on]\d{11,12}(-[on]\d{11,12})?)*$/, '词范围应为 id、id-id，多段用逗号隔开');
 const ClauseKey = z.string().regex(/^\d{7,}[a-z]+$/, '子句 id 应为 bcv+sub，如 1001001a');
 /** 关联读法组：几个子句的可选读法要连起来才成立时，标同一个 R1、R2…（本章内唯一）。 */
@@ -85,8 +85,8 @@ export type TranslationSegment = z.infer<typeof TranslationSegmentSchema>;
 
 /** 原文词 → 中文译词的对照（词级对齐），用于用词统一检查、译法记忆与视图里的原文↔译文高亮。 */
 export const RenderingSchema = z.object({
-  /** 单个词 id 或 `首-末` 范围（短语整体译为一个中文词时）。 */
-  tokens: TokenRange,
+  /** 单个词 id、`首-末` 范围（短语整体译为一个中文词时），或隔开的几段 `a,b`（动词与它带的介词合译、中间隔着别的词时）。 */
+  tokens: TokenRanges,
   zh: z.string().min(1),
   /** 给读者看的说明：直译费解处的意思、字面、谐音、专名所指。（分出 log 以前的旧数据，两类都写在这里。） */
   note: z.string().optional(),

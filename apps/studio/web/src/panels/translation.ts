@@ -56,8 +56,11 @@ function render(): void {
   const supplied = suppliedNotes(segments);
   const words = new Map((state.data?.words ?? []).map((word) => [word.id, word.text]));
   const tokensText = (tokens: string) => {
-    const [first, last = first] = tokens.split('-');
-    return (state.data?.words ?? []).filter((word) => word.id >= first && word.id <= last).map((word) => word.text).join(' ') || words.get(first) || tokens;
+    // 隔开的几段（动词 + 它带的介词）用「…」连接
+    return tokens.split(',').map((part) => {
+      const [first, last = first] = part.split('-');
+      return (state.data?.words ?? []).filter((word) => word.id >= first && word.id <= last).map((word) => word.text).join(' ') || words.get(first) || part;
+    }).join(' … ');
   };
   const covered = verse.slice(verse.indexOf(row), verse.indexOf(row) + row.translationSpan).map((text) => clauseLabel(keyOf(text)));
   panel().innerHTML = `

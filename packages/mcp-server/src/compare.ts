@@ -167,7 +167,7 @@ export async function buildComparisonBriefing(deps: Deps, range: ScriptureRange,
       structure.push({ verse: verseLabel(diff.bcv), source: name, kind: diff.kind, clauses: diff.clauses, ours: diff.ours, theirs: diff.theirs });
     }
     for (const candidate of diffRenderings(texts.filter((text) => translated.includes(text.bcv)), data.words)) {
-      const first = tokenById.get(candidate.tokens.split('-')[0]);
+      const first = tokenById.get(candidate.tokens.split(/[-,]/)[0]);
       lexical.push([verseLabel(candidate.bcv), candidate.clauseId, candidate.tokens, first?.lemma ?? '', first?.glossEn ?? '', name, candidate.ours, candidate.theirs].join('\t'));
     }
     const covered = new Set(data.texts.map((text) => text.bcv));
@@ -304,9 +304,9 @@ export async function submitComparison(deps: Deps, range: ScriptureRange, rawIte
     if (!ours && !theirs) messages.push(`${label}：ours、theirs 至少写一个（漏译、增译的一边可以空）`);
     if (verdict === 'ours-wrong' && (!fix || !redo)) messages.push(`${label}：判本项目错（ours-wrong）要写 fix（怎么改）和 redo（translate 重译 / analyze 重做分析）`);
     if (tokens) {
-      const ids = tokens.split('-');
+      const ids = tokens.split(/[-,]/);
       const verseIds = new Set((verses.get(bcv) ?? []).map((token) => token.id));
-      if (ids.length > 2 || !ids.every((id) => verseIds.has(id))) messages.push(`${label}：tokens ${tokens} 不是 ${verseLabel(bcv)} 的词 id（或 id-id）`);
+      if (tokens.split(',').some((part) => part.split('-').length > 2) || !ids.every((id) => verseIds.has(id))) messages.push(`${label}：tokens ${tokens} 不是 ${verseLabel(bcv)} 的词 id（或 id-id，隔开的几段用逗号连）`);
     }
     if (kind === 'lexical' && ours && theirs && (trivialRenderingDiff(ours, theirs) || (CONNECTIVE_ONLY.test(ours) && CONNECTIVE_ONLY.test(theirs)))) {
       messages.push(`${label}：「${ours}」与「${theirs}」只差虚字、连词或互相包含，不算重要差异，删掉这条`);

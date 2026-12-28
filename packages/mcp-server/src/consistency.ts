@@ -14,7 +14,7 @@ import {
   isContentWord,
   listBooks,
   normalizeSenseKey,
-  parseTokenRange,
+  inTokenRanges,
   senseKey,
   renderingKey,
   renderingReason,
@@ -85,10 +85,9 @@ export function textUses(texts: Array<Pick<ClauseText, 'bcv' | 'sub' | 'renderin
   return uses;
 }
 
-/** rendering 覆盖的主干词（按 id 区间从给定有序词表里取）。 */
+/** rendering 覆盖的主干词（按 id 区间从给定有序词表里取；分段的逐段取，中间隔着的词不算）。 */
 export function tokensOfRendering(rendering: Pick<Rendering, 'tokens'>, ordered: Token[]): Token[] {
-  const [first, last] = parseTokenRange(rendering.tokens);
-  return ordered.filter((token) => token.id >= first && token.id <= last);
+  return ordered.filter((token) => inTokenRanges(rendering.tokens, token.id));
 }
 
 /** 单实词 rendering → 该词；否则 null（短语或纯虚词）。 */

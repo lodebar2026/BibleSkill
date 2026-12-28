@@ -1237,3 +1237,14 @@ test('短注是译文里 text 为空的部件：不改译文字数，补词、�
   assert.deepEqual(data.clauses[0].records.filter((record) => record.tag === '短注').map((record) => record.text), ['指不顾念', 'βασιλεὺς“王”：指法老']);
   assert.doesNotMatch(JSON.stringify(data.clauses.map((item) => item.gist)), /指法老|指不顾念/);
 });
+
+test('动词与隔开的介词合译：译法写在动词下，介词记 phraseRest；记录里原文用「…」连接', () => {
+  const texts: ClauseText[] = [
+    { ...TEXTS[0], renderings: [{ tokens: 'n44007018001,n44007018004', zh: '另一个王', note: '演示' }] }, TEXTS[1],
+  ];
+  const data = buildDiagram({ title: '使徒行传 7:18', isOT: false, clauses: CLAUSES, texts, tokens: TOKENS, morphExpansion: () => null });
+  assert.equal(data.words.n44007018001.phraseRest, true);
+  assert.equal(data.words.n44007018004.phraseRest, undefined);
+  assert.equal(data.words.n44007018005.rendering, null);
+  assert.ok(data.clauses[0].records.some((record) => record.text === 'ἄχρι … βασιλεὺς“另一个王”：演示'));
+});

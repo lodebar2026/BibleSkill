@@ -7,7 +7,7 @@ import { partRanges, resolveAlignment } from './align.js';
 import { completeCover, type AlignWord } from './align-infer.js';
 import { clauseWords } from './clause-words.js';
 import type { Token } from './db.js';
-import { parseTokenRange } from './ids.js';
+import { parseTokenRanges } from './ids.js';
 import type { ClauseEntity, ClauseText } from './schemas.js';
 import { addedRanges, parseFormatted } from './segments.js';
 
@@ -17,14 +17,15 @@ type AlignText = Pick<ClauseText, 'renderings'> & Partial<Pick<ClauseText, 'form
 /** 一个位置的对照：w 词义、g 语法带出的，都是原文词 id（空格分隔，按 id 排序）；k 是语法的来源（复数、属格…，「、」分隔）；没有为 ''。 */
 export type WordCell = { w: string; g: string; k: string };
 
-/** rendering 的 tokens（`id` 或 `首-末`）所含的词 id；区间内的词不在 tokens 里时只取首末两词。 */
+/** rendering 的 tokens（`id`、`首-末`，或逗号隔开的几段）所含的词 id；一段里的词不在 tokens 里时只取首末两词。 */
 function rangeIds(range: string, tokens: Pick<Token, 'id'>[]): string[] {
-  const [first, last] = parseTokenRange(range);
-  if (first === last) {
-    return [first];
-  }
-  const inside = tokens.filter((token) => token.id >= first && token.id <= last).map((token) => token.id);
-  return inside.length > 0 ? inside : [first, last];
+  return parseTokenRanges(range).flatMap(([first, last]) => {
+    if (first === last) {
+      return [first];
+    }
+    const inside = tokens.filter((token) => token.id >= first && token.id <= last).map((token) => token.id);
+    return inside.length > 0 ? inside : [first, last];
+  });
 }
 
 const joined = (set: Set<string>) => [...set].sort().join(' ');

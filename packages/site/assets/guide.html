@@ -1,0 +1,15 @@
+<div id="guide" dir="ltr" class="bs-diagram grammar guide{{testament}}">
+  <details class="g-toc" open>
+    <summary>目录<span class="g-now"></span></summary>
+    <nav aria-label="结构图说明目录">
+      {{{contents}}}
+    </nav>
+  </details>
+  <script>if (innerWidth < 1000) document.querySelector('.g-toc').open = false;</script>
+  <article>
+    <h1>{{title}}</h1>
+    <p class="g-status">{{date}}，{{status}}。正文里的句子编号（如 14d）点了会跳到图上那一句，按浏览器的“后退”回到原处；图上的词可以悬停（触屏点一下）查词。</p>
+{{{body}}}
+    <nav class="g-near" aria-label="前后篇">{{{previous}}}{{{next}}}</nav>
+  </article>
+</div>

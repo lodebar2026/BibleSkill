@@ -1,0 +1,40 @@
+/* 结构图说明（articles/diagram/）：版式照语法文章（grammar.css），另有示例图。 */
+.top-left .guide-link { display: none; color: var(--accent); font-size: 13px; font-weight: 600; }
+body.mode-diagram .top-left .guide-link { display: inline; }
+.settings-pop a.set-note { margin-top: 6px; color: var(--accent); }
+
+.guide:not(.g-home) { max-width: 1440px; }
+.guide article { max-width: 1160px; }
+.guide article > :is(p, ul) { max-width: 860px; }
+.guide .g-toc li > a, .guide .g-toc li li > a { display: block; }
+.guide a.gd-ref { padding: 0 5px; border: 1px solid var(--line); border-radius: 5px; background: var(--soft); font-size: .9em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.guide .gd-table td:first-child { min-width: 7em; font-weight: 600; }
+
+/* 示例图；没有脚本时是逐句的原文与译文 */
+.gd-example { margin: 18px 0 26px; }
+.gd-example .gd-tabs { margin-bottom: 6px; }
+.guide .gd-cap { margin: 0 0 6px; font-size: 13.5px; font-weight: 600; }
+.guide .gd-cap a { font-weight: 400; }
+.guide .gd-static { padding: 6px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.gd-live .gd-static { display: none; }
+.gd-static li { display: grid; grid-template-columns: 74px minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: baseline; padding: 4px 0; border-top: 1px solid var(--line); }
+.gd-static li:first-child { border-top: 0; }
+.gd-static .o { font-size: 20px; }
+.gd-no { color: var(--muted); font-size: 13px; }
+.gd-static [id] { scroll-margin-top: calc(var(--top-height, 45px) + 60px); }
+
+/* 图里只留结构图；工具栏照图本来的样子放在标题旁（章页是搬进设置面板的） */
+.gd-host[hidden] { display: none; }
+.gd-host > main { padding: 0; max-width: none; }
+.gd-host #textCard { display: none; }
+.guide .gd-host #diagramCard { margin: 0; }
+.guide .gd-host #diagramCard > h2 { display: flex; margin: 0 0 10px; padding: 0; border: 0; font-size: 15px; }
+.gd-host .gd-lit { outline: 3px solid #d39b00; outline-offset: 2px; border-radius: 6px; }
+
+@media (max-width: 700px) {
+  .gd-static li { grid-template-columns: 74px minmax(0, 1fr); }
+  .gd-static li > :last-child { grid-column: 2; }
+  .guide .gd-table td { padding: 3px 0; }
+  .guide .gd-table td:not(:first-child)::before { content: attr(data-label) "："; color: var(--muted); font-size: 13px; }
+}
+@media (max-width: 640px) { body.mode-diagram .top-left .guide-link { display: none; } }  /* 设置面板里也有 */

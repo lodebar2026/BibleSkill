@@ -7,9 +7,10 @@ import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { type DiagramData, noteHash, type PublishConfig, PublishFile, sensitiveNote, untranslatedVerses } from '@bs/core';
-import { chapterHashes, FONT, FONT_LICENSE, loadGrammarSite, type SiteOptions } from './build.js';
+import { articleHashes, chapterHashes, FONT, FONT_LICENSE, loadArticles, type SiteOptions } from './build.js';
 import { fontLicense } from './font.js';
-import { GRAMMAR_HOME, grammarHashes } from './grammar.js';
+import { GRAMMAR_HOME } from './grammar.js';
+import { GUIDE_HOME } from './guide.js';
 import { LEXICON_SOURCES } from './lexicon.js';
 import { MANIFEST, readManifest } from './output.js';
 import { pageUrl } from './seo.js';
@@ -195,11 +196,17 @@ export async function checkSite(options: SiteOptions, release: boolean): Promise
 
   if (problems.length === 0) {
     try {
-      const grammar = grammarHashes(loadGrammarSite(options, books));
-      for (const [key, hash] of grammar) if (!files.has(`${key}/index.html`) || versions[key]?.at(-1)?.hash !== hash) errors.push(`${key}：语法稿或公开库在生成之后改过，重新运行 build`);
-      if (grammar.size === 0 && files.has(`${GRAMMAR_HOME}index.html`)) errors.push(`${GRAMMAR_HOME}：没有给语法稿的目录，成品里却有语法文章，重新运行 build`);
+      const articles = loadArticles(options, books);
+      for (const [key, hash] of articleHashes(articles)) if (!files.has(`${key}/index.html`) || versions[key]?.at(-1)?.hash !== hash) errors.push(`${key}：${key.startsWith(GRAMMAR_HOME) ? '语法稿或公开库' : '说明稿或示例的经文'}在生成之后改过，重新运行 build`);
+      if (!articles.grammar && files.has(`${GRAMMAR_HOME}index.html`)) errors.push(`${GRAMMAR_HOME}：没有给语法稿的目录，成品里却有语法文章，重新运行 build`);
+      if (!articles.guide && files.has(`${GUIDE_HOME}index.html`)) errors.push(`${GUIDE_HOME}：没有给说明稿的目录，成品里却有结构图说明，重新运行 build`);
+      const approved = new Set(Object.keys(config.approvedNotes));
+      for (const { key, examples } of articles.guide?.pages ?? []) {
+        if (files.get(`${key}/data.js`) !== `window.BS_EXAMPLES=${JSON.stringify(examples)};\n`) errors.push(`${key}：示例图的数据与现在的内容不符，重新运行 build`);
+        for (const { label, data } of examples) errors.push(...checkData(data, approved).map((error) => `${key} 的示例 ${label}：${error}`));
+      }
     } catch (error) {
-      errors.push(`语法稿：${error instanceof Error ? error.message : String(error)}`);
+      errors.push(`语法稿、说明稿：${error instanceof Error ? error.message : String(error)}`);
     }
   }
 

@@ -11,6 +11,7 @@
  *
  * 工作目录：--workdir，或环境变量 BS_WORKDIR，或当前目录；要有 publish.yaml。
  * --grammar 语法稿的目录，默认用仓库的 docs/原文语法，没有这个目录就不生成语法文章。
+ * --guide 结构图说明的目录，默认用仓库的 docs/结构图说明；--guide none 不生成（示例用到的章没有公开时用）。
  * --out 输出目录、--font 原始的 SBL_BLit.ttf、--db 公开库，不给时取 publish.yaml 的 local，公开库默认 data/public.sqlite。
  */
 import { existsSync } from 'node:fs';
@@ -24,14 +25,14 @@ import { checkSite } from './check.js';
 import { preview } from './preview.js';
 import { listReviews, markReviewed, reviewNotes, undoReviewed } from './review.js';
 
-const USAGE = '用法: pnpm site build | check [--release] | preview [--port 4173] | review --list | review <章> [--undo] | review --notes <章> [--approve 指纹|all …]\n      [--workdir 目录] [--out 输出目录] [--font SBL_BLit.ttf] [--db public.sqlite] [--grammar 语法稿目录]';
+const USAGE = '用法: pnpm site build | check [--release] | preview [--port 4173] | review --list | review <章> [--undo] | review --notes <章> [--approve 指纹|all …]\n      [--workdir 目录] [--out 输出目录] [--font SBL_BLit.ttf] [--db public.sqlite] [--grammar 语法稿目录] [--guide 说明稿目录|none]';
 const say = (text: string) => process.stdout.write(`${text}\n`);
 
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
-      workdir: { type: 'string' }, out: { type: 'string' }, font: { type: 'string' }, db: { type: 'string' }, grammar: { type: 'string' }, port: { type: 'string', default: '4173' },
+      workdir: { type: 'string' }, out: { type: 'string' }, font: { type: 'string' }, db: { type: 'string' }, grammar: { type: 'string' }, guide: { type: 'string' }, port: { type: 'string', default: '4173' },
       release: { type: 'boolean', default: false }, list: { type: 'boolean', default: false }, undo: { type: 'boolean', default: false },
       notes: { type: 'boolean', default: false }, approve: { type: 'string', multiple: true, default: [] },
     },
@@ -64,9 +65,13 @@ async function main(): Promise<void> {
     say(`预览：http://127.0.0.1:${values.port}/  （Ctrl+C 停止）`);
     return;
   }
-  const drafts = fileURLToPath(new URL('../../../docs/原文语法', import.meta.url));
-  const grammar = values.grammar ? located(values.grammar) : existsSync(drafts) ? drafts : undefined;
-  const options: SiteOptions = { workdir, db, out, font: need('font'), grammar };
+  const drafts = (name: 'grammar' | 'guide', folder: string) => {
+    const own = fileURLToPath(new URL(`../../../docs/${folder}`, import.meta.url));
+    return values[name] ? located(values[name]) : existsSync(own) ? own : undefined;
+  };
+  const grammar = drafts('grammar', '原文语法');
+  const guide = values.guide === 'none' ? undefined : drafts('guide', '结构图说明');
+  const options: SiteOptions = { workdir, db, out, font: need('font'), grammar, guide };
   if (command === 'build') {
     const { books, written, removed } = await buildSite(options, today);
     for (const chapter of books.flatMap((book) => book.chapters)) {

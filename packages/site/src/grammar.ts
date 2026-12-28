@@ -12,8 +12,9 @@ export type GrammarSite = { grammar: Grammar; pages: GrammarPage[]; home: string
 /** 版本依据：稿子的正文与例句的词；链接会随公开的章增减，不算内容改动。 */
 const pageHash = (chapter: GrammarChapter, words: GrammarPage['words']) => contentHash({ title: chapter.title, note: chapter.note, body: chapter.body.join('\n').trim(), words });
 
-function contextFor(grammar: Grammar, root: string, published: ReadonlySet<string>): InlineContext {
-  const pages = new Map(grammar.chapters.map((chapter) => [chapter.source, `${chapterKey(chapter)}/`]));
+/** links：语法文章以外的页面（结构图说明），稿子里的写法 → 网址。 */
+function contextFor(grammar: Grammar, root: string, published: ReadonlySet<string>, links: ReadonlyMap<string, string> = new Map()): InlineContext {
+  const pages = new Map([...links, ...grammar.chapters.map((chapter): [string, string] => [chapter.source, `${chapterKey(chapter)}/`])]);
   return { root, anchors: grammar.anchors, published, page: (target) => pages.get(target.replace(/^(\.\.?\/)+/, '')) ?? null };
 }
 
@@ -55,7 +56,7 @@ function homeContent(grammar: Grammar): string {
 }
 
 /** 读稿子、逐词对例句，生成各页内容。published 是已公开的章（genesis/1）。 */
-export function buildGrammar(dir: string, dbPath: string, published: ReadonlySet<string>): GrammarSite {
+export function buildGrammar(dir: string, dbPath: string, published: ReadonlySet<string>, links?: ReadonlyMap<string, string>): GrammarSite {
   const grammar = loadGrammar(dir);
   const db = new BibleDb(dbPath);
   try {
@@ -65,7 +66,7 @@ export function buildGrammar(dir: string, dbPath: string, published: ReadonlySet
       return { tokens: db.tokensInRange(bcv, bcv), variants: db.variantsOfVerse(bcv) };
     };
     const pages = grammar.chapters.map((chapter): GrammarPage => {
-      const context = contextFor(grammar, '../../../../', published);
+      const context = contextFor(grammar, '../../../../', published, links);
       const { html, tokens } = grammarBody(chapter, { ...context, verse });
       const words = Object.fromEntries(tokens.map((token) => [token.id, publicWord({
         ...wordCard(token, chapter.language.isOT, (code) => db.morphExpansion(code), db.nextMorph(token)),
